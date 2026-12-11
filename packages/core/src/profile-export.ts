@@ -16,7 +16,7 @@ const exampleSchema = z.object({
 
 /** Fichier d'export d'une Version de Profil : jamais de secret ni d'identifiant propre à une installation. */
 export const profileExportSchema = profileContentSchema
-  .omit({ providerId: true, model: true, fallback: true })
+  .omit({ providerId: true, model: true, fallback: true, pinnedExamples: true })
   .extend({
     formatVersion: z.literal(PROFILE_FORMAT_VERSION),
     kind: z.literal("mail-sorter-profile"),
@@ -32,7 +32,6 @@ export const profileExportSchema = profileContentSchema
   });
 export type ProfileExport = z.infer<typeof profileExportSchema>;
 export type ProviderRef = z.infer<typeof providerRef>;
-export type PinnedExample = z.infer<typeof exampleSchema>;
 type Migration = (doc: Record<string, unknown>) => Record<string, unknown>;
 
 /** Migrations des anciens formats : la clé est le format de départ, le résultat est au format suivant. */
@@ -45,12 +44,11 @@ export function toProfileExport(
     versionNumber: number;
     providerOf: (providerId: number) => ProviderRef;
     exportedAt: string;
-    examples?: PinnedExample[];
     includeExamples?: boolean;
   },
 ): ProfileExport {
-  const { providerId, model, fallback, ...rest } = content;
-  const examples = opts.examples ?? [];
+  const { providerId, model, fallback, pinnedExamples, ...rest } = content;
+  const examples = pinnedExamples ?? [];
   const mask = (s: string) => (content.masking ? maskSensitive(s) : s);
   return {
     formatVersion: PROFILE_FORMAT_VERSION,
@@ -139,6 +137,16 @@ export function profileContentFromExport(
   } = doc;
   return {
     ...rest,
+    // Exemples présents dans le fichier : ils redeviennent des Exemples épinglés (sans lien vers un Jeu de données).
+    ...(doc.pinnedExamples.items?.length
+      ? {
+          pinnedExamples: doc.pinnedExamples.items.map((e) => ({
+            sourceId: null,
+            email: e.email,
+            labels: e.labels,
+          })),
+        }
+      : {}),
     providerId: local.providerId,
     model,
     fallback:

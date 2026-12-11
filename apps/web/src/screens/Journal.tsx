@@ -1,6 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { type ActionView, describeAction, formatDate, STATUS_LABELS } from "../format";
+import { AddToDataset } from "./Bench";
 
 type Decision = {
   id: number;
@@ -149,9 +150,11 @@ export function JournalScreen() {
 function DecisionDetail({ detail, onChanged }: { detail: Detail; onChanged: () => Promise<void> }) {
   const [confirm, setConfirm] = useState(false);
   const [message, setMessage] = useState("");
+  const [undone, setUndone] = useState(false);
   async function undo() {
     const r = await api<{ ok?: boolean; error?: string }>("POST", `/api/decisions/${detail.id}/undo`);
     setConfirm(false);
+    setUndone(r.status === 200);
     setMessage(
       r.status === 200
         ? "Action annulée : l'email est revenu dans son dossier d'origine."
@@ -212,6 +215,12 @@ function DecisionDetail({ detail, onChanged }: { detail: Detail; onChanged: () =
         </div>
       )}
       {message && <p role="status">{message}</p>}
+      {/* Après une Annulation, l'UI propose la correction dans le Banc d'essai. */}
+      <AddToDataset
+        key={`${detail.id}-${undone}`}
+        decisionId={detail.id}
+        correction={undone || detail.status === "undone"}
+      />
     </section>
   );
 }

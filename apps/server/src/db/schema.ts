@@ -7,6 +7,7 @@ import {
   real,
   sqliteTable,
   text,
+  uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 
 /** Réglages de l'application faits dans l'UI (clé / valeur JSON). */
@@ -168,6 +169,9 @@ export const decisions = sqliteTable("decisions", {
   /** UID de l'email dans le dossier de destination (COPYUID), pour l'Annulation. */
   destinationUid: integer("destination_uid"),
   destinationUidValidity: text("destination_uid_validity"),
+  /** Après Annulation : UID de l'email revenu dans son dossier d'origine (pour l'ajouter à un Jeu de données). */
+  undoUid: integer("undo_uid"),
+  undoUidValidity: text("undo_uid_validity"),
   undoneAt: text("undone_at"),
   /** Message envoyé au modèle, tel quel (déjà masqué si l'option est active) ; purgé avec le journal. */
   prompt: text("prompt"),
@@ -281,3 +285,32 @@ export const alertNotifications = sqliteTable("alert_notifications", {
   key: text("key").primaryKey(),
   lastSentAt: text("last_sent_at").notNull(),
 });
+
+/** Jeu de données du Banc d'essai : des emails étiquetés selon l'arbre de Catégories d'un Profil de référence. */
+export const datasets = sqliteTable("datasets", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  profileId: integer("profile_id").references(() => profiles.id, { onDelete: "set null" }),
+  createdAt: text("created_at").notNull(),
+});
+
+export const datasetEmails = sqliteTable(
+  "dataset_emails",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    datasetId: integer("dataset_id")
+      .notNull()
+      .references(() => datasets.id, { onDelete: "cascade" }),
+    emailKey: text("email_key").notNull(),
+    /** EmailMessage (JSON) : tout ce qu'il faut pour rejouer une décision sans le serveur IMAP. */
+    email: text("email").notNull(),
+    source: text("source", { enum: ["mailbox", "search", "journal", "file"] }).notNull(),
+    /** Étiquettes validées (JSON, identifiants de Catégories) ; null = pas encore étiqueté. */
+    labels: text("labels"),
+    /** Pré-étiquetage (JSON { labels, profileId, version }) : distinct des étiquettes tant qu'il n'est pas validé. */
+    suggestion: text("suggestion"),
+    labeledAt: text("labeled_at"),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [uniqueIndex("dataset_emails_key").on(t.datasetId, t.emailKey)],
+);

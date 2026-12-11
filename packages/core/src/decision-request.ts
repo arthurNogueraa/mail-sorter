@@ -23,6 +23,26 @@ export type DecisionRequest = {
   temperature: number | null;
 };
 
+/** Exemples épinglés, présentés comme l'email à classer (même troncature, même masquage). */
+function examplesSection(profile: ProfileContent): string[] {
+  const examples = profile.pinnedExamples ?? [];
+  if (examples.length === 0) return [];
+  const mask = (s: string) => (profile.masking ? maskSensitive(s) : s);
+  return [
+    "",
+    "Exemples déjà classés par l'utilisateur (à imiter) :",
+    ...examples.flatMap((ex, i) => [
+      "",
+      `Exemple ${i + 1} :`,
+      mask(`De : ${ex.email.from}`),
+      mask(`Sujet : ${ex.email.subject}`),
+      `Date : ${ex.email.date}`,
+      mask(ex.email.text.slice(0, profile.input.bodyMaxChars)),
+      `Catégories attendues : ${ex.labels.length ? ex.labels.join(", ") : "aucune"}`,
+    ]),
+  ];
+}
+
 /** Construit le prompt et le schéma de sortie aplati d'une Version de Profil pour un email préparé. */
 export function buildDecisionRequest(profile: ProfileContent, emailInput: string): DecisionRequest {
   const lines = profile.categories.map(
@@ -40,6 +60,7 @@ export function buildDecisionRequest(profile: ProfileContent, emailInput: string
     "Catégories (identifiant : chemin. description) :",
     ...lines,
     ...(profile.instructions.trim() ? ["", "Consignes de l'utilisateur :", profile.instructions.trim()] : []),
+    ...examplesSection(profile),
   ].join("\n");
 
   const properties: DecisionSchema["properties"]["scores"]["properties"] = {};

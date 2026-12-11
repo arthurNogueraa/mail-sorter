@@ -23,6 +23,9 @@ import { AttemptLimiter } from "./auth/attempt-limiter";
 import { AuthService, SESSION_TTL_MS } from "./auth/auth-service";
 import { createBackup, MIN_PASSPHRASE, restoreBackup } from "./backup/backup";
 import { CostService } from "./costs/cost-service";
+import { DatasetImporter } from "./datasets/dataset-import";
+import { DatasetService } from "./datasets/dataset-service";
+import { Prelabeler } from "./datasets/prelabel";
 import { decideEmail } from "./decision/decision-engine";
 import { parseEml } from "./decision/parse-eml";
 import { JournalService } from "./journal/journal-service";
@@ -658,6 +661,155 @@ export function createServer({
   const profileBody = z.object({
     name: z.string().trim().min(1),
     content: z.record(z.string(), z.unknown()),
+  });
+  const datasets = new DatasetService(db, profiles, now);
+  app.get("/api/datasets", (c) => c.json(datasets.list()));
+  const datasetInput = z.object({
+    name: z.string().trim().min(1).max(200),
+    profileId: z.number().int().nullable(),
+  });
+  app.post("/api/datasets", async (c) => {
+    const parsed = datasetInput.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "Nom et Profil de référence requis." }, 400);
+    if (parsed.data.profileId !== null && !profiles.exists(parsed.data.profileId))
+      return c.json({ error: "Profil introuvable." }, 400);
+    return c.json(datasets.create(parsed.data.name, parsed.data.profileId), 201);
+  });
+  app.patch("/api/datasets/:id", async (c) => {
+    const parsed = datasetInput.partial().safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "Modification invalide." }, 400);
+    const d = datasets.update(Number(c.req.param("id")), parsed.data);
+    return d ? c.json(d) : c.json({ error: "Jeu de données introuvable." }, 404);
+  });
+  app.delete("/api/datasets/:id", (c) =>
+    datasets.remove(Number(c.req.param("id")))
+      ? c.body(null, 204)
+      : c.json({ error: "Jeu de données introuvable." }, 404),
+  );
+  const prelabeler = new Prelabeler(datasets, profiles, providers, (ids) => costs.blockedBy(ids), logger);
+  app.get("/api/datasets/:id", (c) => {
+    const id = Number(c.req.param("id"));
+    const d = datasets.get(id);
+    return d
+      ? c.json({ ...d, prelabel: prelabeler.state(id) })
+      : c.json({ error: "Jeu de données introuvable." }, 404);
+  });
+  app.post("/api/datasets/:id/prelabel", async (c) => {
+    const id = Number(c.req.param("id"));
+    const d = datasets.get(id);
+    if (!d) return c.json({ error: "Jeu de données introuvable." }, 404);
+    const body = (await c.req.json().catch(() => ({}))) as { profileId?: number };
+    const r = prelabeler.start(id, Number(body.profileId ?? d.profile?.id));
+    return r.ok
+      ? c.json({ ...datasets.get(id), prelabel: r.state }, 202)
+      : c.json({ error: r.error }, r.status);
+  });
+  app.get("/api/datasets/:id/columns", (c) => {
+    const sheet = datasets.sheet(Number(c.req.param("id")));
+    return sheet ? c.json(sheet.columns) : c.json({ error: "Jeu de données introuvable." }, 404);
+  });
+  app.get("/api/datasets/:id/rows", (c) => {
+    const s = datasets.sheet(Number(c.req.param("id")));
+    return s ? c.json(s) : c.json({ error: "Jeu de données introuvable." }, 404);
+  });
+  app.post("/api/datasets/:id/import/files", async (c) => {
+    const id = Number(c.req.param("id"));
+    if (!datasets.get(id)) return c.json({ error: "Jeu de données introuvable." }, 404);
+    const form = await c.req.parseBody({ all: true }).catch(() => null);
+    const raw = form?.files;
+    const files = (Array.isArray(raw) ? raw : raw ? [raw] : []).filter((f): f is File => f instanceof File);
+    if (files.length === 0) return c.json({ error: "Aucun fichier .eml ou .mbox reçu." }, 400);
+    const loaded = await Promise.all(
+      files.map(async (f) => ({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) })),
+    );
+    return c.json(await datasets.importFiles(id, loaded));
+  });
+  const importer = new DatasetImporter(db, datasets, passages, viaQueue);
+  const reply = (
+    c: Ctx,
+    r: { ok: true; result: unknown } | { ok: false; status: 400 | 404 | 409 | 502; error: string },
+  ) => (r.ok ? c.json(r.result) : c.json({ error: r.error }, r.status));
+  const mailboxImport = z.object({
+    mailboxId: z.number().int(),
+    folder: z.string().min(1),
+    since: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
+    before: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
+    perSenderCap: z.number().int().min(1).max(1000).optional(),
+    limit: z.number().int().min(1).max(2000).default(200),
+  });
+  app.post("/api/datasets/:id/import/mailbox", async (c) => {
+    const id = Number(c.req.param("id"));
+    if (!datasets.get(id)) return c.json({ error: "Jeu de données introuvable." }, 404);
+    const parsed = mailboxImport.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "Import invalide", issues: parsed.error.issues }, 400);
+    return reply(c, await importer.fromMailbox(id, parsed.data));
+  });
+  const searchImport = z.object({
+    mailboxId: z.number().int(),
+    folder: z.string().min(1),
+    query: z.string().trim().min(2).max(200),
+    limit: z.number().int().min(1).max(2000).default(200),
+  });
+  app.post("/api/datasets/:id/import/search", async (c) => {
+    const id = Number(c.req.param("id"));
+    if (!datasets.get(id)) return c.json({ error: "Jeu de données introuvable." }, 404);
+    const parsed = searchImport.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "Recherche invalide", issues: parsed.error.issues }, 400);
+    return reply(c, await importer.fromSearch(id, parsed.data));
+  });
+  const decisionsImport = z.object({
+    items: z
+      .array(z.object({ decisionId: z.number().int(), labels: z.array(z.string()).optional() }))
+      .min(1)
+      .max(500),
+  });
+  app.post("/api/datasets/:id/import/decisions", async (c) => {
+    const id = Number(c.req.param("id"));
+    if (!datasets.get(id)) return c.json({ error: "Jeu de données introuvable." }, 404);
+    const parsed = decisionsImport.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "Décisions à importer invalides." }, 400);
+    return reply(c, await importer.fromDecisions(id, parsed.data.items));
+  });
+  app.put("/api/datasets/:id/emails/:emailId", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { labels?: unknown } | null;
+    const labels = body?.labels;
+    if (labels !== null && !(Array.isArray(labels) && labels.every((l) => typeof l === "string"))) {
+      return c.json({ error: "Étiquettes attendues : liste d'identifiants de Catégories, ou null." }, 400);
+    }
+    const r = datasets.label(
+      Number(c.req.param("id")),
+      Number(c.req.param("emailId")),
+      labels as string[] | null,
+    );
+    return r.ok ? c.json(r.row) : c.json({ error: r.error }, r.status);
+  });
+  app.post("/api/datasets/:id/emails/:emailId/accept", (c) => {
+    const r = datasets.acceptSuggestion(Number(c.req.param("id")), Number(c.req.param("emailId")));
+    return r.ok ? c.json(r.row) : c.json({ error: r.error }, r.status);
+  });
+  app.delete("/api/datasets/:id/emails/:emailId", (c) =>
+    datasets.removeEmail(Number(c.req.param("id")), Number(c.req.param("emailId")))
+      ? c.body(null, 204)
+      : c.json({ error: "Email introuvable." }, 404),
+  );
+  app.post("/api/profiles/:id/pins", async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { datasetEmailId?: number };
+    const r = await datasets.pin(Number(c.req.param("id")), Number(body.datasetEmailId));
+    return r.ok
+      ? c.json(r.profile)
+      : c.json("errors" in r ? { errors: r.errors } : { error: r.error }, r.status);
+  });
+  app.delete("/api/profiles/:id/pins/:emailId", async (c) => {
+    const r = await datasets.unpin(Number(c.req.param("id")), Number(c.req.param("emailId")));
+    return r.ok
+      ? c.json(r.profile)
+      : c.json("errors" in r ? { errors: r.errors } : { error: r.error }, r.status);
   });
   const onboarding = new Onboarding(db, settings);
   app.get("/api/onboarding", (c) => c.json(onboarding.view()));

@@ -73,8 +73,6 @@ export class ProfileTransfer {
         const p = this.providers.get(id);
         return { name: p?.name ?? `Fournisseur ${id}`, type: p?.kind ?? "openai-compatible" };
       },
-      // Les exemples épinglés arrivent avec les Jeux de données ; aucun pour l'instant.
-      examples: [],
       includeExamples,
     });
     const slug =

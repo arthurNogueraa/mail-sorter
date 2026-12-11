@@ -51,3 +51,38 @@ describe("validation d'un Profil", () => {
     expect(validateProfile(PROFILE)).toEqual([]);
   });
 });
+
+describe("Exemples épinglés", () => {
+  const withExamples = (masking: boolean) =>
+    buildDecisionRequest(
+      {
+        ...PROFILE,
+        masking,
+        pinnedExamples: [
+          {
+            sourceId: 12,
+            email: {
+              from: "EDF <factures@edf.fr>",
+              subject: "Votre facture",
+              date: "2026-11-02",
+              text: "Montant : 42 €. Contact 06 12 34 56 78",
+            },
+            labels: [PROFILE.categories[0]?.id ?? ""],
+          },
+        ],
+      },
+      "email",
+    );
+
+  test("montrés au modèle dans le message système, avec les Catégories attendues", () => {
+    const r = withExamples(false);
+    expect(r.system).toContain("Exemples déjà classés");
+    expect(r.system).toContain("Sujet : Votre facture");
+    expect(r.system).toContain(`Catégories attendues : ${PROFILE.categories[0]?.id}`);
+  });
+
+  test("masqués comme l'email quand le Profil active le masquage", () => {
+    expect(withExamples(true).system).not.toContain("06 12 34 56 78");
+    expect(withExamples(false).system).toContain("06 12 34 56 78");
+  });
+});

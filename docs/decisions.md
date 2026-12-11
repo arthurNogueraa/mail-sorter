@@ -140,3 +140,15 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | Restauration en place dans une transaction, après migration de la copie | Pas de redémarrage nécessaire (Docker comme app installée), et rien n'est modifié en cas d'échec. |
 | Ré-authentification (mot de passe + TOTP) pour exporter, restaurer et faire tourner la clé | Une session volée ne suffit pas à exfiltrer tous les secrets ni à remplacer l'installation. |
 | Restauration possible depuis l'écran de premier lancement, avec le code de configuration | Migrer de Docker vers l'app installée (et inversement) sans créer un compte jetable. |
+
+## Jeux de données (ticket 22)
+
+| Choix | Raison |
+|---|---|
+| Jeu de données lié à un Profil de référence, dont l'arbre donne les colonnes et la Stratégie l'Action attendue | Les étiquettes sont des identifiants de Catégories : il faut un arbre de référence. L'Action reste comparable entre Profils (ticket 23). |
+| Email stocké en entier dans le Jeu de données | Les Comparaisons doivent pouvoir être rejouées sans dépendre du serveur IMAP ni de l'emplacement actuel de l'email. |
+| `null` (pas étiqueté) distinct de `[]` (aucune Catégorie ne convient) | « Rester en place » est une réponse attendue légitime, à ne pas confondre avec un oubli. |
+| Action attendue calculée par le serveur à chaque coche | Une seule implémentation de la Stratégie (`core`), sans embarquer tldts et zod dans le navigateur. |
+| Suggestions de pré-étiquetage stockées à part, validées une par une (Entrée) | Un pré-étiquetage faux ne doit pas biaiser l'évaluation (exigence du PRD). |
+| Exemple épinglé copié dans une nouvelle Version du Profil | Les Versions sont immuables et autonomes. Une Comparaison sait exactement quels exemples ont été montrés au modèle. |
+| UID de retour enregistré à l'Annulation | L'email annulé peut être relu et ajouté au Banc d'essai avec la bonne réponse : c'est la boucle d'amélioration. |

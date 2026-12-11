@@ -56,6 +56,11 @@ export function cleanBody(text: string): string {
     .trim();
 }
 
+/** Corps lisible d'un email : texte, sinon HTML converti, sans signature ni partie citée. */
+export function emailBodyText(email: EmailMessage): string {
+  return cleanBody(email.text ?? (email.html ? convert(email.html, { wordwrap: false }) : ""));
+}
+
 export function prepareEmailInput(email: EmailMessage, s: InputSettings): string {
   const parts: string[] = [];
   if (s.sender) parts.push(`De : ${formatAddress(email.from)}`);
@@ -75,8 +80,7 @@ export function prepareEmailInput(email: EmailMessage, s: InputSettings): string
     if (email.headers.listUnsubscribe) parts.push(`List-Unsubscribe : ${email.headers.listUnsubscribe}`);
   }
   if (s.body) {
-    const raw = email.text ?? (email.html ? convert(email.html, { wordwrap: false }) : "");
-    const body = cleanBody(raw);
+    const body = emailBodyText(email);
     parts.push("", body.length > s.bodyMaxChars ? `${body.slice(0, s.bodyMaxChars)}…` : body);
   }
   return parts.join("\n");

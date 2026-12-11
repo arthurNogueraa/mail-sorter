@@ -6,6 +6,7 @@ import {
   emailKey,
   MAX_TRANSIENT_FAILURES,
 } from "@mail-sorter/core";
+import type { ImapFlow } from "imapflow";
 import { decideEmail } from "../decision/decision-engine";
 import { parseEml } from "../decision/parse-eml";
 import { openImap } from "../mailboxes/imap-connection";
@@ -92,6 +93,25 @@ export class PassageService {
                 active, passage_limit, simulation, paused_reason FROM mailboxes WHERE id = ?`,
       )
       .get(id);
+  }
+
+  /**
+   * Connexion IMAP à une Boîte, quel que soit son état (import dans un Jeu de données) : la fonction
+   * reçoit le client et la déconnexion est garantie.
+   */
+  async withImap<T>(
+    id: number,
+    fn: (client: ImapFlow) => Promise<T>,
+  ): Promise<{ ok: true; value: T } | { ok: false; status: 404 | 502; error: string }> {
+    const m = this.row(id);
+    if (!m) return { ok: false, status: 404, error: "Boîte introuvable." };
+    const opened = await this.open(m);
+    if (!opened.ok) return { ok: false, status: 502, error: opened.error };
+    try {
+      return { ok: true, value: await fn(opened.client) };
+    } finally {
+      await opened.client.logout().catch(() => opened.client.close());
+    }
   }
 
   private async open(m: MailboxRow) {
@@ -726,6 +746,8 @@ export class PassageService {
   async undo(
     decisionId: number,
   ): Promise<{ ok: true } | { ok: false; status: 404 | 409 | 502; error: string }> {
+    let undoUid: number | null = null;
+    let undoUidValidity: string | null = null;
     type D = {
       mailbox_id: number;
       folder: string;
@@ -786,16 +808,19 @@ export class PassageService {
         }
         const moved = await client.messageMove(String(d.destination_uid), d.folder, { uid: true });
         if (!moved) return { ok: false, status: 502, error: "Le serveur a refusé le déplacement retour." };
+        // UID de l'email revenu à sa place (COPYUID) : permet de l'ajouter ensuite à un Jeu de données.
+        undoUid = moved.uidMap?.get(d.destination_uid) ?? null;
+        undoUidValidity = moved.uidValidity === undefined ? null : String(moved.uidValidity);
       } finally {
         lock.release();
       }
     } finally {
       await client.logout();
     }
-    this.deps.db.run("UPDATE decisions SET status = 'undone', undone_at = ? WHERE id = ?", [
-      this.iso(),
-      decisionId,
-    ]);
+    this.deps.db.run(
+      "UPDATE decisions SET status = 'undone', undone_at = ?, undo_uid = ?, undo_uid_validity = ? WHERE id = ?",
+      [this.iso(), undoUid, undoUidValidity, decisionId],
+    );
     return { ok: true };
   }
 }

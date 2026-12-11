@@ -44,6 +44,17 @@ export type ProfileContent = ModelRef & {
   threshold: number;
   categories: CategoryDef[];
   strategy: SortingStrategy;
+  /**
+   * Exemples épinglés : emails étiquetés montrés au modèle comme modèles de réponse. Copiés dans la
+   * Version (immuable), avec l'identifiant de l'email du Jeu de données d'origine s'il est connu.
+   */
+  pinnedExamples?: PinnedExample[];
+};
+
+export type PinnedExample = {
+  sourceId?: number | null;
+  email: { from: string; subject: string; date: string; text: string };
+  labels: string[];
 };
 
 /** Variables utilisables dans un Gabarit de chemin. */
@@ -91,6 +102,11 @@ export function validateProfile(p: ProfileContent): string[] {
   for (const c of p.categories) {
     if (c.target?.kind === "template") checkTemplate(c.target.template, `Catégorie « ${c.name} »`);
   }
+  (p.pinnedExamples ?? []).forEach((ex, i) => {
+    for (const l of ex.labels) {
+      if (!ids.has(l)) errors.push(`Exemple épinglé ${i + 1} : Catégorie inconnue « ${l} ».`);
+    }
+  });
   checkTemplate(p.strategy.defaultTemplate, "gabarit par défaut");
   if (p.strategy.fallbackFolder !== null) checkTemplate(p.strategy.fallbackFolder, "dossier de repli");
   return errors;
@@ -130,6 +146,15 @@ export const profileContentSchema = modelRef.extend({
         .optional(),
     }),
   ),
+  pinnedExamples: z
+    .array(
+      z.object({
+        sourceId: z.number().int().nullable().optional(),
+        email: z.object({ from: z.string(), subject: z.string(), date: z.string(), text: z.string() }),
+        labels: z.array(z.string()),
+      }),
+    )
+    .optional(),
   strategy: z
     .object({
       defaultTemplate: z.string(),

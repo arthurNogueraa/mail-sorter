@@ -70,7 +70,7 @@ test("aller-retour : export → import redonne exactement le même contenu", () 
 });
 
 test("exemples épinglés : exclus par défaut (seul le nombre), inclus sur demande et masqués si le Profil masque", () => {
-  const examples = [
+  const pinnedExamples = [
     {
       email: {
         from: "Jean Dupont <jean.dupont@acme.io>",
@@ -81,8 +81,19 @@ test("exemples épinglés : exclus par défaut (seul le nombre), inclus sur dema
       labels: ["pro_factures"],
     },
   ];
-  expect(exportOf({ examples }).pinnedExamples).toEqual({ count: 1 });
-  const included = exportOf({ examples, includeExamples: true }).pinnedExamples;
+  const withPins = (includeExamples: boolean) =>
+    toProfileExport(
+      { ...CONTENT, pinnedExamples },
+      {
+        name: "Perso",
+        versionNumber: 5,
+        providerOf: (id) => PROVIDERS[id] ?? { name: "?", type: "openai-compatible" },
+        exportedAt: "2026-12-11T10:00:00.000Z",
+        includeExamples,
+      },
+    );
+  expect(withPins(false).pinnedExamples).toEqual({ count: 1 });
+  const included = withPins(true).pinnedExamples;
   expect(included.count).toBe(1);
   expect(included.items?.[0]?.labels).toEqual(["pro_factures"]);
   expect(JSON.stringify(included.items)).not.toContain("06 12 34 56 78");
@@ -116,4 +127,24 @@ test("le JSON Schema publié dans le dépôt est à jour", () => {
     readFileSync(join(import.meta.dir, "../../../docs/schemas/profile-export.v1.schema.json"), "utf8"),
   );
   expect(published).toEqual(profileExportJsonSchema());
+});
+
+test("exemples inclus : réimportés comme Exemples épinglés", () => {
+  const pinnedExamples = [
+    { sourceId: 3, email: { from: "a@b.fr", subject: "s", date: "d", text: "t" }, labels: ["pro"] },
+  ];
+  const doc = toProfileExport(
+    { ...CONTENT, masking: false, pinnedExamples },
+    {
+      name: "Perso",
+      versionNumber: 1,
+      providerOf: (id) => PROVIDERS[id] ?? { name: "?", type: "openai-compatible" },
+      exportedAt: "x",
+      includeExamples: true,
+    },
+  );
+  const content = profileContentFromExport(doc, { providerId: 3 });
+  expect(content.pinnedExamples).toEqual([
+    { sourceId: null, email: pinnedExamples[0]?.email, labels: ["pro"] },
+  ]);
 });

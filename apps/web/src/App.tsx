@@ -1,6 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { type AuthStatus, api } from "./api";
 import { RestoreForm, RotateKey } from "./screens/Backup";
+import { BenchScreen } from "./screens/Bench";
 import { DashboardScreen } from "./screens/Dashboard";
 import { JournalScreen } from "./screens/Journal";
 import { Mailboxes } from "./screens/Mailboxes";
@@ -157,6 +158,7 @@ const SCREENS = [
   { hash: "#/boites", label: "Boîtes" },
   { hash: "#/profils", label: "Profils" },
   { hash: "#/fournisseurs", label: "Fournisseurs" },
+  { hash: "#/banc", label: "Banc d'essai" },
   { hash: "#/surveillance", label: "À surveiller" },
   { hash: "#/reglages", label: "Réglages" },
   { hash: "#/securite", label: "Sécurité" },
@@ -257,6 +259,8 @@ function Home({ status, onChange }: { status: AuthStatus; onChange: () => void }
             <Providers />
           ) : hash === "#/boites" ? (
             <Mailboxes />
+          ) : hash === "#/banc" ? (
+            <BenchScreen />
           ) : hash === "#/reglages" ? (
             <SettingsScreen totp={status.totpEnabled} onRestored={onChange} />
           ) : hash === "#/securite" ? (

@@ -27,7 +27,8 @@ test.afterEach(() => fake.stop());
 test("tableau de bord, journal filtré, détail d'une décision et Annulation", async ({ page, app }) => {
   if (!gm) throw new Error("GreenMail absent");
   await signUp(page, app);
-  const { api, mailbox } = await prepareMailbox(page, app, gm, fake, { simulation: false });
+  const { api, mailbox, profile } = await prepareMailbox(page, app, gm, fake, { simulation: false });
+  const dataset = await api("post", "/api/datasets", { name: "Corrections", profileId: profile.id });
   await appendE2E(gm, "INBOX", ["Facture janvier", "Facture février"]);
   await api("post", `/api/mailboxes/${mailbox.id}/passages`);
 
@@ -60,4 +61,13 @@ test("tableau de bord, journal filtré, détail d'une décision et Annulation", 
   await expect(detail.getByRole("status")).toContainText("Action annulée");
   await expect(detail).toContainText("annulée");
   expect(await subjectsE2E(gm, "INBOX")).toEqual(["Facture janvier"]);
+
+  // Après l'Annulation, l'UI propose d'ajouter la correction au Banc d'essai avec les bonnes Catégories.
+  const correction = detail.getByRole("form", { name: "Ajouter au Jeu de données" });
+  await expect(correction).toContainText("Corriger");
+  await correction.getByLabel("Pro", { exact: true }).check();
+  await correction.getByRole("button", { name: "Ajouter au Jeu de données" }).click();
+  await expect(correction.getByRole("status")).toHaveText("Ajouté au Jeu de données.");
+  const sheet = await (await page.request.get(`${app.baseURL}/api/datasets/${dataset.id}/rows`)).json();
+  expect(sheet.rows).toMatchObject([{ subject: "Facture janvier", labels: ["pro"] }]);
 });
