@@ -228,3 +228,12 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | Signature macOS « ad hoc » (`-`) tant que la signature Apple est désactivée | Une identité vide faisait échouer codesign. La signature ad hoc ne demande aucun certificat et suffit pour lancer l'app sur Apple Silicon. |
 | AppImage : `libfuse2` + `APPIMAGE_EXTRACT_AND_RUN=1`, build Tauri en `--verbose` | linuxdeploy, lui-même distribué en AppImage, échouait sans FUSE sur le runner arm64. Le mode verbeux rend la cause lisible si l'empaquetage échoue encore. |
 | v0.1.1 abandonnée (brouillon et tag supprimés), Release en v0.1.2 | Trois builds de l'app avaient échoué ; rien n'avait été publié. |
+
+## Refonte UX « Console »
+
+| Choix | Raison |
+|---|---|
+| Direction B « Console » parmi trois prototypes (Épuré, Console, Récit) | Choix de l'utilisateur après essai des trois variantes (branche `prototype/ux-accueil`). |
+| Thème sombre et thème clair de même structure, selon la préférence du système | Cible grand public : le sombre seul ne convient pas à tous ; la structure Console reste la même. |
+| Accueil = Activité (emails triés), qui remplace Tableau de bord et Journal | La valeur du produit, ce qui a été rangé et pourquoi, passe au premier plan. |
+| Navigation en 4 entrées : Activité, Règles de tri, Boîtes, Réglages | Les tâches de l'utilisateur, et non les tables de la base. |
