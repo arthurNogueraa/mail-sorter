@@ -429,3 +429,13 @@ textarea {
 .steps li.done {
   color: var(--muted);
 }
+/* Lien présenté comme un bouton secondaire (téléchargements). */
+a.button {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  font-size: 0.85rem;
+  text-decoration: none;
+}

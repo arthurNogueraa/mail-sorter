@@ -119,3 +119,13 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | Modèles de Profil avec masquage activé par défaut | Par prudence pour un nouvel utilisateur : les données personnelles ne partent pas au Fournisseur tant qu'il n'en a pas décidé autrement. |
 | « Important » laissée en place dans tous les modèles | Un email urgent ne doit jamais disparaître dans un dossier. |
 | Activation toujours en Mode simulation depuis l'assistant | Rien n'est déplacé avant que l'admin ait vu les décisions. |
+
+## Export et import des Profils (ticket 20)
+
+| Choix | Raison |
+|---|---|
+| Schéma zod unique dans `core`, JSON Schema publié qui en est généré, avec un test de synchronisation | Une seule source de vérité. Le fichier publié ne peut pas dériver en silence. |
+| `Bun.YAML` plutôt qu'une bibliothèque YAML | Déjà dans le runtime : pas de dépendance de plus à maintenir ni à auditer. |
+| Import soumis aux mêmes contrôles qu'une saisie, modèle compris | Un fichier venu d'ailleurs ne contourne aucune règle (par exemple, un modèle qui n'est pas de décision). |
+| Conflit de nom : nouvelle Version par défaut, ou nouveau Profil « (importé) », jamais d'écrasement | Les Versions sont immuables. Le cas courant est la mise à jour d'un Profil partagé. |
+| Chaîne de migrations pas à pas, refus des formats plus récents | Les fichiers anciens restent lisibles. Un fichier trop récent n'est jamais mal interprété. |

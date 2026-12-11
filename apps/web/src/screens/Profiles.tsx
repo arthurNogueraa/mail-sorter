@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { diffProfiles } from "../profile-diff";
 import { CategoryTreeEditor } from "./CategoryTreeEditor";
+import { ExportLink, ProfileImport } from "./ProfileImport";
 
 type Version = { number: number; content: ProfileContent; createdAt: string };
 type Profile = { id: number; name: string; version: Version };
@@ -50,6 +51,7 @@ const INPUT_FIELDS: [keyof Omit<InputSettings, "bodyMaxChars">, string][] = [
 export function Profiles() {
   const [profiles, setProfiles] = useState<Profile[] | null>(null);
   const [editing, setEditing] = useState<Profile | "new" | null>(null);
+  const [importing, setImporting] = useState(false);
   const load = useCallback(async () => setProfiles((await api<Profile[]>("GET", "/api/profiles")).data), []);
   useEffect(() => {
     void load();
@@ -70,18 +72,34 @@ export function Profiles() {
     <>
       <div className="row between">
         <h1>Profils de décision</h1>
-        <button type="button" onClick={() => setEditing("new")}>
-          Nouveau Profil
-        </button>
+        <div className="row">
+          <button type="button" className="secondary" onClick={() => setImporting(!importing)}>
+            Importer un Profil
+          </button>
+          <button type="button" onClick={() => setEditing("new")}>
+            Nouveau Profil
+          </button>
+        </div>
       </div>
+      {importing && (
+        <ProfileImport
+          onDone={() => {
+            setImporting(false);
+            void load();
+          }}
+        />
+      )}
       {profiles?.length === 0 && <p className="muted">Aucun Profil pour l'instant.</p>}
       {profiles?.map((p) => (
         <section key={p.id} className="card wide" aria-label={p.name}>
           <div className="row between">
             <h2>{p.name}</h2>
-            <button type="button" className="secondary" onClick={() => setEditing(p)}>
-              Modifier
-            </button>
+            <div className="row">
+              <ExportLink profileId={p.id} label="Exporter" />
+              <button type="button" className="secondary" onClick={() => setEditing(p)}>
+                Modifier
+              </button>
+            </div>
           </div>
           <p className="muted">
             Version {p.version.number} · {p.version.content.model} · {p.version.content.categories.length}{" "}
@@ -438,6 +456,13 @@ function ProfileEditor({ initial, onClose }: { initial: Profile | null; onClose:
               <li key={v.number}>
                 <strong>Version {v.number}</strong>
                 <span className="muted small">{new Date(v.createdAt).toLocaleString("fr-FR")}</span>
+                {profile && (
+                  <ExportLink
+                    profileId={profile.id}
+                    version={v.number}
+                    label={`Exporter la Version ${v.number}`}
+                  />
+                )}
                 {profile && v.number !== profile.version.number && (
                   <>
                     <button

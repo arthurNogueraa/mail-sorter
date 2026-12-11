@@ -31,6 +31,7 @@ import { isStep, Onboarding } from "./onboarding";
 import { BackfillService } from "./passages/backfill-service";
 import { PassageService, profileProviders } from "./passages/passage-service";
 import { ProfileService } from "./profiles/profile-service";
+import { ProfileTransfer } from "./profiles/profile-transfer";
 import type { ProviderClient, ProviderConnection } from "./providers/provider-client";
 import { ProviderService } from "./providers/provider-service";
 import { Scheduler } from "./scheduling/scheduler";
@@ -596,6 +597,42 @@ export function createServer({
     name: z.string().trim().min(1).max(100),
     providerId: z.number().int(),
     model: z.string().min(1),
+  });
+  const transfer = new ProfileTransfer(profiles, providers, now);
+  app.get("/api/profiles/:id/export", (c) => {
+    const v = c.req.query("version");
+    const r = transfer.export(
+      Number(c.req.param("id")),
+      v === undefined ? undefined : Number(v),
+      c.req.query("includeExamples") === "1",
+    );
+    if (!r.ok) return c.json("error" in r ? { error: r.error } : { errors: r.errors }, r.status);
+    return c.body(r.yaml, 200, {
+      "content-type": "application/yaml; charset=utf-8",
+      "content-disposition": `attachment; filename="${r.filename}"`,
+    });
+  });
+  const importText = z.object({ text: z.string().min(1).max(2_000_000) });
+  app.post("/api/profiles/import/preview", async (c) => {
+    const parsed = importText.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "Contenu du fichier requis." }, 400);
+    const r = transfer.preview(parsed.data.text);
+    return r.ok
+      ? c.json(r.preview)
+      : c.json("error" in r ? { error: r.error } : { errors: r.errors }, r.status);
+  });
+  const importBody = importText.extend({
+    providerId: z.number().int(),
+    fallbackProviderId: z.number().int().nullable().optional(),
+    mode: z.enum(["new", "new-version"]),
+    targetProfileId: z.number().int().optional(),
+  });
+  app.post("/api/profiles/import", async (c) => {
+    const parsed = importBody.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "Import invalide", issues: parsed.error.issues }, 400);
+    const r = await transfer.import(parsed.data);
+    if (!r.ok) return c.json("error" in r ? { error: r.error } : { errors: r.errors }, r.status);
+    return c.json(r.profile, r.created ? 201 : 200);
   });
   app.post("/api/profiles/from-template", async (c) => {
     const parsed = fromTemplate.safeParse(await c.req.json().catch(() => null));
