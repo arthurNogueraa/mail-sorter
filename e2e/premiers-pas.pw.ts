@@ -65,5 +65,6 @@ test("Premiers pas : Fournisseur, Boîte, Profil depuis un modèle, activation e
   await page.goto(`${app.baseURL}/#/boites`);
   const card = page.getByRole("region", { name: "Perso" });
   await expect(card.getByRole("checkbox", { name: "Mode simulation" })).toBeChecked();
-  await expect(card).toContainText("Profil : Mixte");
+  await expect(card.getByLabel("Profil actif").locator("option:checked")).toHaveText("Mixte");
+  await expect(card).toContainText("Simulation");
 });

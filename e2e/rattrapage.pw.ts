@@ -30,7 +30,9 @@ test("Rattrapage : estimation, lancement, pause, reprise, puis fin du traitement
   await prepareMailbox(page, app, gm, fake);
 
   await page.goto(`${app.baseURL}/#/boites`);
-  const panel = page.getByRole("region", { name: "Perso" }).getByRole("region", { name: "Rattrapage" });
+  const card = page.getByRole("region", { name: "Perso" });
+  await card.getByText("Rattraper l'historique").click();
+  const panel = card.getByRole("region", { name: "Rattrapage" });
   const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
   await panel.getByLabel("Depuis le").fill(yesterday);
   await panel.getByRole("button", { name: "Estimer" }).click();

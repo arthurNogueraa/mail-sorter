@@ -250,3 +250,5 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | L'Annulation d'une correction rétablit l'état d'avant la première correction | Un seul geste pour revenir au point de départ, même après plusieurs corrections. |
 | Jeu de données en onglets (Étiquetage par défaut, Ajouter des emails, Comparer) | Le tableau d'étiquetage, où l'on passe le plus de temps, n'est plus enterré sous quatre formulaires. |
 | Vocabulaire statistique conservé dans la Comparaison | C'est l'outil de mesure pour qui veut comparer finement ; le verdict en clair, mis en évidence, suffit aux autres. |
+| Serveur IMAP déduit de l'adresse pour les fournisseurs courants (liste fixe dans l'interface) | L'utilisateur saisit adresse et mot de passe ; une liste locale n'envoie l'adresse nulle part (pas d'autoconfiguration réseau). |
+| Enregistrer une Boîte exige un test de connexion réussi dans l'interface | Une Boîte enregistrée fonctionne ; le certificat est épinglé au passage. |

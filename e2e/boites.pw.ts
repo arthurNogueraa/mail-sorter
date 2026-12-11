@@ -44,7 +44,7 @@ test("Boîtes : tester, épingler le certificat, choisir les dossiers dans l'arb
   await expect(card).toContainText("INBOX, Été à trier");
   await expect(card).toContainText("Tri");
   await expect(card).toContainText("certificat épinglé");
-  await expect(card).toContainText("active");
+  await expect(card).toContainText("Sans Profil");
   await expect(page.locator("body")).not.toContainText(GM_USER.password);
 
   await card.getByRole("button", { name: "Tester" }).click();
