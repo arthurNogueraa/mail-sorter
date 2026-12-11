@@ -231,14 +231,18 @@ function ProviderCard({
         {provider.baseUrl ?? "adresse par défaut"} · clé <code>{provider.apiKey.masked || "absente"}</code>
         {provider.apiKey.status === "needs-reentry" && <strong className="error"> à ressaisir</strong>}
       </p>
-      <p aria-label="Budget">
-        Ce mois : {provider.budget.spent.toFixed(2)} $
-        {provider.budget.monthly !== null && <> sur un budget de {provider.budget.monthly.toFixed(2)} $</>}
-        {provider.budget.state === "warning" && <strong className="error"> · 80 % du budget atteint</strong>}
-        {provider.budget.state === "exceeded" && (
-          <strong className="error"> · budget atteint, Passages suspendus</strong>
-        )}
-      </p>
+      <section aria-label="Budget">
+        <p>
+          Ce mois : {provider.budget.spent.toFixed(2)} $
+          {provider.budget.monthly !== null && <> sur un budget de {provider.budget.monthly.toFixed(2)} $</>}
+          {provider.budget.state === "warning" && (
+            <strong className="error"> · 80 % du budget atteint</strong>
+          )}
+          {provider.budget.state === "exceeded" && (
+            <strong className="error"> · budget atteint, Passages suspendus</strong>
+          )}
+        </p>
+      </section>
       <h3>Modèles de décision</h3>
       {models === null ? (
         <p className="muted">Chargement des modèles…</p>

@@ -229,7 +229,11 @@ function Home({ status, onChange }: { status: AuthStatus; onChange: () => void }
             <a key={s.hash} href={s.hash} aria-current={hash === s.hash ? "page" : undefined}>
               {s.label}
               {s.hash === "#/surveillance" && alerts.length > 0 && (
-                <span className="badge" aria-label={`${alerts.length} alerte${alerts.length > 1 ? "s" : ""}`}>
+                <span
+                  className="badge"
+                  role="img"
+                  aria-label={`${alerts.length} alerte${alerts.length > 1 ? "s" : ""}`}
+                >
                   {alerts.length}
                 </span>
               )}
