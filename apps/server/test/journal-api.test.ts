@@ -146,6 +146,35 @@ describe("journal des décisions", () => {
     expect(all.json[0]).toMatchObject({ mailbox: { id: expect.any(Number), name: expect.any(String) } });
   });
 
+  test("vues de l'Activité : à vérifier (incertain), rangés, laissés en vue (Catégorie qui reste en place)", async () => {
+    const a = await seeded();
+    a.db().run(
+      `INSERT INTO decisions (mailbox_id, folder, uid, email_key, subject, from_text, received_at, profile_id, profile_version,
+         status, retained, scores, justification, action, model, duration_ms, created_at)
+       VALUES (1, 'INBOX', 9, 'mid:urgent', 'Urgent', 'Client <c@x.fr>', ?, 1, 1, 'kept', '[]', '{}', '', ?, 'm', 1, ?)`,
+      [NOW, JSON.stringify({ kind: "stay", reason: "category" }), NOW],
+    );
+    expect(subjects(await a.call("GET", "/api/decisions?view=review"))).toEqual(["Réunion"]);
+    expect(subjects(await a.call("GET", "/api/decisions?view=sorted"))).toEqual([
+      "Facture EDF",
+      "Facture OVH",
+      "La matinale",
+      "Vieille facture",
+    ]);
+    expect(subjects(await a.call("GET", "/api/decisions?view=kept"))).toEqual(["Urgent"]);
+  });
+
+  test("détail : noms des Catégories de la Version utilisée, pour lire les scores", async () => {
+    const a = await seeded();
+    const [edf] = (await a.call("GET", "/api/decisions?q=Facture%20EDF")).json;
+    const detail = await a.call("GET", `/api/decisions/${edf.id}`);
+    expect(detail.json.categoryPaths).toEqual({
+      pro: "Pro",
+      pro_factures: "Pro > Factures",
+      newsletters: "Newsletters",
+    });
+  });
+
   test("détail : scores, justification, Version de Profil, prompt système et message envoyé, durée", async () => {
     const a = await seeded();
     const [edf] = (await a.call("GET", "/api/decisions?q=Facture%20EDF")).json;

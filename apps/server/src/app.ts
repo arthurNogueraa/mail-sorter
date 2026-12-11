@@ -553,6 +553,7 @@ export function createServer({
         from: q.from,
         to: q.to,
         q: q.q,
+        view: q.view === "review" || q.view === "sorted" || q.view === "kept" ? q.view : undefined,
         limit: q.limit ? Number(q.limit) : undefined,
       }),
     );

@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { buildDecisionRequest, nextSlot, type ProfileContent } from "@mail-sorter/core";
+import { buildDecisionRequest, categoryPath, nextSlot, type ProfileContent } from "@mail-sorter/core";
 import type { CostService } from "../costs/cost-service";
 import type { MailboxService } from "../mailboxes/mailbox-service";
 import { profileProviders } from "../passages/passage-service";
@@ -14,6 +14,11 @@ export type JournalFilters = {
   to?: string;
   /** Recherche dans l'expéditeur ou le sujet. */
   q?: string;
+  /**
+   * Vues de l'Activité : « review » = laissé en place faute de certitude (à vérifier), « sorted » = rangé ou
+   * rangeable (simulation), « kept » = laissé en vue parce que sa Catégorie reste en place.
+   */
+  view?: "review" | "sorted" | "kept";
   limit?: number;
 };
 
@@ -102,6 +107,12 @@ export class JournalService {
       where.push("d.created_at < ?");
       params.push(new Date(Date.parse(f.to) + 86_400_000).toISOString());
     }
+    if (f.view === "review")
+      where.push("d.status IN ('kept', 'simulated') AND json_extract(d.action, '$.reason') = 'uncertain'");
+    else if (f.view === "sorted")
+      where.push("d.status IN ('applied', 'simulated') AND json_extract(d.action, '$.kind') = 'move'");
+    else if (f.view === "kept")
+      where.push("d.status IN ('kept', 'simulated') AND json_extract(d.action, '$.reason') = 'category'");
     if (f.q) {
       where.push("(d.subject LIKE ? OR d.from_text LIKE ?)");
       params.push(`%${f.q}%`, `%${f.q}%`);
@@ -123,10 +134,13 @@ export class JournalService {
         "SELECT content FROM profile_versions WHERE profile_id = ? AND number = ?",
       )
       .get(r.profile_id, r.profile_version);
-    const system = version
-      ? buildDecisionRequest(JSON.parse(version.content) as ProfileContent, "").system
-      : null;
-    return { ...view(r), prompt: { system, user: r.prompt } };
+    const content = version ? (JSON.parse(version.content) as ProfileContent) : null;
+    const system = content ? buildDecisionRequest(content, "").system : null;
+    // Chemins lisibles des Catégories de la Version utilisée (les scores sont indexés par identifiant).
+    const categoryPaths = Object.fromEntries(
+      (content?.categories ?? []).map((c) => [c.id, categoryPath(content?.categories ?? [], c.id)]),
+    );
+    return { ...view(r), categoryPaths, prompt: { system, user: r.prompt } };
   }
 
   /** Début de la journée en cours, dans le fuseau réglé. */

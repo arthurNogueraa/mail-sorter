@@ -1,5 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { api } from "../api";
+import { MonthCosts } from "./Costs";
 import { PricesEditor } from "./Prices";
 
 type Provider = {
@@ -42,6 +43,7 @@ export function Providers() {
           }}
         />
       )}
+      <MonthCosts />
       {providers?.length === 0 && <p className="muted">Aucun Fournisseur pour l'instant.</p>}
       {providers?.map((p) => (
         <ProviderCard key={p.id} provider={p} onEdit={() => setEditing(p)} onDeleted={load} />

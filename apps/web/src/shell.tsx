@@ -13,10 +13,7 @@ export const SECTIONS: Section[] = [
     hash: "#/",
     label: "Activité",
     icon: "activity",
-    children: [
-      { hash: "#/journal", label: "Journal" },
-      { hash: "#/surveillance", label: "À surveiller" },
-    ],
+    children: [{ hash: "#/surveillance", label: "À surveiller" }],
   },
   {
     hash: "#/profils",

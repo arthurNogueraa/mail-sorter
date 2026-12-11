@@ -20,7 +20,7 @@ test("premier lancement : code de configuration → compte admin → déconnexio
   // L'assistant « Premiers pas » s'ouvre ; une fois fermé, il ne revient plus (même après reconnexion).
   await expect(page.getByRole("heading", { name: "Premiers pas" })).toBeVisible();
   await page.getByRole("button", { name: "Terminer plus tard" }).click();
-  await expect(page.getByRole("heading", { name: "Tableau de bord" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Activité", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Se déconnecter" }).click();
   await expect(page.getByRole("heading", { name: "Connexion" })).toBeVisible();
@@ -31,8 +31,8 @@ test("premier lancement : code de configuration → compte admin → déconnexio
 
   await page.getByLabel("Mot de passe").fill(PASSWORD);
   await page.getByRole("button", { name: "Se connecter" }).click();
-  await expect(page.getByRole("heading", { name: "Tableau de bord" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Activité", exact: true })).toBeVisible();
 
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Tableau de bord" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Activité", exact: true })).toBeVisible();
 });

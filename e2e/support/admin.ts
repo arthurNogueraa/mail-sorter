@@ -20,5 +20,5 @@ export async function signUp(
   await page.getByRole("heading", { name: "Premiers pas" }).waitFor();
   if (opts.keepOnboarding) return;
   await page.getByRole("button", { name: "Terminer plus tard" }).click();
-  await page.getByRole("heading", { name: "Tableau de bord" }).waitFor();
+  await page.getByRole("heading", { name: "Activité", exact: true }).waitFor();
 }

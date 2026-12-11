@@ -52,9 +52,13 @@ test("coûts : budget réglé, prix d'un modèle, coût du mois et alerte au tab
   await expect(card.getByLabel("Budget")).toContainText("Ce mois : 1.00 $ sur un budget de 1.20 $");
   await expect(card.getByLabel("Budget")).toContainText("80 % du budget atteint");
 
-  await page.goto(`${app.baseURL}/#/`);
+  // Détail des coûts à côté des prix et budgets ; résumé et alerte de budget dans l'Activité.
   const costs = page.getByRole("region", { name: "Coûts du mois" });
   await expect(costs.getByRole("heading")).toContainText("Coût du mois : 1,00 $");
   await expect(costs.getByRole("table", { name: "Par Boîte" })).toContainText("Perso");
-  await expect(page.getByRole("region", { name: "Perso" })).toContainText("Budget de « OR » à 83 %");
+  await page.goto(`${app.baseURL}/#/`);
+  await expect(page.getByTestId("today-summary")).toContainText("1,00 $ ce mois-ci");
+  await expect(
+    page.getByRole("list", { name: "Boîtes" }).getByRole("listitem", { name: "Perso" }),
+  ).toContainText("Budget de « OR » à 83 %");
 });

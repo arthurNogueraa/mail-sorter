@@ -1,11 +1,10 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { type AuthStatus, api } from "./api";
 import { Icon } from "./icons";
+import { ActivityScreen } from "./screens/Activity";
 import { AutostartProposal } from "./screens/Autostart";
 import { RestoreForm, RotateKey } from "./screens/Backup";
 import { BenchScreen } from "./screens/Bench";
-import { DashboardScreen } from "./screens/Dashboard";
-import { JournalScreen } from "./screens/Journal";
 import { Mailboxes } from "./screens/Mailboxes";
 import { OnboardingScreen, type OnboardingState } from "./screens/Onboarding";
 import { Profiles } from "./screens/Profiles";
@@ -267,8 +266,6 @@ function Home({ status, onChange }: { status: AuthStatus; onChange: () => void }
             <OnboardingScreen onChange={loadOnboarding} />
           ) : hash === "#/surveillance" ? (
             <SurveillanceScreen />
-          ) : hash === "#/journal" ? (
-            <JournalScreen />
           ) : hash === "#/profils" ? (
             <Profiles />
           ) : hash === "#/fournisseurs" ? (
@@ -282,7 +279,7 @@ function Home({ status, onChange }: { status: AuthStatus; onChange: () => void }
           ) : hash === "#/securite" ? (
             <Security status={status} onChange={onChange} />
           ) : (
-            <DashboardScreen />
+            <ActivityScreen />
           )}
         </main>
       </div>

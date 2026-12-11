@@ -4,7 +4,7 @@ import { type FakeLlmE2E, startFakeLlm } from "./support/fake-llm";
 import { appendE2E, type GreenMailE2E, HAS_DOCKER, startGreenMail, subjectsE2E } from "./support/greenmail";
 import { DECISION_MODELS, prepareMailbox } from "./support/scenario";
 
-test.skip(!HAS_DOCKER, "Docker indisponible : parcours journal sauté.");
+test.skip(!HAS_DOCKER, "Docker indisponible : parcours Activité sauté.");
 
 let gm: GreenMailE2E | null = null;
 let fake: FakeLlmE2E;
@@ -24,7 +24,10 @@ test.beforeEach(async () => {
 });
 test.afterEach(() => fake.stop());
 
-test("tableau de bord, journal filtré, détail d'une décision et Annulation", async ({ page, app }) => {
+test("Activité : résumé, Boîtes, filtres, recherche, clavier, Pourquoi, annulation et correction", async ({
+  page,
+  app,
+}) => {
   if (!gm) throw new Error("GreenMail absent");
   await signUp(page, app);
   const { api, mailbox, profile } = await prepareMailbox(page, app, gm, fake, { simulation: false });
@@ -32,37 +35,50 @@ test("tableau de bord, journal filtré, détail d'une décision et Annulation", 
   await appendE2E(gm, "INBOX", ["Facture janvier", "Facture février"]);
   await api("post", `/api/mailboxes/${mailbox.id}/passages`);
 
-  // Tableau de bord.
   await page.goto(`${app.baseURL}/#/`);
   await page.reload();
-  const card = page.getByRole("region", { name: "Perso" });
-  await expect(card).toContainText("Mode réel");
-  await expect(card).toContainText("Profil : Tri");
-  await expect(page.getByRole("region", { name: "Aujourd'hui" })).toContainText("2 rangés");
+  await expect(page.getByTestId("today-summary")).toContainText("2 rangés");
+  const pill = page.getByRole("list", { name: "Boîtes" }).getByRole("listitem", { name: "Perso" });
+  await expect(pill).toContainText("Mode réel");
+  await expect(pill).toContainText("Profil : Tri");
 
-  // Journal filtré.
-  await page.getByRole("link", { name: "Journal", exact: true }).click();
-  await page.getByLabel("Recherche (expéditeur ou sujet)").fill("janvier");
-  await page.getByRole("button", { name: "Filtrer" }).click();
-  const rows = page.getByRole("table", { name: "Décisions" }).getByRole("row");
-  await expect(rows).toHaveCount(2); // en-tête + 1 décision
-  await rows.nth(1).getByRole("button", { name: "Facture janvier" }).click();
+  // Liste : la plus récente est choisie d'emblée ; j descend d'une ligne.
+  const list = page.getByRole("region", { name: "Emails triés" });
+  const rows = list.locator(".decision-row");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toHaveAttribute("aria-current", "true");
+  await page.keyboard.press("j");
+  await expect(rows.nth(1)).toHaveAttribute("aria-current", "true");
 
-  const detail = page.getByRole("region", { name: "Détail de la décision" });
-  await expect(detail).toContainText("Pro > Factures");
+  // Filtres et recherche.
+  await list.getByRole("button", { name: "À vérifier" }).click();
+  await expect(list).toContainText("Aucun email dans cette vue.");
+  await list.getByRole("button", { name: "Rangés" }).click();
+  await expect(rows).toHaveCount(2);
+  await page.keyboard.press("/");
+  await page.keyboard.type("janvier");
+  await page.keyboard.press("Enter");
+  await expect(rows).toHaveCount(1);
+  await rows.first().click();
+
+  const detail = page.getByRole("complementary", { name: "Détail de la décision" });
+  await expect(detail).toContainText("Rangé dans Pro > Factures");
   await expect(detail).toContainText("Facture EDF du mois.");
   await expect(detail).toContainText("Version 1");
+  await detail.getByText("Ce qui a été envoyé au modèle").click();
   await expect(detail.getByRole("region", { name: "Message envoyé" })).toContainText(
     "Sujet : Facture janvier",
   );
 
-  await detail.getByRole("button", { name: "Annuler l'Action" }).click();
-  await detail.getByRole("button", { name: "Confirmer l'Annulation" }).click();
-  await expect(detail.getByRole("status")).toContainText("Action annulée");
-  await expect(detail).toContainText("annulée");
+  await detail.getByRole("button", { name: "Annuler le rangement" }).click();
+  await detail.getByRole("button", { name: "Confirmer l'annulation" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Rangement annulé" })).toBeVisible();
   expect(await subjectsE2E(gm, "INBOX")).toEqual(["Facture janvier"]);
 
-  // Après l'Annulation, l'UI propose d'ajouter la correction au Banc d'essai avec les bonnes Catégories.
+  // Après l'annulation, l'UI propose d'ajouter la correction au Banc d'essai avec les bonnes Catégories.
+  await list.getByRole("button", { name: "Tout" }).click();
+  await rows.first().click();
+  await expect(detail).toContainText("annulée");
   const correction = detail.getByRole("form", { name: "Ajouter au Jeu de données" });
   await expect(correction).toContainText("Corriger");
   await correction.getByLabel("Pro", { exact: true }).check();

@@ -242,3 +242,6 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | Navigation en 4 entrées : Activité, Règles de tri, Boîtes, Réglages | Les tâches de l'utilisateur, et non les tables de la base. |
 | Compteurs de la barre latérale par Catégorie retenue, pas par dossier IMAP | Le dossier contient le domaine (« Pro/Factures/edf.fr ») : trop fin pour une vue d'ensemble. |
 | Palette ⌘K (motif ARIA combobox) pour la navigation et les actions | Tout est faisable au clavier, comme promis par la direction Console, sans surcharger les écrans. |
+| « À vérifier » = laissé en place faute de certitude (score sous le seuil) | C'est exactement l'email sur lequel l'avis de l'utilisateur améliore le tri. |
+| Détail des coûts déplacé dans Fournisseurs, résumé du mois dans l'Activité | Les coûts se lisent à côté des prix et budgets qui les expliquent ; l'accueil garde l'essentiel. |
+| Filtres avancés du Journal retirés de l'interface (gardés dans l'API) | Les vues et la recherche couvrent l'usage courant d'un public non technique. |
