@@ -1,0 +1,346 @@
+<!doctype html>
+<!--
+  PROTOTYPE JETABLE — ticket « UX du Banc d'essai : étiquetage et Comparaison ».
+  Trois variantes de l'UI du Banc d'essai, chacune avec un écran d'étiquetage et un écran de résultats,
+  switchables via ?variant=A|B|C et la barre flottante (← / →). Données simulées, rien n'est persisté.
+  Ouvrir le fichier dans un navigateur (double-clic).
+-->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Banc d'essai — prototype</title>
+<style>
+  :root { --bg:#f6f6f4; --panel:#fff; --ink:#1d1d1b; --muted:#6b6b66; --line:#e2e1dc; --accent:#2f5d8a; --ok:#2e7d4f; --bad:#b3412f; --warn:#a46a00; --soft:#eef3f8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); padding-bottom:80px; }
+  header.app { display:flex; gap:16px; align-items:center; padding:10px 16px; background:var(--panel); border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  header.app h1 { font-size:15px; margin:0 12px 0 0; }
+  .tabs { display:flex; gap:4px; }
+  .tabs button, .btn { border:1px solid var(--line); background:var(--panel); padding:6px 10px; border-radius:6px; cursor:pointer; font:inherit; }
+  .tabs button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .btn.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .settings { margin-left:auto; display:flex; gap:12px; align-items:center; color:var(--muted); font-size:13px; flex-wrap:wrap; }
+  select { font:inherit; padding:4px 6px; }
+  main { padding:16px; }
+  .muted { color:var(--muted); }
+  .small { font-size:12px; }
+  .chip { display:inline-flex; align-items:center; gap:4px; border:1px solid var(--line); border-radius:999px; padding:2px 9px; margin:2px; font-size:12px; background:var(--panel); cursor:pointer; user-select:none; }
+  .chip.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .chip.sugg { border-style:dashed; border-color:var(--accent); }
+  .chip .k { font-family:ui-monospace, monospace; opacity:.6; }
+  .banner { padding:8px 12px; border-radius:6px; background:#fff6e0; border:1px solid #f0d9a0; color:var(--warn); margin-bottom:12px; }
+  table { border-collapse:collapse; width:100%; background:var(--panel); }
+  th, td { border-bottom:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+  th { font-weight:600; font-size:12px; color:var(--muted); }
+  .num { text-align:right; font-variant-numeric:tabular-nums; }
+  .good { color:var(--ok); } .badc { color:var(--bad); }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .state { margin-top:16px; font:12px ui-monospace, monospace; color:var(--muted); white-space:pre-wrap; background:#fbfbfa; border:1px dashed var(--line); padding:8px; border-radius:6px; }
+  kbd { font:11px ui-monospace, monospace; border:1px solid var(--line); border-bottom-width:2px; border-radius:4px; padding:0 4px; background:#fff; }
+  /* Variant A: three panes */
+  .A-wrap { display:grid; grid-template-columns:300px 1fr 280px; gap:12px; height:calc(100vh - 170px); min-height:420px; }
+  .A-list { overflow:auto; } .A-list .row { padding:8px; border-bottom:1px solid var(--line); cursor:pointer; }
+  .A-list .row.cur { background:var(--soft); } .A-list .row .done { color:var(--ok); font-size:11px; }
+  .tree .node { display:flex; justify-content:space-between; align-items:center; padding:3px 0; }
+  .tree .child { padding-left:18px; }
+  /* Variant B: focus card */
+  .B-card { max-width:760px; margin:0 auto; }
+  .B-progress { height:6px; background:var(--line); border-radius:3px; overflow:hidden; margin:8px 0 16px; }
+  .B-progress div { height:100%; background:var(--accent); }
+  .B-groups { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px,1fr)); gap:10px; margin-top:12px; }
+  .duel { display:grid; grid-template-columns:1fr auto 1fr; gap:16px; align-items:center; }
+  .bigdelta { font-size:42px; font-weight:700; text-align:center; }
+  .cibar { position:relative; height:24px; background:#f1f0ec; border-radius:4px; margin:8px 0; }
+  .cibar .zero { position:absolute; top:0; bottom:0; width:2px; background:var(--ink); }
+  .cibar .range { position:absolute; top:6px; height:12px; background:var(--accent); opacity:.6; border-radius:3px; }
+  .cibar .pt { position:absolute; top:2px; width:4px; height:20px; background:var(--accent); }
+  /* Variant C: spreadsheet */
+  .C-table th.grp { text-align:center; border-left:2px solid var(--line); }
+  .C-table td.cb { text-align:center; } .C-table td.cb.sugg { background:#f2f6fb; }
+  .heat td.h { text-align:center; font-variant-numeric:tabular-nums; }
+  /* switcher */
+  #switcher { position:fixed; left:50%; bottom:16px; transform:translateX(-50%); background:#111; color:#fff; border-radius:999px; padding:6px 8px; display:flex; gap:8px; align-items:center; box-shadow:0 6px 20px rgba(0,0,0,.3); z-index:99; font-size:13px; }
+  #switcher button { background:#333; color:#fff; border:0; border-radius:999px; width:30px; height:30px; cursor:pointer; font-size:15px; }
+  @media (max-width: 900px) { .A-wrap { grid-template-columns:1fr; height:auto; } .grid2 { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header class="app">
+  <h1>mail-sorter · Banc d'essai</h1>
+  <div class="tabs" id="screenTabs"></div>
+  <div class="settings">
+    <label>Métrique principale
+      <select id="metric">
+        <option value="exact">Exact match des Catégories</option>
+        <option value="action">Exactitude de l'Action</option>
+        <option value="hier">Hiérarchique (crédit partiel parent)</option>
+      </select>
+    </label>
+    <label>Taille du Jeu de données
+      <select id="nsize"><option>30</option><option>80</option><option selected>160</option><option>300</option></select>
+    </label>
+  </div>
+</header>
+<main id="app"></main>
+<div id="switcher"><button id="prev" title="Variante précédente (←)">←</button><span id="vlabel"></span><button id="next" title="Variante suivante (→)">→</button></div>
+
+<script>
+// ---------- Domaine simulé ----------
+const CATS = [ // ordre = ordre de l'arbre = priorité
+  {id:'imp', name:'Important', parent:null, stay:true},
+  {id:'pro', name:'Pro', parent:null, tpl:'Pro'},
+  {id:'fact', name:'Factures', parent:'pro', tpl:'Pro/Factures/{domaine}'},
+  {id:'cli', name:'Clients', parent:'pro', tpl:'Pro/Clients/{expediteur}'},
+  {id:'perso', name:'Perso', parent:null, tpl:'Perso'},
+  {id:'fam', name:'Famille', parent:'perso', tpl:'Perso/Famille'},
+  {id:'news', name:'Newsletters', parent:null, tpl:'Newsletters/{domaine}'},
+  {id:'notif', name:'Notifications', parent:null, tpl:'Notifications'},
+  {id:'banque', name:'Banque', parent:'notif', tpl:'Notifications/Banque/{domaine}'},
+  {id:'social', name:'Réseaux sociaux', parent:'notif', tpl:'Notifications/Social'},
+];
+const C = Object.fromEntries(CATS.map(c=>[c.id,c]));
+const LEAVES = CATS.filter(c => !CATS.some(x=>x.parent===c.id));
+const KEYS = {}; CATS.forEach((c,i)=>KEYS[c.id] = i===9 ? '0' : String(i+1));
+const pathOf = id => C[id].parent ? C[C[id].parent].name+' › '+C[id].name : C[id].name;
+
+function normalize(set){ // retire un parent si un enfant est présent
+  return [...set].filter(id => !CATS.some(c => c.parent===id && set.has(c.id)));
+}
+function actionOf(ids, mail){
+  const set = new Set(ids); const kept = normalize(set);
+  if (!kept.length) return 'INBOX (incertain)';
+  const first = CATS.find(c => kept.includes(c.id));
+  if (first.stay) return 'INBOX (rester en place)';
+  return (first.tpl||first.name).replace('{domaine}', mail.domain).replace('{expediteur}', mail.name);
+}
+
+// rng déterministe
+function rng(seed){ return () => { seed = (seed*1664525 + 1013904223) % 4294967296; return seed/4294967296; }; }
+
+const SAMPLE = [
+  {name:'EDF', domain:'edf.fr', subject:'Votre facture de décembre est disponible', snippet:'Montant : 84,20 €. Prélèvement le 15/12.', expected:['fact'], pre:{fact:.91, banque:.22}},
+  {name:'Marie Dupont', domain:'gmail.com', subject:'Repas de Noël chez mamie', snippet:'On se retrouve le 24 vers 19h, tu ramènes le dessert ?', expected:['fam'], pre:{fam:.84, perso:.55}},
+  {name:'Le Monde', domain:'lemonde.fr', subject:'La matinale du 11 décembre', snippet:'Les informations à retenir ce matin…', expected:['news'], pre:{news:.95}},
+  {name:'BNP Paribas', domain:'bnpparibas.fr', subject:'Opération par carte supérieure à 500 €', snippet:'Un paiement de 612,00 € a été effectué…', expected:['banque','imp'], pre:{banque:.88, imp:.41}},
+  {name:'Acme Corp', domain:'acme.io', subject:'Re: devis refonte site', snippet:'Nous validons le devis, pouvez-vous démarrer lundi ?', expected:['cli','imp'], pre:{cli:.79, imp:.72}},
+  {name:'LinkedIn', domain:'linkedin.com', subject:'Vous apparaissez dans 12 recherches', snippet:'Découvrez qui a consulté votre profil.', expected:['social'], pre:{social:.67, news:.48}},
+  {name:'OVHcloud', domain:'ovh.com', subject:'Facture FR12345678', snippet:'Votre facture est disponible dans l\'espace client.', expected:['fact'], pre:{fact:.86, notif:.31}},
+  {name:'Substack', domain:'substack.com', subject:'Le billet hebdo de Julien', snippet:'Cette semaine : pourquoi SQLite partout…', expected:['news'], pre:{news:.74, perso:.2}},
+  {name:'Paul (Acme)', domain:'acme.io', subject:'Question rapide sur la facture', snippet:'La facture 2026-114 mentionne 3 jours, on en avait convenu 2.', expected:['cli','fact'], pre:{cli:.7, fact:.66}},
+  {name:'Instagram', domain:'mail.instagram.com', subject:'nouvelle connexion détectée', snippet:'Quelqu\'un s\'est connecté depuis un nouvel appareil.', expected:['social','imp'], pre:{social:.81, imp:.35}},
+  {name:'Papa', domain:'orange.fr', subject:'photos des vacances', snippet:'Je t\'envoie le lien vers l\'album.', expected:['fam'], pre:{perso:.62, fam:.58}},
+  {name:'Qonto', domain:'qonto.com', subject:'Votre relevé mensuel', snippet:'Le relevé de novembre est disponible.', expected:['banque'], pre:{banque:.77, fact:.44}},
+].map((m,i)=>({id:i, ...m}));
+
+const PROFILES = [
+  {id:'p1', name:'gpt-4.1-mini · v3', err:.10, cost:0.021, lat:0.9, cats:'all'},
+  {id:'p2', name:'claude-haiku · v1', err:.14, cost:0.034, lat:1.3, cats:'all'},
+  {id:'p3', name:'llama-3.1-8b local · v2', err:.30, cost:0, lat:3.8, cats:'sans « Réseaux sociaux »'},
+];
+
+function synth(n){
+  const r = rng(42);
+  const pick = a => a[Math.floor(r()*a.length)];
+  const doms = ['edf.fr','acme.io','lemonde.fr','bnpparibas.fr','linkedin.com','gmail.com','ovh.com','qonto.com','substack.com','orange.fr'];
+  const mails = [];
+  for (let i=0;i<n;i++){
+    const exp = new Set([pick(LEAVES).id]); if (r()<.18) exp.add(pick(LEAVES).id);
+    const m = {id:i, domain:pick(doms), name:'Exp'+(i%23), expected:[...exp]};
+    m.pred = {}; m.score = {};
+    PROFILES.forEach(p => {
+      let pr = new Set(exp); const scores = {};
+      if (r() < p.err){
+        const kind = r(); const target = [...exp][0];
+        if (kind < .35 && C[target].parent) { pr.delete(target); pr.add(C[target].parent); }  // parent au lieu de la feuille
+        else if (kind < .6) { pr.delete(target); pr.add(pick(LEAVES).id); }                   // mauvaise feuille
+        else if (kind < .8 && exp.size>1) { pr.delete([...exp][1]); }                          // étiquette manquante
+        else pr.add(pick(LEAVES).id);                                                           // étiquette en trop
+      }
+      if (p.id==='p3' && pr.has('social')) { pr.delete('social'); pr.add('notif'); }           // p3 n'a pas cette Catégorie
+      pr.forEach(id => scores[id] = exp.has(id) ? .6 + r()*.39 : .4 + r()*.5);
+      m.pred[p.id] = [...pr]; m.score[p.id] = scores;
+    });
+    mails.push(m);
+  }
+  return mails;
+}
+
+// ---------- Statistiques ----------
+const eqSet = (a,b) => a.length===b.length && a.every(x=>b.includes(x));
+function hierScore(exp, pred){
+  let s = 0; exp.forEach(e => { if (pred.includes(e)) s+=1; else if (C[e].parent && pred.includes(C[e].parent)) s+=.5; });
+  return s / Math.max(exp.length, pred.length);
+}
+function emailScore(m, pid, metric){
+  const pred = m.pred[pid];
+  if (metric==='action') return actionOf(pred,m)===actionOf(m.expected,m) ? 1 : 0;
+  if (metric==='hier') return hierScore(m.expected, pred);
+  return eqSet(normalize(new Set(pred)), normalize(new Set(m.expected))) ? 1 : 0;
+}
+function wilson(k,n){ if(!n) return [0,0]; const z=1.96,p=k/n,d=1+z*z/n,c=(p+z*z/(2*n))/d,h=z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n))/d; return [c-h,c+h]; }
+function binom(n,k){ let c=1; for(let i=0;i<k;i++) c=c*(n-i)/(i+1); return c*Math.pow(.5,n); }
+function mcnemarMidP(b,c){ const n=b+c, k=Math.min(b,c); if(!n) return 1; let cum=0; for(let i=0;i<=k;i++) cum+=binom(n,i); return Math.min(1, 2*cum - binom(n,k)); }
+function bootDelta(a,b){ const r=rng(7), n=a.length, ds=[]; for(let it=0;it<1000;it++){ let s=0; for(let i=0;i<n;i++){ const j=Math.floor(r()*n); s+=a[j]-b[j]; } ds.push(s/n); } ds.sort((x,y)=>x-y); return [ds[25], ds[974]]; }
+function perCat(mails, pid){
+  return LEAVES.concat(CATS.filter(c=>!LEAVES.includes(c))).map(c => {
+    let tp=0,fp=0,fn=0; mails.forEach(m => { const e=m.expected.includes(c.id), p=m.pred[pid].includes(c.id); if(e&&p)tp++; else if(p)fp++; else if(e)fn++; });
+    const P=tp+fp?tp/(tp+fp):null, R=tp+fn?tp/(tp+fn):null, F=P!=null&&R!=null&&(P+R)?2*P*R/(P+R):null;
+    return {c, P, R, F, support:tp+fn};
+  });
+}
+function calib(mails, pid){
+  return LEAVES.map(c => {
+    const rows = [.5,.6,.7,.8,.9].map(t => { let tp=0,fp=0,fn=0; mails.forEach(m => { const s=m.score[pid][c.id]||0, e=m.expected.includes(c.id); if(s>=t&&e)tp++; else if(s>=t)fp++; else if(e)fn++; }); return {t, P:tp+fp?tp/(tp+fp):1, R:tp+fn?tp/(tp+fn):0}; });
+    const sug = rows.find(x => x.P>=.9) || rows[rows.length-1];
+    return {c, rows, sug};
+  });
+}
+function compare(mails, metric){
+  const res = PROFILES.map(p => { const v = mails.map(m=>emailScore(m,p.id,metric)); const k=v.reduce((a,b)=>a+b,0); const act = mails.filter(m=>emailScore(m,p.id,'action')).length/mails.length; const ex = mails.filter(m=>emailScore(m,p.id,'exact')).length/mails.length; const pc = perCat(mails,p.id).filter(x=>x.F!=null); const macro = pc.reduce((a,x)=>a+x.F,0)/pc.length; return {p, v, score:k/mails.length, ci:wilson(Math.round(k),mails.length), act, ex, macro}; });
+  res.sort((a,b)=>b.score-a.score);
+  const best = res[0];
+  res.forEach(r => { if (r===best) return; let b=0,c=0; r.v.forEach((x,i)=>{ const y=best.v[i]; if(y>x) b++; else if(x>y) c++; }); r.b=b; r.c=c; r.p_=mcnemarMidP(b,c); r.delta=best.score-r.score; r.dci=bootDelta(best.v, r.v); });
+  // Holm
+  const others = res.slice(1).sort((a,b)=>a.p_-b.p_); others.forEach((r,i)=>{ r.pHolm = Math.min(1, r.p_*(others.length-i)); });
+  return res;
+}
+const pct = x => x==null ? '—' : (x*100).toFixed(1)+' %';
+const pts = x => (x>=0?'+':'')+(x*100).toFixed(1)+' pts';
+function verdict(res, n){
+  const best=res[0], second=res[1];
+  if (n < 50) return `<b>Pas de verdict</b> : Jeu de données trop petit (${n} emails), résultats indicatifs.`;
+  if (second.dci[0] > 0) return `<b>${best.p.name} est meilleur</b> que ${second.p.name} : ${pts(second.delta)} [${pts(second.dci[0])} ; ${pts(second.dci[1])}], p = ${second.pHolm.toFixed(3)}.`;
+  return `<b>Pas de différence démontrée</b> entre ${best.p.name} et ${second.p.name} (Δ = ${pts(second.delta)} [${pts(second.dci[0])} ; ${pts(second.dci[1])}]). Départager avec le coût, ou ajouter des emails.`;
+}
+function banner(n){ return n<50 ? `<div class="banner">Jeu de données trop petit (${n} emails) : résultats indicatifs, aucun verdict.</div>` : n<100 ? `<div class="banner">${n} emails : seuls les gros écarts (≥ 10–15 pts) sont fiables.</div>` : ''; }
+const catNote = `<div class="small muted">« ${PROFILES[2].name} » n'a pas la Catégorie « Réseaux sociaux » (fusionnée dans Notifications) : ses étiquettes ne sont pas comparables sur cette branche ; l'exactitude de l'Action reste comparable.</div>`;
+
+// ---------- État ----------
+const S = { screen:'label', cur:0, labels:{}, metric:'exact', n:160, duel:['p1','p2'], calP:'p1', actP:'p1' };
+SAMPLE.forEach(m => S.labels[m.id] = {set:new Set(), done:false});
+function preOf(m){ return Object.entries(m.pre).filter(([,s])=>s>=.5).map(([id])=>id); }
+function toggle(id){ const L=S.labels[S.cur].set; L.has(id)?L.delete(id):L.add(id); render(); }
+function acceptPre(){ const m=SAMPLE[S.cur]; S.labels[S.cur].set = new Set(preOf(m)); render(); }
+function validate(){ S.labels[S.cur].done = true; S.cur = Math.min(SAMPLE.length-1, S.cur+1); render(); }
+
+// ---------- Variante A : trois volets + tableau de classement ----------
+function A_label(){
+  const m = SAMPLE[S.cur], L = S.labels[S.cur].set;
+  return `<div class="A-wrap">
+    <div class="panel A-list">${SAMPLE.map(x=>`<div class="row ${x.id===S.cur?'cur':''}" onclick="S.cur=${x.id};render()"><b>${x.name}</b> ${S.labels[x.id].done?'<span class="done">✓ étiqueté</span>':''}<br><span class="small muted">${x.subject}</span></div>`).join('')}</div>
+    <div class="panel"><div class="small muted">${m.name} &lt;…@${m.domain}&gt;</div><h3 style="margin:4px 0">${m.subject}</h3><p>${m.snippet}</p>
+      <hr style="border:0;border-top:1px solid var(--line)"><div class="small muted">Action attendue avec ces étiquettes : <b>${actionOf([...L], m)}</b></div>
+      <p class="small muted"><kbd>1</kbd>…<kbd>0</kbd> basculer · <kbd>p</kbd> accepter le pré-étiquetage · <kbd>Entrée</kbd> valider et suivant · <kbd>j</kbd>/<kbd>k</kbd> naviguer</p></div>
+    <div class="panel tree"><b>Catégories</b> <span class="small muted">(pré-étiquetage : ${PROFILES[0].name})</span>
+      ${CATS.map(c=>{ const s=m.pre[c.id]; return `<div class="node ${c.parent?'child':''}"><span class="chip ${L.has(c.id)?'on':''} ${s>=.5&&!L.has(c.id)?'sugg':''}" onclick="toggle('${c.id}')"><span class="k">${KEYS[c.id]}</span>${c.name}</span><span class="small muted">${s!=null?s.toFixed(2):''}</span></div>`; }).join('')}
+      <div style="margin-top:10px"><button class="btn" onclick="acceptPre()">Accepter suggestions</button> <button class="btn primary" onclick="validate()">Valider ↵</button></div></div>
+  </div>`;
+}
+function A_results(){
+  const mails = synth(S.n), res = compare(mails, S.metric);
+  const tab = S.Atab||'cat';
+  return banner(S.n) + `<div class="panel" style="margin-bottom:12px">${verdict(res,S.n)}</div>
+  <table><tr><th>Profil</th><th class="num">Métrique principale (IC 95 %)</th><th class="num">Δ vs meilleur (IC bootstrap)</th><th class="num">p (McNemar, Holm)</th><th class="num">Exact match</th><th class="num">Action</th><th class="num">Macro-F1</th><th class="num">Coût / email</th><th class="num">Latence</th></tr>
+  ${res.map((r,i)=>`<tr><td>${i===0?'🏁 ':''}${r.p.name}</td><td class="num">${pct(r.score)} <span class="muted small">[${pct(r.ci[0])}–${pct(r.ci[1])}]</span></td><td class="num">${i?pts(-r.delta)+` <span class="muted small">[${pts(-r.dci[1])} ; ${pts(-r.dci[0])}]</span>`:'—'}</td><td class="num">${i?r.pHolm.toFixed(3):'—'}</td><td class="num">${pct(r.ex)}</td><td class="num">${pct(r.act)}</td><td class="num">${pct(r.macro)}</td><td class="num">${r.p.cost.toFixed(3)} $</td><td class="num">${r.p.lat} s</td></tr>`).join('')}</table>
+  ${catNote}
+  <div class="tabs" style="margin:14px 0 8px">${[['cat','Par Catégorie'],['err','Erreurs'],['cal','Seuils calibrés']].map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="S.Atab='${k}';render()">${l}</button>`).join('')}</div>
+  ${tab==='cat' ? `<table><tr><th>Catégorie</th><th class="num">Support</th>${res.map(r=>`<th class="num">F1 ${r.p.name}</th>`).join('')}</tr>${perCat(mails,'p1').map((x,ci)=>`<tr><td>${pathOf(x.c.id)} ${x.support<10?'<span class="small" style="color:var(--warn)">⚠ &lt;10 ex.</span>':''}</td><td class="num">${x.support}</td>${res.map(r=>`<td class="num">${pct(perCat(mails,r.p.id)[ci].F)}</td>`).join('')}</tr>`).join('')}</table>`
+  : tab==='err' ? `<table><tr><th>Email</th><th>Attendu</th>${res.map(r=>`<th>${r.p.name}</th>`).join('')}</tr>${mails.filter(m=>res.some(r=>!emailScore(m,r.p.id,'exact'))).slice(0,15).map(m=>`<tr><td>#${m.id} · ${m.domain}</td><td>${m.expected.map(pathOf).join(', ')}<br><span class="small muted">${actionOf(m.expected,m)}</span></td>${res.map(r=>{const ok=emailScore(m,r.p.id,'exact');return `<td class="${ok?'good':'badc'}">${m.pred[r.p.id].map(pathOf).join(', ')||'∅'}<br><span class="small muted">${actionOf(m.pred[r.p.id],m)}</span></td>`;}).join('')}</tr>`).join('')}</table>`
+  : calTable(mails)}`;
+}
+function calTable(mails){
+  const cal = calib(mails, S.calP);
+  return `<div class="small muted" style="margin-bottom:6px">Profil : <select onchange="S.calP=this.value;render()">${PROFILES.map(p=>`<option value="${p.id}" ${S.calP===p.id?'selected':''}>${p.name}</option>`).join('')}</select> · seuil proposé = plus petit seuil donnant une précision ≥ 90 %</div>
+  <table><tr><th>Catégorie</th>${[.5,.6,.7,.8,.9].map(t=>`<th class="num">≥ ${t} (P / R)</th>`).join('')}<th>Proposé</th><th></th></tr>${cal.map(x=>`<tr><td>${pathOf(x.c.id)}</td>${x.rows.map(r=>`<td class="num ${r===x.sug?'good':''}">${pct(r.P)} / ${pct(r.R)}</td>`).join('')}<td class="num"><b>${x.sug.t}</b></td><td><button class="btn small">Appliquer</button></td></tr>`).join('')}</table>`;
+}
+
+// ---------- Variante B : une carte à la fois + duel ----------
+function B_label(){
+  const m = SAMPLE[S.cur], L = S.labels[S.cur].set, done = Object.values(S.labels).filter(x=>x.done).length;
+  const roots = CATS.filter(c=>!c.parent);
+  return `<div class="B-card"><div class="small muted">${done} / ${SAMPLE.length} étiquetés · email ${S.cur+1}</div><div class="B-progress"><div style="width:${done/SAMPLE.length*100}%"></div></div>
+   <div class="panel" style="padding:20px"><div class="muted">${m.name} · ${m.domain}</div><h2 style="margin:6px 0">${m.subject}</h2><p style="font-size:15px">${m.snippet}</p></div>
+   <div class="B-groups">${roots.map(r=>{ const kids=CATS.filter(c=>c.parent===r.id); return `<div class="panel">${[r,...kids].map(c=>{const s=m.pre[c.id]; return `<span class="chip ${L.has(c.id)?'on':''} ${s>=.5&&!L.has(c.id)?'sugg':''}" onclick="toggle('${c.id}')" title="${s!=null?'suggéré '+s.toFixed(2):''}"><span class="k">${KEYS[c.id]}</span>${c.parent?'↳ ':''}${c.name}${s>=.5?` <span class="small">${s.toFixed(2)}</span>`:''}</span>`;}).join('<br>')}</div>`; }).join('')}</div>
+   <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px"><span class="small muted">→ ${actionOf([...L],m)}</span><span><button class="btn" onclick="acceptPre()">Tout accepter <kbd>p</kbd></button> <button class="btn primary" onclick="validate()">Suivant <kbd>↵</kbd></button></span></div>
+   <p class="small muted" style="text-align:center">Les suggestions en pointillés viennent du pré-étiquetage ; <kbd>1</kbd>…<kbd>0</kbd> pour corriger.</p></div>`;
+}
+function B_results(){
+  const mails = synth(S.n); const [a,b] = S.duel;
+  const va = mails.map(m=>emailScore(m,a,S.metric)), vb = mails.map(m=>emailScore(m,b,S.metric));
+  const sa = va.reduce((x,y)=>x+y,0)/mails.length, sb = vb.reduce((x,y)=>x+y,0)/mails.length;
+  let n10=0,n01=0; va.forEach((x,i)=>{ if(x>vb[i]) n10++; else if(vb[i]>x) n01++; });
+  const d = sa-sb, ci = bootDelta(va,vb), p = mcnemarMidP(n10,n01);
+  const lo=-.3, hi=.3, pos = x => ((Math.max(lo,Math.min(hi,x))-lo)/(hi-lo)*100)+'%';
+  const PA = PROFILES.find(x=>x.id===a), PB = PROFILES.find(x=>x.id===b);
+  const sel = (i) => `<select onchange="S.duel[${i}]=this.value;render()">${PROFILES.map(x=>`<option value="${x.id}" ${S.duel[i]===x.id?'selected':''}>${x.name}</option>`).join('')}</select>`;
+  const say = S.n<50 ? 'Jeu de données trop petit : pas de verdict.' : ci[0]>0 ? `${PA.name} gagne.` : ci[1]<0 ? `${PB.name} gagne.` : 'Pas de différence démontrée.';
+  const dis = mails.filter((m,i)=>va[i]!==vb[i]).slice(0,10);
+  return banner(S.n) + `<div class="panel"><div class="duel"><div style="text-align:center">${sel(0)}<div class="bigdelta">${pct(sa)}</div><div class="small muted">${PA.cost.toFixed(3)} $ · ${PA.lat} s</div></div><div class="muted">contre</div><div style="text-align:center">${sel(1)}<div class="bigdelta">${pct(sb)}</div><div class="small muted">${PB.cost.toFixed(3)} $ · ${PB.lat} s</div></div></div>
+   <h3 style="text-align:center;margin:10px 0 0">${say}</h3>
+   <div class="cibar"><div class="zero" style="left:${pos(0)}"></div><div class="range" style="left:${pos(ci[0])};width:calc(${pos(ci[1])} - ${pos(ci[0])})"></div><div class="pt" style="left:${pos(d)}"></div></div>
+   <div class="small muted" style="text-align:center">Écart ${pts(d)} · IC 95 % [${pts(ci[0])} ; ${pts(ci[1])}] · McNemar mid-p = ${p.toFixed(3)} · la barre noire est le zéro</div></div>
+   ${catNote}
+   <div class="grid2" style="margin-top:12px"><div class="panel"><b>Paires discordantes</b><table><tr><th></th><th>${PB.name} juste</th><th>${PB.name} faux</th></tr><tr><th>${PA.name} juste</th><td class="num">—</td><td class="num good">${n10}</td></tr><tr><th>${PA.name} faux</th><td class="num badc">${n01}</td><td class="num">—</td></tr></table>
+     <p class="small muted">Seuls les emails où les deux Profils divergent comptent pour le test.</p>
+     <b>Seuils calibrés</b>${calTable(mails)}</div>
+   <div class="panel"><b>Emails en désaccord</b>${dis.map((m)=>`<div style="border-bottom:1px solid var(--line);padding:6px 0"><span class="small muted">#${m.id} · ${m.domain} · attendu : ${m.expected.map(pathOf).join(', ')}</span><div class="grid2"><div class="${emailScore(m,a,S.metric)?'good':'badc'}">${m.pred[a].map(pathOf).join(', ')||'∅'}<br><span class="small">${actionOf(m.pred[a],m)}</span></div><div class="${emailScore(m,b,S.metric)?'good':'badc'}">${m.pred[b].map(pathOf).join(', ')||'∅'}<br><span class="small">${actionOf(m.pred[b],m)}</span></div></div></div>`).join('')}</div></div>`;
+}
+
+// ---------- Variante C : tableur + cartes de chaleur ----------
+function C_label(){
+  const roots = CATS.filter(c=>!c.parent);
+  const cols = roots.flatMap(r=>[r, ...CATS.filter(c=>c.parent===r.id)]);
+  return `<p class="small muted">Chaque ligne est un email ; les cases bleutées sont les suggestions du pré-étiquetage (${PROFILES[0].name}). Clic = basculer. Les colonnes suivent l'arbre (= priorité).</p>
+  <div style="overflow:auto"><table class="C-table"><tr><th rowspan="2">Email</th>${roots.map(r=>`<th class="grp" colspan="${1+CATS.filter(c=>c.parent===r.id).length}">${r.name}</th>`).join('')}<th rowspan="2">Action attendue</th><th rowspan="2"></th></tr>
+  <tr>${cols.map(c=>`<th class="small" style="text-align:center">${c.parent?c.name:'(parent)'}</th>`).join('')}</tr>
+  ${SAMPLE.map(m=>{ const L=S.labels[m.id].set; return `<tr><td><b>${m.name}</b><br><span class="small muted">${m.subject}</span></td>${cols.map(c=>`<td class="cb ${m.pre[c.id]>=.5?'sugg':''}"><input type="checkbox" ${L.has(c.id)?'checked':''} onchange="S.cur=${m.id};toggle('${c.id}')"></td>`).join('')}<td class="small">${L.size?actionOf([...L],m):'<span class="muted">—</span>'}</td><td><button class="btn small" onclick="S.cur=${m.id};acceptPre()">Suggestions</button></td></tr>`; }).join('')}
+  </table></div><div style="margin-top:8px"><button class="btn" onclick="SAMPLE.forEach(m=>S.labels[m.id].set=new Set(preOf(m)));render()">Accepter toutes les suggestions</button></div>`;
+}
+function C_results(){
+  const mails = synth(S.n), res = compare(mails, S.metric);
+  const heat = v => v==null ? '#f4f4f2' : `hsl(${Math.round(v*120)},55%,${88-v*25}%)`;
+  const acts = [...new Set(mails.flatMap(m=>[actionOf(m.expected,m).split('/').slice(0,2).join('/')]))].sort();
+  const short = (m,ids) => actionOf(ids,m).split('/').slice(0,2).join('/');
+  const mat = {}; mails.forEach(m=>{ const e=short(m,m.expected), o=short(m,m.pred[S.actP]); mat[e+'|'+o]=(mat[e+'|'+o]||0)+1; });
+  const obs = [...new Set(mails.map(m=>short(m,m.pred[S.actP])))].sort();
+  return banner(S.n) + `<div class="panel" style="margin-bottom:12px">${verdict(res,S.n)} <span class="small muted">· classement : ${res.map(r=>`${r.p.name} ${pct(r.score)}`).join(' › ')}</span></div>
+  <div class="grid2"><div class="panel"><b>F1 par Catégorie × Profil</b><table class="heat"><tr><th>Catégorie</th>${res.map(r=>`<th class="small">${r.p.name}</th>`).join('')}</tr>${perCat(mails,'p1').map((x,ci)=>`<tr><td>${pathOf(x.c.id)} <span class="small muted">n=${x.support}</span></td>${res.map(r=>{const v=perCat(mails,r.p.id)[ci].F;return `<td class="h" style="background:${heat(v)}">${v==null?'—':(v*100).toFixed(0)}</td>`;}).join('')}</tr>`).join('')}</table>${catNote}</div>
+  <div class="panel"><b>Action attendue × Action obtenue</b> <select onchange="S.actP=this.value;render()">${PROFILES.map(p=>`<option value="${p.id}" ${S.actP===p.id?'selected':''}>${p.name}</option>`).join('')}</select>
+   <div style="overflow:auto"><table class="heat"><tr><th class="small">attendu ↓ / obtenu →</th>${obs.map(o=>`<th class="small">${o}</th>`).join('')}</tr>${acts.map(a=>`<tr><td class="small">${a}</td>${obs.map(o=>{const v=mat[a+'|'+o]||0;return `<td class="h" style="background:${v?(a===o?'#d6efdf':'#f6d9d3'):'#fff'}">${v||''}</td>`;}).join('')}</tr>`).join('')}</table></div>
+   <p class="small muted">La diagonale (vert) = bons dossiers ; hors diagonale (rouge) = où le Profil se trompe de dossier.</p></div></div>
+  <div class="panel" style="margin-top:12px"><b>Seuils calibrés</b>${calTable(mails)}</div>`;
+}
+
+// ---------- Rendu, switcher ----------
+const VARIANTS = { A:{name:'Trois volets + classement', label:A_label, results:A_results}, B:{name:'Carte unique + duel', label:B_label, results:B_results}, C:{name:'Tableur + cartes de chaleur', label:C_label, results:C_results} };
+const KEYSV = Object.keys(VARIANTS);
+let variant = new URLSearchParams(location.search).get('variant'); if (!VARIANTS[variant]) variant='A';
+function setVariant(v){ variant=v; const u=new URL(location); u.searchParams.set('variant',v); history.replaceState(null,'',u); render(); }
+function render(){
+  document.getElementById('screenTabs').innerHTML = [['label','Étiquetage du Jeu de données'],['results','Résultats de la Comparaison']].map(([k,l])=>`<button class="${S.screen===k?'on':''}" onclick="S.screen='${k}';render()">${l}</button>`).join('');
+  const V = VARIANTS[variant];
+  document.getElementById('app').innerHTML = (S.screen==='label' ? V.label() : V.results()) +
+    `<div class="state">ÉTAT · variante=${variant} · écran=${S.screen} · métrique=${S.metric} · n=${S.n} · email courant=#${S.cur} · étiquettes=${JSON.stringify([...S.labels[S.cur].set])} · étiquetés=${Object.values(S.labels).filter(x=>x.done).length}/${SAMPLE.length}</div>`;
+  document.getElementById('vlabel').textContent = `${variant} (${V.name})`;
+}
+document.getElementById('prev').onclick = () => setVariant(KEYSV[(KEYSV.indexOf(variant)+KEYSV.length-1)%KEYSV.length]);
+document.getElementById('next').onclick = () => setVariant(KEYSV[(KEYSV.indexOf(variant)+1)%KEYSV.length]);
+document.getElementById('metric').onchange = e => { S.metric=e.target.value; render(); };
+document.getElementById('nsize').onchange = e => { S.n=+e.target.value; render(); };
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input,textarea,select,[contenteditable]')) return;
+  if (e.key==='ArrowLeft') return document.getElementById('prev').click();
+  if (e.key==='ArrowRight') return document.getElementById('next').click();
+  if (S.screen!=='label') return;
+  const c = CATS.find(c=>KEYS[c.id]===e.key); if (c) return toggle(c.id);
+  if (e.key==='p') return acceptPre();
+  if (e.key==='Enter') return validate();
+  if (e.key==='j') { S.cur=Math.min(SAMPLE.length-1,S.cur+1); render(); }
+  if (e.key==='k') { S.cur=Math.max(0,S.cur-1); render(); }
+});
+render();
+</script>
+</body>
+</html>

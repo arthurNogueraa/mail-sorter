@@ -1,0 +1,12 @@
+node_modules/
+dist/
+target/
+*.sqlite
+*.sqlite-*
+data-PROTOTYPE/
+.DS_Store
+# identifiants locaux de test : ne jamais versionner
+*.local.json
+*.bun-build
+**/src-tauri/binaries/
+**/src-tauri/gen/

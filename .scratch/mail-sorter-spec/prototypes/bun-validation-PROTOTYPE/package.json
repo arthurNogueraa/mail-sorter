@@ -1,0 +1,25 @@
+{
+  "name": "bun-validation-prototype",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "bun run server.ts --data-dir ./data-PROTOTYPE --imap ./imap-test.local.json",
+    "compile": "bun build --compile --minify ./server.ts --outfile dist/mail-sorter-proto",
+    "compile:linux": "bun build --compile --minify --target=bun-linux-arm64 ./server.ts --outfile dist/mail-sorter-proto-linux-arm64"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0"
+  },
+  "peerDependencies": {
+    "typescript": "^7"
+  },
+  "dependencies": {
+    "drizzle-orm": "^0.45.4",
+    "hono": "^5.0.1",
+    "imapflow": "^2.12.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

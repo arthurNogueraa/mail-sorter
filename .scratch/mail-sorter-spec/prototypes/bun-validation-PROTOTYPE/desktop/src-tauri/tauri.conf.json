@@ -1,0 +1,17 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "mail-sorter PROTOTYPE",
+  "version": "0.0.1",
+  "identifier": "dev.mailsorter.prototype",
+  "build": { "frontendDist": "../ui" },
+  "app": {
+    "windows": [{ "label": "main", "title": "mail-sorter PROTOTYPE", "width": 900, "height": 640, "url": "index.html" }],
+    "security": { "csp": null }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg"],
+    "externalBin": ["binaries/mail-sorter-proto"],
+    "icon": ["icons/icon.png"]
+  }
+}
