@@ -57,7 +57,8 @@ export async function launchApp(): Promise<{ app: RunningApp; stop: () => void }
     },
     stop: () => {
       proc.kill("SIGTERM");
-      rmSync(dataDir, { recursive: true, force: true });
+      // Le serveur peut encore écrire pendant son arrêt : quelques nouvelles tentatives évitent ENOTEMPTY.
+      rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     },
   };
 }

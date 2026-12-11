@@ -73,11 +73,18 @@ export function BenchScreen() {
   }
   return (
     <>
-      <h1>Banc d'essai</h1>
-      <form className="card wide row" aria-label="Nouveau Jeu de données" onSubmit={create}>
+      <header className="page-head">
+        <div>
+          <h1>Banc d'essai</h1>
+          <p className="muted">
+            Étiquetez des emails réels, puis mesurez quel Profil les range le mieux avant de l'activer.
+          </p>
+        </div>
+      </header>
+      <form className="inline-form" aria-label="Nouveau Jeu de données" onSubmit={create}>
         <label>
           Nom du Jeu de données
-          <input name="name" required />
+          <input name="name" required placeholder="ex. Décembre" />
         </label>
         <label>
           Profil de référence (ses Catégories forment les colonnes)
@@ -94,21 +101,35 @@ export function BenchScreen() {
         </button>
       </form>
       {datasets?.length === 0 && <p className="muted">Aucun Jeu de données pour l'instant.</p>}
-      {datasets?.map((d) => (
-        <section key={d.id} className="card wide" aria-label={d.name}>
-          <div className="row between">
-            <h2>{d.name}</h2>
-            <button type="button" onClick={() => setOpen(d.id)}>
-              Ouvrir
-            </button>
-          </div>
-          <p className="muted">
-            {d.labeled} / {d.total} étiquetés
-            {d.suggested ? ` · ${count(d.suggested, "suggestion à valider", "suggestions à valider")}` : ""} ·
-            Profil de référence : {d.profile?.name ?? "aucun"}
-          </p>
-        </section>
-      ))}
+      {datasets && datasets.length > 0 && (
+        <ul className="list-rows">
+          {datasets.map((d) => (
+            <li key={d.id}>
+              <section aria-label={d.name} className="list-row">
+                <div className="grow">
+                  <h2>{d.name}</h2>
+                  <p className="muted small">
+                    {d.labeled} / {d.total} étiquetés
+                    {d.suggested
+                      ? ` · ${count(d.suggested, "suggestion à valider", "suggestions à valider")}`
+                      : ""}{" "}
+                    · Profil de référence : {d.profile?.name ?? "aucun"}
+                  </p>
+                </div>
+                <progress
+                  className="thin"
+                  max={Math.max(d.total, 1)}
+                  value={d.labeled}
+                  aria-label={`Avancement de « ${d.name} »`}
+                />
+                <button type="button" className="secondary" onClick={() => setOpen(d.id)}>
+                  Ouvrir
+                </button>
+              </section>
+            </li>
+          ))}
+        </ul>
+      )}
     </>
   );
 }
@@ -119,6 +140,7 @@ function DatasetView({ id, profiles, onClose }: { id: number; profiles: Lite[]; 
   const [rows, setRows] = useState<Row[]>([]);
   const [message, setMessage] = useState("");
   const [pinProfile, setPinProfile] = useState<number | null>(null);
+  const [tab, setTab] = useState<"label" | "import" | "compare" | null>(null);
   const rowRefs = useRef<(HTMLTableRowElement | null)[]>([]);
   const load = useCallback(async () => {
     const [d, s] = await Promise.all([
@@ -129,6 +151,8 @@ function DatasetView({ id, profiles, onClose }: { id: number; profiles: Lite[]; 
     setColumns(s.data.columns);
     setRows(s.data.rows);
     setPinProfile((p) => p ?? d.data.profile?.id ?? null);
+    // Premier affichage : un Jeu vide commence par l'import, sinon par l'étiquetage.
+    setTab((t) => t ?? (s.data.rows.length === 0 ? "import" : "label"));
   }, [id]);
   useEffect(() => {
     void load();
@@ -208,164 +232,208 @@ function DatasetView({ id, profiles, onClose }: { id: number; profiles: Lite[]; 
     if (last && last.name === c.group) last.span++;
     else groups.push({ name: c.group, span: 1 });
   }
+  const progress = dataset.total ? Math.round((dataset.labeled / dataset.total) * 100) : 0;
+  const TABS = [
+    { id: "label", label: `Étiquetage (${dataset.total})` },
+    { id: "import", label: "Ajouter des emails" },
+    { id: "compare", label: "Comparer" },
+  ] as const;
   return (
-    <>
-      <div className="row between">
-        <h1>{dataset.name}</h1>
+    <div className="dataset">
+      <header className="page-head">
+        <div>
+          <p className="crumb">
+            <button type="button" className="link" onClick={onClose}>
+              Banc d'essai
+            </button>{" "}
+            /
+          </p>
+          <h1>{dataset.name}</h1>
+          <p className="muted">
+            {dataset.labeled} / {dataset.total} étiquetés · Profil de référence :{" "}
+            {dataset.profile?.name ?? "aucun"}
+          </p>
+          <progress className="thin" max={100} value={progress} aria-label="Avancement de l'étiquetage" />
+        </div>
         <button type="button" className="secondary" onClick={onClose}>
           Fermer
         </button>
-      </div>
-      <p className="muted">
-        {dataset.labeled} / {dataset.total} étiquetés · Profil de référence :{" "}
-        {dataset.profile?.name ?? "aucun"}
-      </p>
+      </header>
+      <fieldset className="segmented tabs">
+        <legend className="sr-only">Vue du Jeu de données</legend>
+        {TABS.map((t) => (
+          <button key={t.id} type="button" aria-pressed={tab === t.id} onClick={() => setTab(t.id)}>
+            {t.label}
+          </button>
+        ))}
+      </fieldset>
       {message && <p role="status">{message}</p>}
-      <ImportPanel
-        datasetId={id}
-        onImported={(text) => {
-          setMessage(text);
-          void load();
-        }}
-      />
-      <form className="card wide row" aria-label="Pré-étiquetage" onSubmit={prelabel}>
-        <label>
-          Pré-étiqueter avec le Profil
-          <select name="profileId" defaultValue={dataset.profile?.id}>
-            {profiles.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="submit" className="secondary" disabled={Boolean(running)}>
-          Lancer le pré-étiquetage
-        </button>
-        {dataset.prelabel && (
-          <span className="muted small" role="status" aria-label="Progression du pré-étiquetage">
-            {dataset.prelabel.running ? "En cours" : "Terminé"} : {dataset.prelabel.done} /{" "}
-            {dataset.prelabel.total}
-            {dataset.prelabel.failed ? ` · ${dataset.prelabel.failed} en échec` : ""}
-          </span>
-        )}
-      </form>
-      <div className="row">
-        <label>
-          Épingler dans le Profil
-          <select
-            value={pinProfile ?? ""}
-            onChange={(e: ChangeEvent<HTMLSelectElement>) => setPinProfile(Number(e.target.value))}
-          >
-            {profiles.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p className="muted small">
-          Raccourcis (ligne sélectionnée) : ↑ ↓ changer de ligne · 1 à 9 cocher une Catégorie · 0 aucune
-          Catégorie · Entrée valider la suggestion · Suppr effacer
-        </p>
-      </div>
-      <ComparisonPanel datasetId={id} profiles={profiles} />
-      <div className="sheet">
-        <table aria-label="Étiquetage">
-          <thead>
-            <tr>
-              <th colSpan={2} />
-              {groups.map((g) => (
-                <th key={g.name} colSpan={g.span} className="group">
-                  {g.name}
-                </th>
-              ))}
-              <th colSpan={2} />
-            </tr>
-            <tr>
-              <th>Email</th>
-              <th>Date</th>
-              {columns.map((c, i) => (
-                <th key={c.id} title={c.path} className={c.depth ? "child" : ""}>
-                  {i < 9 ? <kbd>{i + 1}</kbd> : null} {c.name}
-                </th>
-              ))}
-              <th>Action attendue</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row, i) => (
-              <tr
-                key={row.id}
-                ref={(el) => {
-                  rowRefs.current[i] = el;
-                }}
-                tabIndex={0}
-                aria-label={row.subject}
-                onKeyDown={(e) => onKey(e, i)}
-                className={row.labels === null ? "unlabeled" : ""}
+      {tab === "import" && (
+        <ImportPanel
+          datasetId={id}
+          onImported={(text) => {
+            setMessage(text);
+            setTab("label");
+            void load();
+          }}
+        />
+      )}
+      {tab === "compare" && <ComparisonPanel datasetId={id} profiles={profiles} />}
+      {tab === "label" && rows.length === 0 && (
+        <section className="empty-state">
+          <h2>Aucun email dans ce Jeu</h2>
+          <p className="muted">
+            Importez des emails (fichiers, Boîte ou recherche), puis étiquetez-les au clavier.
+          </p>
+          <button type="button" onClick={() => setTab("import")}>
+            Importer des emails
+          </button>
+        </section>
+      )}
+      {tab === "label" && rows.length > 0 && (
+        <>
+          <div className="sheet-toolbar">
+            <form className="row" aria-label="Pré-étiquetage" onSubmit={prelabel}>
+              <label className="inline">
+                Pré-étiqueter avec
+                <select name="profileId" defaultValue={dataset.profile?.id}>
+                  {profiles.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button type="submit" className="secondary small" disabled={Boolean(running)}>
+                Lancer le pré-étiquetage
+              </button>
+              {dataset.prelabel && (
+                <span className="muted small" role="status" aria-label="Progression du pré-étiquetage">
+                  {dataset.prelabel.running ? "En cours" : "Terminé"} : {dataset.prelabel.done} /{" "}
+                  {dataset.prelabel.total}
+                  {dataset.prelabel.failed ? ` · ${dataset.prelabel.failed} en échec` : ""}
+                </span>
+              )}
+            </form>
+            <label className="inline">
+              Épingler dans le Profil
+              <select
+                value={pinProfile ?? ""}
+                onChange={(e: ChangeEvent<HTMLSelectElement>) => setPinProfile(Number(e.target.value))}
               >
-                <td>
-                  <strong>{row.subject || "(sans sujet)"}</strong>
-                  <br />
-                  <span className="muted small">{row.from}</span>
-                </td>
-                <td className="small">{row.date ? new Date(row.date).toLocaleDateString("fr-FR") : ""}</td>
-                {columns.map((c) => {
-                  const suggested = row.labels === null && Boolean(row.suggestion?.labels.includes(c.id));
-                  return (
-                    <td key={c.id} className={suggested ? "suggested" : ""}>
-                      <input
-                        type="checkbox"
-                        tabIndex={-1}
-                        aria-label={`${c.path} pour « ${row.subject} »${suggested ? " (suggéré)" : ""}`}
-                        checked={Boolean(row.labels?.includes(c.id))}
-                        onChange={() => toggle(row, c.id)}
-                      />
-                      {suggested && <span aria-hidden="true">◌</span>}
-                    </td>
-                  );
-                })}
-                <td className="small" aria-label={`Action attendue pour « ${row.subject} »`}>
-                  {row.expectedAction ? (
-                    describeAction(row.expectedAction)
-                  ) : (
-                    <span className="muted">à étiqueter</span>
-                  )}
-                </td>
-                <td className="row">
-                  {row.labels === null && row.suggestion && (
-                    <button type="button" className="small" tabIndex={-1} onClick={() => accept(row)}>
-                      Valider la suggestion
-                    </button>
-                  )}
-                  {row.labels !== null && pinProfile && (
-                    <button
-                      type="button"
-                      className="secondary small"
-                      tabIndex={-1}
-                      onClick={() => pin(row, !row.pinnedIn.some((p) => p.id === pinProfile))}
-                    >
-                      {row.pinnedIn.some((p) => p.id === pinProfile) ? "Désépingler" : "Épingler"}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="secondary small"
-                    tabIndex={-1}
-                    aria-label={`Retirer « ${row.subject} »`}
-                    onClick={() => remove(row)}
+                {profiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <p className="kbd-help muted">
+            Ligne choisie : <kbd>↑</kbd> <kbd>↓</kbd> changer de ligne · <kbd>1</kbd>–<kbd>9</kbd> cocher une
+            Catégorie · <kbd>0</kbd> aucune Catégorie · <kbd>↵</kbd> valider la suggestion · <kbd>Suppr</kbd>{" "}
+            effacer
+          </p>
+          <div className="sheet">
+            <table aria-label="Étiquetage">
+              <thead>
+                <tr>
+                  <th colSpan={2} />
+                  {groups.map((g) => (
+                    <th key={g.name} colSpan={g.span} className="group">
+                      {g.name}
+                    </th>
+                  ))}
+                  <th colSpan={2} />
+                </tr>
+                <tr>
+                  <th>Email</th>
+                  <th>Date</th>
+                  {columns.map((c, i) => (
+                    <th key={c.id} title={c.path} className={c.depth ? "child" : ""}>
+                      {i < 9 ? <kbd>{i + 1}</kbd> : null} {c.name}
+                    </th>
+                  ))}
+                  <th>Action attendue</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row, i) => (
+                  <tr
+                    key={row.id}
+                    ref={(el) => {
+                      rowRefs.current[i] = el;
+                    }}
+                    tabIndex={0}
+                    aria-label={row.subject}
+                    onKeyDown={(e) => onKey(e, i)}
+                    className={row.labels === null ? "unlabeled" : ""}
                   >
-                    Retirer
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </>
+                    <td>
+                      <strong>{row.subject || "(sans sujet)"}</strong>
+                      <br />
+                      <span className="muted small">{row.from}</span>
+                    </td>
+                    <td className="small">
+                      {row.date ? new Date(row.date).toLocaleDateString("fr-FR") : ""}
+                    </td>
+                    {columns.map((c) => {
+                      const suggested = row.labels === null && Boolean(row.suggestion?.labels.includes(c.id));
+                      return (
+                        <td key={c.id} className={suggested ? "suggested" : ""}>
+                          <input
+                            type="checkbox"
+                            tabIndex={-1}
+                            aria-label={`${c.path} pour « ${row.subject} »${suggested ? " (suggéré)" : ""}`}
+                            checked={Boolean(row.labels?.includes(c.id))}
+                            onChange={() => toggle(row, c.id)}
+                          />
+                          {suggested && <span aria-hidden="true">◌</span>}
+                        </td>
+                      );
+                    })}
+                    <td className="small" aria-label={`Action attendue pour « ${row.subject} »`}>
+                      {row.expectedAction ? (
+                        describeAction(row.expectedAction)
+                      ) : (
+                        <span className="muted">à étiqueter</span>
+                      )}
+                    </td>
+                    <td className="row">
+                      {row.labels === null && row.suggestion && (
+                        <button type="button" className="small" tabIndex={-1} onClick={() => accept(row)}>
+                          Valider la suggestion
+                        </button>
+                      )}
+                      {row.labels !== null && pinProfile && (
+                        <button
+                          type="button"
+                          className="secondary small"
+                          tabIndex={-1}
+                          onClick={() => pin(row, !row.pinnedIn.some((p) => p.id === pinProfile))}
+                        >
+                          {row.pinnedIn.some((p) => p.id === pinProfile) ? "Désépingler" : "Épingler"}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="secondary small"
+                        tabIndex={-1}
+                        aria-label={`Retirer « ${row.subject} »`}
+                        onClick={() => remove(row)}
+                      >
+                        Retirer
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 

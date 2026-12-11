@@ -248,3 +248,5 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | Correction : dossier calculé par la Stratégie de la Version courante, email relu avant tout déplacement | Corriger = « ce que le tri aurait dû faire » ; jamais de déplacement à l'aveugle d'un email déplacé entre-temps. |
 | Une correction devient un Exemple épinglé (au plus 20 par Profil) et crée une Version | Le tri apprend des corrections sans prompt illimité ; l'historique des Versions reste exact. |
 | L'Annulation d'une correction rétablit l'état d'avant la première correction | Un seul geste pour revenir au point de départ, même après plusieurs corrections. |
+| Jeu de données en onglets (Étiquetage par défaut, Ajouter des emails, Comparer) | Le tableau d'étiquetage, où l'on passe le plus de temps, n'est plus enterré sous quatre formulaires. |
+| Vocabulaire statistique conservé dans la Comparaison | C'est l'outil de mesure pour qui veut comparer finement ; le verdict en clair, mis en évidence, suffit aux autres. |

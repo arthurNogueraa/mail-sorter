@@ -92,6 +92,7 @@ test("Comparaison : verdict, scores, carte de chaleur, matrice des Actions et se
   await prepare(page, app);
   await page.getByRole("link", { name: "Banc d'essai" }).click();
   await page.getByRole("region", { name: "Soixante" }).getByRole("button", { name: "Ouvrir" }).click();
+  await page.getByRole("button", { name: "Comparer", exact: true }).click();
   const panel = page.getByRole("region", { name: "Comparaison de Profils" });
   await panel.getByLabel("Bon", { exact: true }).check();
   await panel.getByLabel("Mauvais").check();
@@ -120,6 +121,7 @@ test("Pas de différence démontrée : relance avec 3 passes et taux de stabilit
   await prepare(page, app);
   await page.getByRole("link", { name: "Banc d'essai" }).click();
   await page.getByRole("region", { name: "Soixante" }).getByRole("button", { name: "Ouvrir" }).click();
+  await page.getByRole("button", { name: "Comparer", exact: true }).click();
   const panel = page.getByRole("region", { name: "Comparaison de Profils" });
   await panel.getByLabel("Bon", { exact: true }).check();
   await panel.getByLabel("Bon bis").check();

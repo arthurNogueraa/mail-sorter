@@ -70,8 +70,13 @@ export function Profiles() {
   }
   return (
     <>
-      <div className="row between">
-        <h1>Profils de décision</h1>
+      <header className="page-head">
+        <div>
+          <h1>Règles de tri</h1>
+          <p className="muted">
+            Chaque Profil de décision dit au modèle quelles Catégories existent et où ranger chaque email.
+          </p>
+        </div>
         <div className="row">
           <button type="button" className="secondary" onClick={() => setImporting(!importing)}>
             Importer un Profil
@@ -80,7 +85,7 @@ export function Profiles() {
             Nouveau Profil
           </button>
         </div>
-      </div>
+      </header>
       {importing && (
         <ProfileImport
           onDone={() => {
@@ -89,24 +94,42 @@ export function Profiles() {
           }}
         />
       )}
-      {profiles?.length === 0 && <p className="muted">Aucun Profil pour l'instant.</p>}
-      {profiles?.map((p) => (
-        <section key={p.id} className="card wide" aria-label={p.name}>
-          <div className="row between">
-            <h2>{p.name}</h2>
-            <div className="row">
-              <ExportLink profileId={p.id} label="Exporter" />
-              <button type="button" className="secondary" onClick={() => setEditing(p)}>
-                Modifier
-              </button>
-            </div>
-          </div>
+      {profiles?.length === 0 && (
+        <section className="empty-state">
+          <h2>Aucun Profil pour l'instant</h2>
           <p className="muted">
-            Version {p.version.number} · {p.version.content.model} · {p.version.content.categories.length}{" "}
-            Catégories
+            Créez un Profil : ses Catégories décrivent comment vos emails doivent être rangés.
           </p>
+          <button type="button" onClick={() => setEditing("new")}>
+            Créer un Profil
+          </button>
         </section>
-      ))}
+      )}
+      {profiles && profiles.length > 0 && (
+        <ul className="list-rows">
+          {profiles.map((p) => (
+            <li key={p.id}>
+              <section aria-label={p.name} className="list-row">
+                <div className="grow">
+                  <h2>{p.name}</h2>
+                  <p className="muted small">
+                    {p.version.content.categories
+                      .filter((c) => !c.parentId)
+                      .map((c) => c.name)
+                      .join(" · ") || "Aucune Catégorie"}
+                  </p>
+                </div>
+                <span className="tag">Version {p.version.number}</span>
+                <span className="muted small mono">{p.version.content.model}</span>
+                <ExportLink profileId={p.id} label="Exporter" />
+                <button type="button" className="secondary" onClick={() => setEditing(p)}>
+                  Modifier
+                </button>
+              </section>
+            </li>
+          ))}
+        </ul>
+      )}
     </>
   );
 }
@@ -240,7 +263,7 @@ function ProfileEditor({ initial, onClose }: { initial: Profile | null; onClose:
 
   return (
     <div className="editor">
-      <div className="row between">
+      <div className="row between editor-head">
         <h1>{profile ? profile.name : "Nouveau Profil"}</h1>
         <div className="row">
           {profile && (
@@ -269,7 +292,29 @@ function ProfileEditor({ initial, onClose }: { initial: Profile | null; onClose:
         </ul>
       )}
 
-      <section className="card wide">
+      {/* Boutons et non liens : l'app route par l'ancre de l'URL. */}
+      <nav className="editor-nav" aria-label="Sections du Profil">
+        {[
+          ["s-modele", "Modèle"],
+          ["s-categories", "Catégories"],
+          ["s-entree", "Ce que voit le modèle"],
+          ["s-rangement", "Rangement"],
+          ["s-essai", "Essayer"],
+        ].map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            className="link"
+            onClick={() =>
+              document.getElementById(id ?? "")?.scrollIntoView({ behavior: "smooth", block: "start" })
+            }
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      <section className="card wide" id="s-modele">
         <h2>Modèle</h2>
         <label>
           Nom du Profil
@@ -310,7 +355,7 @@ function ProfileEditor({ initial, onClose }: { initial: Profile | null; onClose:
         </div>
       </section>
 
-      <section className="card wide">
+      <section className="card wide" id="s-categories">
         <h2>Catégories</h2>
         <CategoryTreeEditor
           categories={content.categories}
@@ -319,7 +364,7 @@ function ProfileEditor({ initial, onClose }: { initial: Profile | null; onClose:
         />
       </section>
 
-      <section className="card wide">
+      <section className="card wide" id="s-entree">
         <h2>Ce que voit le modèle</h2>
         <div className="checks">
           {INPUT_FIELDS.map(([key, label]) => (
@@ -361,7 +406,7 @@ function ProfileEditor({ initial, onClose }: { initial: Profile | null; onClose:
         </label>
       </section>
 
-      <section className="card wide">
+      <section className="card wide" id="s-rangement">
         <h2>Rangement</h2>
         <label>
           Gabarit par défaut
@@ -383,7 +428,7 @@ function ProfileEditor({ initial, onClose }: { initial: Profile | null; onClose:
         <p className="muted small">Variables : {"{categorie} {domaine} {expediteur} {annee} {mois}"}</p>
       </section>
 
-      <section className="card wide">
+      <section className="card wide" id="s-essai">
         <h2>Essayer</h2>
         <div className="grid2">
           <label>
