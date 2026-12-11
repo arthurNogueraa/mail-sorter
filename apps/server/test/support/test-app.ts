@@ -45,10 +45,34 @@ export function startTestApp() {
     const isJson = res.headers.get("content-type")?.includes("json");
     return { status: res.status, text, setCookie, json: isJson && text ? JSON.parse(text) : undefined };
   };
+  /** Requête multipart (envoi de fichier), avec le cookie de session ; renvoie aussi le corps binaire. */
+  const callForm = async (path: string, form: FormData) => {
+    const headers: Record<string, string> = {};
+    if (cookie) headers.cookie = cookie;
+    const res = await app.fetch(
+      new Request(`http://localhost${path}`, { method: "POST", headers, body: form }),
+    );
+    const text = await res.text();
+    return {
+      status: res.status,
+      json: res.headers.get("content-type")?.includes("json") ? JSON.parse(text) : undefined,
+    };
+  };
+  /** Requête JSON dont la réponse est binaire (téléchargement). */
+  const download = async (path: string, body: unknown) => {
+    const headers: Record<string, string> = { "content-type": "application/json" };
+    if (cookie) headers.cookie = cookie;
+    const res = await app.fetch(
+      new Request(`http://localhost${path}`, { method: "POST", headers, body: JSON.stringify(body) }),
+    );
+    return { status: res.status, headers: res.headers, bytes: new Uint8Array(await res.arrayBuffer()) };
+  };
   const PASSWORD = "un-mot-de-passe-admin-solide";
   return {
     dataDir,
     call,
+    callForm,
+    download,
     PASSWORD,
     /** Planificateur de l'application (les tests appellent `tick()` eux-mêmes). */
     scheduler: () => scheduler,

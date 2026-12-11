@@ -1,5 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { type AuthStatus, api } from "./api";
+import { RestoreForm, RotateKey } from "./screens/Backup";
 import { DashboardScreen } from "./screens/Dashboard";
 import { JournalScreen } from "./screens/Journal";
 import { Mailboxes } from "./screens/Mailboxes";
@@ -42,6 +43,31 @@ export function App() {
 
 function Setup({ onDone }: { onDone: () => void }) {
   const [error, setError] = useState("");
+  const [restoring, setRestoring] = useState(false);
+  const [restored, setRestored] = useState(false);
+  if (restored) {
+    return (
+      <main className="center">
+        <section className="card" aria-label="Sauvegarde restaurée">
+          <h1>Sauvegarde restaurée</h1>
+          <p>Connectez-vous avec le mot de passe administrateur de l'installation sauvegardée.</p>
+          <button type="button" onClick={onDone}>
+            Aller à la connexion
+          </button>
+        </section>
+      </main>
+    );
+  }
+  if (restoring) {
+    return (
+      <main className="center">
+        <RestoreForm mode="setup" onDone={() => setRestored(true)} />
+        <button type="button" className="link" onClick={() => setRestoring(false)}>
+          Revenir à la création du compte
+        </button>
+      </main>
+    );
+  }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -78,6 +104,9 @@ function Setup({ onDone }: { onDone: () => void }) {
           </p>
         )}
         <button type="submit">Créer le compte</button>
+        <button type="button" className="link" onClick={() => setRestoring(true)}>
+          Restaurer une sauvegarde à la place
+        </button>
       </form>
     </main>
   );
@@ -229,7 +258,7 @@ function Home({ status, onChange }: { status: AuthStatus; onChange: () => void }
           ) : hash === "#/boites" ? (
             <Mailboxes />
           ) : hash === "#/reglages" ? (
-            <SettingsScreen />
+            <SettingsScreen totp={status.totpEnabled} onRestored={onChange} />
           ) : hash === "#/securite" ? (
             <Security status={status} onChange={onChange} />
           ) : (
@@ -323,6 +352,7 @@ function Security({ status, onChange }: { status: AuthStatus; onChange: () => vo
         <input type="checkbox" checked={trustProxy} onChange={(e) => void toggleProxy(e.target.checked)} />
         Faire confiance aux en-têtes X-Forwarded-* (mail-sorter est derrière un reverse proxy HTTPS)
       </label>
+      <RotateKey totp={status.totpEnabled} />
       {message && <p role="status">{message}</p>}
     </section>
   );

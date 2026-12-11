@@ -129,3 +129,14 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | Import soumis aux mêmes contrôles qu'une saisie, modèle compris | Un fichier venu d'ailleurs ne contourne aucune règle (par exemple, un modèle qui n'est pas de décision). |
 | Conflit de nom : nouvelle Version par défaut, ou nouveau Profil « (importé) », jamais d'écrasement | Les Versions sont immuables. Le cas courant est la mise à jour d'un Profil partagé. |
 | Chaîne de migrations pas à pas, refus des formats plus récents | Les fichiers anciens restent lisibles. Un fichier trop récent n'est jamais mal interprété. |
+
+## Sauvegarde complète (ticket 21)
+
+| Choix | Raison |
+|---|---|
+| scrypt (paramètres OWASP) + AES-256-GCM, en-tête authentifié, paramètres bornés à la lecture | Primitives standard, dans `node:crypto`. Toute altération est détectée. Un fichier piégé ne peut pas épuiser la mémoire. |
+| Secrets en clair uniquement dans le contenu chiffré, re-chiffrés à la restauration par la clé locale | La clé maîtresse ne quitte jamais sa machine. Le fichier se restaure n'importe où avec la seule phrase de passe. |
+| Ni sessions ni secrets chiffrés localement dans la copie de base | Une session ne doit pas survivre à un changement d'installation. Les secrets chiffrés seraient illisibles ailleurs. |
+| Restauration en place dans une transaction, après migration de la copie | Pas de redémarrage nécessaire (Docker comme app installée), et rien n'est modifié en cas d'échec. |
+| Ré-authentification (mot de passe + TOTP) pour exporter, restaurer et faire tourner la clé | Une session volée ne suffit pas à exfiltrer tous les secrets ni à remplacer l'installation. |
+| Restauration possible depuis l'écran de premier lancement, avec le code de configuration | Migrer de Docker vers l'app installée (et inversement) sans créer un compte jetable. |

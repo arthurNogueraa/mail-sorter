@@ -32,24 +32,35 @@ function freePort(): Promise<number> {
 
 export type RunningApp = { baseURL: string; setupCode: () => string };
 
+/** Lance une instance neuve du binaire sur un répertoire de données vierge. */
+export async function launchApp(): Promise<{ app: RunningApp; stop: () => void }> {
+  compileOnce();
+  const dataDir = mkdtempSync(join(tmpdir(), "mail-sorter-pw-"));
+  const port = await freePort();
+  const proc = spawn(binary, ["--data-dir", dataDir, "--port", String(port)]);
+  let logs = "";
+  proc.stdout.on("data", (d) => {
+    logs += d.toString();
+  });
+  for (let i = 0; i < 100 && !logs.includes("à l'écoute"); i++) await new Promise((r) => setTimeout(r, 50));
+  return {
+    app: {
+      baseURL: `http://127.0.0.1:${port}`,
+      setupCode: () => logs.match(/[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/)?.[0] ?? "",
+    },
+    stop: () => {
+      proc.kill("SIGTERM");
+      rmSync(dataDir, { recursive: true, force: true });
+    },
+  };
+}
+
 export const test = base.extend<{ app: RunningApp }>({
   // biome-ignore lint/correctness/noEmptyPattern: Playwright exige ce motif pour une fixture sans dépendance.
   app: async ({}, use) => {
-    compileOnce();
-    const dataDir = mkdtempSync(join(tmpdir(), "mail-sorter-pw-"));
-    const port = await freePort();
-    const proc = spawn(binary, ["--data-dir", dataDir, "--port", String(port)]);
-    let logs = "";
-    proc.stdout.on("data", (d) => {
-      logs += d.toString();
-    });
-    for (let i = 0; i < 100 && !logs.includes("à l'écoute"); i++) await new Promise((r) => setTimeout(r, 50));
-    await use({
-      baseURL: `http://127.0.0.1:${port}`,
-      setupCode: () => logs.match(/[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/)?.[0] ?? "",
-    });
-    proc.kill("SIGTERM");
-    rmSync(dataDir, { recursive: true, force: true });
+    const { app, stop } = await launchApp();
+    await use(app);
+    stop();
   },
 });
 export { expect } from "@playwright/test";

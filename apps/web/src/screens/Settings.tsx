@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { api } from "../api";
+import { BackupSection } from "./Backup";
 
 type General = {
   timezone: string;
@@ -12,7 +13,7 @@ type AlertSettings = {
 };
 
 /** Réglages de l'application : fuseau, rétention du journal, niveau des logs, alertes par webhook, résumé quotidien. */
-export function SettingsScreen() {
+export function SettingsScreen({ totp, onRestored }: { totp: boolean; onRestored: () => void }) {
   const [general, setGeneral] = useState<General | null>(null);
   const [alerts, setAlerts] = useState<AlertSettings | null>(null);
   const [message, setMessage] = useState("");
@@ -143,6 +144,7 @@ export function SettingsScreen() {
           )}
         </div>
       </form>
+      <BackupSection totp={totp} onRestored={onRestored} />
     </>
   );
 }

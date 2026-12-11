@@ -56,6 +56,17 @@ export class AuthService {
     );
   }
 
+  /**
+   * Ré-authentification pour les opérations sensibles (sauvegarde, restauration, rotation de clé) :
+   * mot de passe admin, et code TOTP si la double authentification est active.
+   */
+  async verifyAdmin(password: string, totpCode?: string): Promise<boolean> {
+    if (!(await this.passwordOk(password))) return false;
+    if (!this.totpEnabled()) return true;
+    const secret = this.vault.describe(TOTP_REF).status === "ok" ? this.vault.reveal(TOTP_REF) : null;
+    return Boolean(secret && totpCode && verifyTotp(secret, totpCode, this.now()));
+  }
+
   private async passwordOk(password: string): Promise<boolean> {
     const row = this.db
       .query<{ password_hash: string }, []>("SELECT password_hash FROM admin WHERE id = 1")
@@ -95,14 +106,23 @@ export class AuthService {
     return this.db.query("SELECT 1 FROM admin").get() !== null;
   }
 
-  async setup(code: string, password: string): Promise<SetupResult> {
-    if (this.hasAdmin()) return { ok: false, reason: "already-done" };
+  /** Code de configuration valide (installation sans compte admin). */
+  setupCodeOk(code: string): boolean {
     const stored = this.db
       .query<{ value: string }, []>("SELECT value FROM _app_meta WHERE key = 'setup_code_hash'")
       .get()?.value;
     const given = sha256(code.trim().toUpperCase());
-    if (!stored || !timingSafeEqual(Buffer.from(stored), Buffer.from(given)))
-      return { ok: false, reason: "bad-code" };
+    return Boolean(stored && timingSafeEqual(Buffer.from(stored), Buffer.from(given)));
+  }
+
+  /** Après une restauration : le compte admin vient de la sauvegarde, le code de configuration ne sert plus. */
+  forgetSetupCode(): void {
+    this.db.run("DELETE FROM _app_meta WHERE key = 'setup_code_hash'");
+  }
+
+  async setup(code: string, password: string): Promise<SetupResult> {
+    if (this.hasAdmin()) return { ok: false, reason: "already-done" };
+    if (!this.setupCodeOk(code)) return { ok: false, reason: "bad-code" };
     if (password.length < MIN_PASSWORD_LENGTH) return { ok: false, reason: "weak-password" };
     const hash = await Bun.password.hash(password, { algorithm: "argon2id" });
     this.db.transaction(() => {

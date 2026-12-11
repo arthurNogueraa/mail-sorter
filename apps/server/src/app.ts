@@ -1,4 +1,6 @@
 import type { Database } from "bun:sqlite";
+import { mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import {
   buildDecisionRequest,
   categoryPath,
@@ -19,6 +21,7 @@ import { z } from "zod";
 import { AlertService } from "./alerts/alert-service";
 import { AttemptLimiter } from "./auth/attempt-limiter";
 import { AuthService, SESSION_TTL_MS } from "./auth/auth-service";
+import { createBackup, MIN_PASSPHRASE, restoreBackup } from "./backup/backup";
 import { CostService } from "./costs/cost-service";
 import { decideEmail } from "./decision/decision-engine";
 import { parseEml } from "./decision/parse-eml";
@@ -128,7 +131,14 @@ export function createServer({
     return c.json({ error: "Trop de tentatives : réessayez plus tard.", retryAfterSeconds: wait }, 429);
   };
 
-  const PUBLIC_API = new Set(["/api/health", "/api/auth/status", "/api/auth/setup", "/api/auth/login"]);
+  // La restauration est publique tant qu'aucun compte n'existe (elle exige alors le code de configuration).
+  const PUBLIC_API = new Set([
+    "/api/health",
+    "/api/auth/status",
+    "/api/auth/setup",
+    "/api/auth/login",
+    "/api/backup/restore",
+  ]);
   app.use("/api/*", async (c, next) => {
     if (PUBLIC_API.has(c.req.path)) return next();
     if (!auth.touchSession(getCookie(c, SESSION_COOKIE)))
@@ -506,6 +516,84 @@ export function createServer({
     now: now ?? Date.now,
     timezone,
     startOfToday: () => journal.startOfToday(),
+  });
+  // Sauvegarde complète, restauration et rotation de la clé : ré-authentification exigée (mot de passe + TOTP).
+  const reauth = z.object({ password: z.string().min(1), totpCode: z.string().optional() });
+  const refuseReauth = (c: Ctx) => {
+    limiter.fail(clientKey(c));
+    return c.json({ error: "Mot de passe (ou code de double authentification) incorrect." }, 403);
+  };
+  app.post("/api/backup", async (c) => {
+    const blocked = tooMany(c);
+    if (blocked) return blocked;
+    const parsed = reauth.extend({ passphrase: z.string() }).safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "Mot de passe et phrase de passe requis." }, 400);
+    if (!(await auth.verifyAdmin(parsed.data.password, parsed.data.totpCode))) return refuseReauth(c);
+    if (parsed.data.passphrase.length < MIN_PASSPHRASE) {
+      return c.json({ error: `Phrase de passe trop courte (${MIN_PASSPHRASE} caractères minimum).` }, 400);
+    }
+    const file = createBackup({ db, vault, passphrase: parsed.data.passphrase, appVersion: version, now });
+    const stamp = new Date((now ?? Date.now)()).toISOString().slice(0, 16).replace(/[-:T]/g, "");
+    logger.info("Sauvegarde complète créée", { bytes: file.length });
+    return c.body(file.buffer as ArrayBuffer, 200, {
+      "content-type": "application/octet-stream",
+      "content-disposition": `attachment; filename="mail-sorter-${stamp}.msbackup"`,
+      "cache-control": "no-store",
+    });
+  });
+  app.post("/api/backup/restore", async (c) => {
+    const blocked = tooMany(c);
+    if (blocked) return blocked;
+    const form = await c.req.parseBody().catch(() => null);
+    const file = form?.file;
+    const passphrase = typeof form?.passphrase === "string" ? form.passphrase : "";
+    if (!(file instanceof File) || !passphrase)
+      return c.json({ error: "Fichier de sauvegarde et phrase de passe requis." }, 400);
+    if (auth.hasAdmin()) {
+      // Installation en service : session et ré-authentification.
+      if (!auth.touchSession(getCookie(c, SESSION_COOKIE)))
+        return c.json({ error: "Authentification requise." }, 401);
+      const ok = await auth.verifyAdmin(
+        String(form?.password ?? ""),
+        String(form?.totpCode ?? "") || undefined,
+      );
+      if (!ok) return refuseReauth(c);
+    } else if (!auth.setupCodeOk(String(form?.setupCode ?? ""))) {
+      limiter.fail(clientKey(c));
+      return c.json({ error: "Code de configuration invalide." }, 403);
+    }
+    const sched = scheduler.status();
+    if (sched.running.length || sched.queued.length) {
+      return c.json({ error: "Un Passage est en cours : réessayez dans un instant." }, 409);
+    }
+    const workDir = mkdtempSync(join(dataDir, "restauration-"));
+    try {
+      const r = restoreBackup({
+        db,
+        vault,
+        file: new Uint8Array(await file.arrayBuffer()),
+        passphrase,
+        appVersion: version,
+        workDir,
+      });
+      if (!r.ok) return c.json({ error: r.error }, 400);
+      auth.forgetSetupCode();
+      logger.info("Sauvegarde restaurée", { fromVersion: r.info.appVersion, secrets: r.info.secrets });
+      // Toutes les sessions sont fermées : on se reconnecte avec le mot de passe de la sauvegarde.
+      return c.json({ ok: true, ...r.info });
+    } finally {
+      rmSync(workDir, { recursive: true, force: true });
+    }
+  });
+  app.post("/api/security/rotate-key", async (c) => {
+    const blocked = tooMany(c);
+    if (blocked) return blocked;
+    const parsed = reauth.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "Mot de passe requis." }, 400);
+    if (!(await auth.verifyAdmin(parsed.data.password, parsed.data.totpCode))) return refuseReauth(c);
+    vault.rotate();
+    logger.info("Clé maîtresse renouvelée");
+    return c.json({ ok: true });
   });
   app.get("/api/alerts", (c) => c.json(alerts.current()));
   app.get("/api/settings/alerts", (c) => c.json(alerts.settingsView()));
