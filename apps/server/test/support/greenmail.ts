@@ -5,7 +5,20 @@ import { connect as tlsConnect } from "node:tls";
 export type GreenMail = { host: string; imapPort: number; imapsPort: number; stop(): void };
 export const GREENMAIL_USER = { user: "alice@exemple.test", password: "mot-de-passe-alice" };
 /** Comptes supplémentaires, un par test, pour isoler les boîtes. */
-export const GREENMAIL_ACCOUNTS = ["bob", "carol", "dave", "erin", "frank", "grace"].map((u) => ({
+export const GREENMAIL_ACCOUNTS = [
+  "bob",
+  "carol",
+  "dave",
+  "erin",
+  "frank",
+  "grace",
+  "heidi",
+  "ivan",
+  "judy",
+  "mallory",
+  "niaj",
+  "olivia",
+].map((u) => ({
   user: `${u}@exemple.test`,
   password: `mot-de-passe-${u}`,
 }));
@@ -141,4 +154,36 @@ export async function appendEmails(
   await withImap(gm, account, async (c) => {
     for (const e of emails) await c.append(folder, rawEmail(e, account.user));
   });
+}
+
+/** Sujets des emails présents dans un dossier (vide si le dossier n'existe pas). */
+export async function subjectsIn(
+  gm: GreenMail,
+  account: { user: string; password: string },
+  folder: string,
+): Promise<string[]> {
+  return withImap(gm, account, async (c) => {
+    const lock = await c.getMailboxLock(folder).catch(() => null);
+    if (!lock) return [];
+    try {
+      const out: string[] = [];
+      for await (const m of c.fetch("1:*", { envelope: true })) out.push(m.envelope?.subject ?? "");
+      return out.sort();
+    } catch {
+      return [];
+    } finally {
+      lock.release();
+    }
+  });
+}
+
+export async function delimiterOf(
+  gm: GreenMail,
+  account: { user: string; password: string },
+): Promise<string> {
+  return withImap(
+    gm,
+    account,
+    async (c) => (await c.list()).find((f) => f.path === "INBOX")?.delimiter ?? "/",
+  );
 }

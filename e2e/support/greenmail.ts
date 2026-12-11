@@ -84,3 +84,55 @@ export async function startGreenMail(folders: string[]): Promise<GreenMailE2E | 
   await client.logout();
   return gm;
 }
+
+export async function appendE2E(gm: GreenMailE2E, folder: string, subjects: string[]): Promise<void> {
+  const client = new ImapFlow({
+    host: gm.host,
+    port: gm.imapsPort,
+    secure: true,
+    tls: { rejectUnauthorized: false },
+    auth: { user: GM_USER.user, pass: GM_USER.password },
+    logger: false,
+  });
+  await client.connect();
+  for (const subject of subjects) {
+    const raw = [
+      "From: EDF <factures@edf.fr>",
+      `To: ${GM_USER.user}`,
+      // En-tête encodé (RFC 2047), comme un vrai client mail : les accents sont préservés.
+      `Subject: =?UTF-8?B?${Buffer.from(subject).toString("base64")}?=`,
+      `Message-ID: <${subject.replace(/\W/g, "")}-${Date.now()}@edf.fr>`,
+      "Content-Type: text/plain; charset=utf-8",
+      "",
+      "Votre facture est disponible.",
+      "",
+    ].join("\r\n");
+    await client.append(folder, raw);
+  }
+  await client.logout();
+}
+
+export async function subjectsE2E(gm: GreenMailE2E, folder: string): Promise<string[]> {
+  const client = new ImapFlow({
+    host: gm.host,
+    port: gm.imapsPort,
+    secure: true,
+    tls: { rejectUnauthorized: false },
+    auth: { user: GM_USER.user, pass: GM_USER.password },
+    logger: false,
+  });
+  await client.connect();
+  try {
+    const lock = await client.getMailboxLock(folder).catch(() => null);
+    if (!lock) return [];
+    try {
+      const out: string[] = [];
+      for await (const m of client.fetch("1:*", { envelope: true })) out.push(m.envelope?.subject ?? "");
+      return out.sort();
+    } finally {
+      lock.release();
+    }
+  } finally {
+    await client.logout();
+  }
+}

@@ -13,8 +13,17 @@ type Mailbox = {
   watchedFolders: string[];
   rootFolder: string | null;
   profile: { id: number; name: string } | null;
+  simulation: boolean;
+  active: boolean;
   password: { status: string; masked: string };
   state: { status: "active" } | { status: "paused"; reason: string };
+};
+type SimulatedItem = {
+  id: number;
+  subject: string;
+  folder: string;
+  stillValid: boolean;
+  action: { kind: "move"; folder: string[] } | { kind: "stay" };
 };
 type TestResult =
   | { ok: true; capabilities: string[]; folders: FlatFolder[] }
@@ -270,6 +279,40 @@ function MailboxCard({
     setProfile(r.data.profile);
   }
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [simulation, setSimulation] = useState(mailbox.simulation);
+  const [pending, setPending] = useState<SimulatedItem[] | null>(null);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+
+  async function toggleSimulation(on: boolean) {
+    setSimulation(on);
+    const r = await api<Mailbox>("PATCH", `/api/mailboxes/${mailbox.id}`, { simulation: on });
+    setSimulation(r.data.simulation);
+    if (on) return setPending(null);
+    // En quittant la simulation, proposer d'appliquer les décisions simulées encore valables.
+    setMessage("Recherche des décisions simulées…");
+    const list = await api<SimulatedItem[]>("GET", `/api/mailboxes/${mailbox.id}/simulated`);
+    const items = Array.isArray(list.data) ? list.data : [];
+    setMessage("");
+    if (items.length === 0) return;
+    setPending(items);
+    setSelected(new Set(items.filter((i) => i.stillValid).map((i) => i.id)));
+  }
+  async function applySelection() {
+    const r = await api<{ applied: number; kept: number; movedByUser: number; failed: number }>(
+      "POST",
+      `/api/mailboxes/${mailbox.id}/apply-simulated`,
+      { ids: [...selected] },
+    );
+    setPending(null);
+    const s = r.data;
+    setMessage(
+      `${s.applied} email${s.applied > 1 ? "s" : ""} rangé${s.applied > 1 ? "s" : ""}` +
+        (s.kept ? `, ${s.kept} laissé(s) en place` : "") +
+        (s.movedByUser ? `, ${s.movedByUser} déjà déplacé(s) à la main` : "") +
+        (s.failed ? `, ${s.failed} en échec` : "") +
+        ".",
+    );
+  }
   async function test() {
     setMessage("Test en cours…");
     const r = (await api<TestResult>("POST", `/api/mailboxes/${mailbox.id}/test`)).data;
@@ -311,6 +354,58 @@ function MailboxCard({
         Surveille : {mailbox.watchedFolders.join(", ")}
         {mailbox.rootFolder && <> · Dossier racine : {mailbox.rootFolder}</>}
       </p>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={simulation}
+          onChange={(e) => void toggleSimulation(e.target.checked)}
+        />
+        Mode simulation
+      </label>
+      {pending && (
+        <section className="proposal" aria-label="Décisions simulées à appliquer">
+          <p>
+            Vous quittez le Mode simulation. Voulez-vous appliquer les décisions prises pendant la simulation
+            ? Les emails déplacés entre-temps ne peuvent plus l'être.
+          </p>
+          <ul className="models">
+            {pending.map((d) => (
+              <li key={d.id}>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    aria-label={`Appliquer « ${d.subject} »`}
+                    disabled={!d.stillValid}
+                    checked={selected.has(d.id)}
+                    onChange={(e) => {
+                      const next = new Set(selected);
+                      if (e.target.checked) next.add(d.id);
+                      else next.delete(d.id);
+                      setSelected(next);
+                    }}
+                  />
+                  {d.subject}
+                </label>
+                <span className="muted small">
+                  {d.stillValid
+                    ? d.action.kind === "move"
+                      ? `→ ${d.action.folder.join("/")}`
+                      : "reste en place"
+                    : "déplacé entre-temps"}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <div className="row">
+            <button type="button" onClick={applySelection} disabled={selected.size === 0}>
+              Appliquer la sélection
+            </button>
+            <button type="button" className="secondary" onClick={() => setPending(null)}>
+              Ne rien appliquer
+            </button>
+          </div>
+        </section>
+      )}
       <label>
         Profil actif
         <select

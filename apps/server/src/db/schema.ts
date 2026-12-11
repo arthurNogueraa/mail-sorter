@@ -130,7 +130,7 @@ export const decisions = sqliteTable("decisions", {
   receivedAt: text("received_at").notNull(),
   profileId: integer("profile_id").notNull(),
   profileVersion: integer("profile_version").notNull(),
-  status: text("status", { enum: ["simulated", "failed"] }).notNull(),
+  status: text("status", { enum: ["simulated", "applied", "kept", "moved_by_user", "failed"] }).notNull(),
   retained: text("retained").notNull().default("[]"),
   scores: text("scores").notNull().default("{}"),
   justification: text("justification").notNull().default(""),
@@ -139,6 +139,9 @@ export const decisions = sqliteTable("decisions", {
   error: text("error"),
   durationMs: integer("duration_ms").notNull(),
   createdAt: text("created_at").notNull(),
+  /** Chemin IMAP du dossier de destination, une fois l'Action appliquée. */
+  destination: text("destination"),
+  appliedAt: text("applied_at"),
 });
 
 /** Événements d'une Boîte (ex. UIDVALIDITY changée). */

@@ -316,6 +316,29 @@ export function createServer({ version, dataDir, db, vault, providerClientFor, n
     }
     return c.json(r.result);
   });
+  // Sortie du Mode simulation : passe par la file de la Boîte (une seule connexion IMAP à la fois).
+  const viaQueue = async <T>(id: number, work: () => Promise<T>) => {
+    let out: T | undefined;
+    const r = await scheduler.runNow(id, async () => {
+      out = await work();
+      return out;
+    });
+    return r.ok ? { ok: true as const, value: out as T } : { ok: false as const, error: r.error };
+  };
+  app.get("/api/mailboxes/:id/simulated", async (c) => {
+    const id = Number(c.req.param("id"));
+    const q = await viaQueue(id, () => passages.simulated(id));
+    if (!q.ok) return c.json({ error: q.error }, 409);
+    return q.value.ok ? c.json(q.value.items) : c.json({ error: q.value.error }, q.value.status);
+  });
+  app.post("/api/mailboxes/:id/apply-simulated", async (c) => {
+    const id = Number(c.req.param("id"));
+    const body = (await c.req.json().catch(() => ({}))) as { ids?: number[] };
+    const ids = Array.isArray(body.ids) ? body.ids.map(Number) : undefined;
+    const q = await viaQueue(id, () => passages.applySimulated(id, ids));
+    if (!q.ok) return c.json({ error: q.error }, 409);
+    return q.value.ok ? c.json(q.value.summary) : c.json({ error: q.value.error }, q.value.status);
+  });
   app.get("/api/mailboxes/:id/decisions", (c) => c.json(passages.journal(Number(c.req.param("id")))));
   app.get("/api/mailboxes/:id", (c) => {
     const m = mailboxes.get(Number(c.req.param("id")));

@@ -7,6 +7,7 @@ import { type MailboxService, passwordRef } from "../mailboxes/mailbox-service";
 import type { ProfileService } from "../profiles/profile-service";
 import type { ProviderService } from "../providers/provider-service";
 import type { SecretVault } from "../secrets/secret-vault";
+import { applyInSelectedFolder, folderDelimiter } from "./action-executor";
 
 export type PassageSummary = {
   examined: number;
@@ -32,6 +33,7 @@ type MailboxRow = {
   profile_id: number | null;
   active: number;
   passage_limit: number;
+  simulation: number;
 };
 type Deps = {
   db: Database;
@@ -52,7 +54,7 @@ export class PassageService {
     return this.deps.db
       .query<MailboxRow, [number]>(
         `SELECT id, host, port, security, username, pinned_fingerprint, watched_folders, root_folder, profile_id,
-                active, passage_limit FROM mailboxes WHERE id = ?`,
+                active, passage_limit, simulation FROM mailboxes WHERE id = ?`,
       )
       .get(id);
   }
@@ -123,6 +125,8 @@ export class PassageService {
     let budget = m.passage_limit;
     const { db } = this.deps;
     try {
+      // Hors simulation, les Actions sont appliquées : il faut le séparateur de dossiers de la Boîte.
+      const delimiter = m.simulation ? null : await folderDelimiter(client);
       for (const folder of JSON.parse(m.watched_folders) as string[]) {
         const lock = await client.getMailboxLock(folder);
         try {
@@ -163,7 +167,18 @@ export class PassageService {
           for (const uid of now) {
             budget--;
             summary.examined++;
-            await this.handle(client, id, folder, uid, uidValidity, content, profile, m.root_folder, summary);
+            await this.handle(
+              client,
+              id,
+              folder,
+              uid,
+              uidValidity,
+              content,
+              profile,
+              m.root_folder,
+              summary,
+              delimiter,
+            );
             db.run("UPDATE folder_cursors SET next_uid = ? WHERE mailbox_id = ? AND folder = ?", [
               uid + 1,
               id,
@@ -194,6 +209,8 @@ export class PassageService {
     profile: NonNullable<ReturnType<ProfileService["get"]>>,
     rootFolder: string | null,
     summary: PassageSummary,
+    /** null = Mode simulation (rien n'est appliqué). */
+    delimiter: string | null,
   ): Promise<void> {
     const { db } = this.deps;
     const msg = await client.fetchOne(
@@ -226,6 +243,12 @@ export class PassageService {
     });
     const durationMs = Math.round(performance.now() - started);
     const fromText = email.from.name ? `${email.from.name} <${email.from.address}>` : email.from.address;
+    const action = r.ok ? computeAction(content, r.retained, email, rootFolder) : null;
+    const outcome =
+      action && delimiter !== null
+        ? await applyInSelectedFolder(client, { uid, emailKey: key, action, delimiter })
+        : null;
+    const status = !r.ok ? "failed" : (outcome?.status ?? "simulated");
     const base = [
       mailboxId,
       folder,
@@ -239,13 +262,13 @@ export class PassageService {
     ];
     db.transaction(() => {
       if (r.ok) {
-        const action = computeAction(content, r.retained, email, rootFolder);
         db.run(
           `INSERT INTO decisions (mailbox_id, folder, uid, email_key, subject, from_text, received_at, profile_id, profile_version,
-             status, retained, scores, justification, action, model, duration_ms, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'simulated', ?, ?, ?, ?, ?, ?, ?)`,
+             status, retained, scores, justification, action, model, duration_ms, created_at, destination, applied_at, error)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             ...base,
+            status,
             JSON.stringify(
               r.retained.map((cid) => ({ id: cid, path: categoryPath(content.categories, cid) })),
             ),
@@ -255,9 +278,13 @@ export class PassageService {
             r.modelUsed,
             durationMs,
             this.iso(),
+            outcome?.status === "applied" ? outcome.destination : null,
+            outcome && outcome.status !== "failed" ? this.iso() : null,
+            outcome?.status === "failed" ? outcome.error : null,
           ],
         );
-        summary.decided++;
+        if (outcome?.status === "failed") summary.failed++;
+        else summary.decided++;
       } else {
         db.run(
           `INSERT INTO decisions (mailbox_id, folder, uid, email_key, subject, from_text, received_at, profile_id, profile_version,
@@ -295,6 +322,7 @@ export class PassageService {
       error: string | null;
       duration_ms: number;
       created_at: string;
+      destination: string | null;
     };
     return this.deps.db
       .query<Row, [number, number]>("SELECT * FROM decisions WHERE mailbox_id = ? ORDER BY id DESC LIMIT ?")
@@ -317,6 +345,136 @@ export class PassageService {
         error: r.error,
         durationMs: r.duration_ms,
         createdAt: r.created_at,
+        destination: r.destination,
       }));
+  }
+
+  private simulatedRows(id: number, ids?: number[]) {
+    type Row = {
+      id: number;
+      folder: string;
+      uid: number;
+      email_key: string;
+      subject: string;
+      action: string;
+    };
+    const rows = this.deps.db
+      .query<Row, [number]>(
+        "SELECT id, folder, uid, email_key, subject, action FROM decisions WHERE mailbox_id = ? AND status = 'simulated' ORDER BY id",
+      )
+      .all(id);
+    return ids ? rows.filter((r) => ids.includes(r.id)) : rows;
+  }
+
+  /** Décisions simulées et, pour chacune, si l'email est encore dans son Dossier surveillé. */
+  async simulated(id: number): Promise<
+    | {
+        ok: true;
+        items: { id: number; subject: string; folder: string; action: unknown; stillValid: boolean }[];
+      }
+    | { ok: false; status: 404 | 502; error: string }
+  > {
+    const m = this.row(id);
+    if (!m) return { ok: false, status: 404, error: "Boîte introuvable." };
+    const rows = this.simulatedRows(id);
+    if (rows.length === 0) return { ok: true, items: [] };
+    const opened = await this.open(m);
+    if (!opened.ok) return { ok: false, status: 502, error: opened.error };
+    const { client } = opened;
+    const items: { id: number; subject: string; folder: string; action: unknown; stillValid: boolean }[] = [];
+    try {
+      for (const folder of [...new Set(rows.map((r) => r.folder))]) {
+        const lock = await client.getMailboxLock(folder).catch(() => null);
+        try {
+          for (const r of rows.filter((x) => x.folder === folder)) {
+            let stillValid = false;
+            if (lock) {
+              const msg = await client.fetchOne(
+                String(r.uid),
+                { uid: true, envelope: true, size: true },
+                { uid: true },
+              );
+              stillValid =
+                !!msg &&
+                emailKey({
+                  messageId: msg.envelope?.messageId,
+                  from: msg.envelope?.from?.[0]?.address,
+                  date: msg.envelope?.date ? new Date(msg.envelope.date).toISOString() : undefined,
+                  subject: msg.envelope?.subject,
+                  size: msg.size,
+                }) === r.email_key;
+            }
+            items.push({
+              id: r.id,
+              subject: r.subject,
+              folder: r.folder,
+              action: JSON.parse(r.action),
+              stillValid,
+            });
+          }
+        } finally {
+          lock?.release();
+        }
+      }
+    } finally {
+      await client.logout();
+    }
+    return { ok: true, items: items.sort((a, b) => a.id - b.id) };
+  }
+
+  /**
+   * Applique des décisions simulées (toutes, ou celles de `ids`) avec l'Action **enregistrée** au moment
+   * de la décision : une nouvelle Version du Profil ne la change pas.
+   */
+  async applySimulated(
+    id: number,
+    ids?: number[],
+  ): Promise<
+    | { ok: true; summary: { applied: number; kept: number; movedByUser: number; failed: number } }
+    | { ok: false; status: 404 | 502; error: string }
+  > {
+    const m = this.row(id);
+    if (!m) return { ok: false, status: 404, error: "Boîte introuvable." };
+    const rows = this.simulatedRows(id, ids);
+    const summary = { applied: 0, kept: 0, movedByUser: 0, failed: 0 };
+    if (rows.length === 0) return { ok: true, summary };
+    const opened = await this.open(m);
+    if (!opened.ok) return { ok: false, status: 502, error: opened.error };
+    const { client } = opened;
+    try {
+      const delimiter = await folderDelimiter(client);
+      for (const folder of [...new Set(rows.map((r) => r.folder))]) {
+        const lock = await client.getMailboxLock(folder);
+        try {
+          for (const r of rows.filter((x) => x.folder === folder)) {
+            const outcome = await applyInSelectedFolder(client, {
+              uid: r.uid,
+              emailKey: r.email_key,
+              action: JSON.parse(r.action),
+              delimiter,
+            });
+            this.deps.db.run(
+              "UPDATE decisions SET status = ?, destination = ?, applied_at = ?, error = ? WHERE id = ?",
+              [
+                outcome.status,
+                outcome.status === "applied" ? outcome.destination : null,
+                this.iso(),
+                outcome.status === "failed" ? outcome.error : null,
+                r.id,
+              ],
+            );
+            if (outcome.status === "applied") summary.applied++;
+            else if (outcome.status === "kept") summary.kept++;
+            else if (outcome.status === "moved_by_user") summary.movedByUser++;
+            else summary.failed++;
+          }
+        } finally {
+          lock.release();
+        }
+      }
+    } finally {
+      await client.logout();
+    }
+    return { ok: true, summary };
   }
 }
