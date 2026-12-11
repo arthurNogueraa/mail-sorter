@@ -5,10 +5,12 @@ import {
   type ModelRef,
   type ProfileContent,
   prepareEmailInput,
+  type Usage,
 } from "@mail-sorter/core";
 import type { ProviderClient } from "../providers/provider-client";
 
-export type Attempt = { model: string; error?: string };
+/** Un essai (modèle principal ou de repli) ; `usage` : consommation annoncée, pour chiffrer le coût. */
+export type Attempt = { model: string; providerId?: number; error?: string; usage?: Usage };
 export type EngineResult =
   | {
       ok: true;
@@ -54,11 +56,20 @@ export async function decideEmail({ profile, email, clientFor }: DecideInput): P
     }
     const decision = interpretDecision(profile, call.raw);
     if (!decision.ok) {
-      attempts.push({ model: ref.model, error: decision.error });
+      attempts.push({
+        model: ref.model,
+        providerId: ref.providerId,
+        error: decision.error,
+        ...(call.usage ? { usage: call.usage } : {}),
+      });
       transient = false;
       continue;
     }
-    attempts.push({ model: ref.model });
+    attempts.push({
+      model: ref.model,
+      providerId: ref.providerId,
+      ...(call.usage ? { usage: call.usage } : {}),
+    });
     return { ...decision, modelUsed: ref.model, attempts, latencyMs: call.latencyMs, prompt: request.user };
   }
   return {

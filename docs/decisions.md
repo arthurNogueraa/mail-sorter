@@ -152,3 +152,14 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | Suggestions de pré-étiquetage stockées à part, validées une par une (Entrée) | Un pré-étiquetage faux ne doit pas biaiser l'évaluation (exigence du PRD). |
 | Exemple épinglé copié dans une nouvelle Version du Profil | Les Versions sont immuables et autonomes. Une Comparaison sait exactement quels exemples ont été montrés au modèle. |
 | UID de retour enregistré à l'Annulation | L'email annulé peut être relu et ajouté au Banc d'essai avec la bonne réponse : c'est la boucle d'amélioration. |
+
+## Comparaison de Profils (ticket 23)
+
+| Choix | Raison |
+|---|---|
+| Statistiques maison dans `core` (Wilson, McNemar mid-p, Holm, bootstrap à graine fixe), testées sur les tables de la note de recherche | Quelques dizaines de lignes, sans dépendance. Les résultats sont reproductibles d'un affichage à l'autre. |
+| Verdict « gagnant » seulement si tous les écarts au meilleur sont démontrés (Holm + intervalle de bootstrap) | Ne jamais annoncer un vainqueur que les données ne soutiennent pas. |
+| Exemples épinglés exclus pour tous les Profils comparés | McNemar exige des paires sur les mêmes emails. Exclure un email pour un seul Profil casserait l'appariement. |
+| Cache des réponses par (Version, email, passe), métriques recalculées à la lecture | Relancer ou corriger une étiquette ne coûte aucun appel. Les Versions immuables garantissent la validité du cache. |
+| Une décision en échec compte comme « reste en place » | C'est ce qui se passe réellement en production. |
+| Carte de chaleur à une seule teinte | Lisible par les daltoniens, contrairement à une échelle rouge-vert. |

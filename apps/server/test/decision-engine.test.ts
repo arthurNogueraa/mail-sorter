@@ -97,9 +97,9 @@ describe("moteur de décision", () => {
     });
     expect(r).toMatchObject({ ok: true, modelUsed: "repli", retained: ["pro_factures"] });
     if (r.ok)
-      expect(r.attempts).toEqual([
-        { model: "principal", error: "Réponse du modèle non conforme au schéma de décision." },
-        { model: "repli" },
+      expect(r.attempts).toMatchObject([
+        { model: "principal", providerId: 1, error: "Réponse du modèle non conforme au schéma de décision." },
+        { model: "repli", providerId: 2, usage: { inputTokens: 5, outputTokens: 1 } },
       ]);
   });
 

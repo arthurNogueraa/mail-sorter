@@ -6,7 +6,8 @@ export type FakeLlmE2E = { url: string; stop(): Promise<void>; setReply(reply: s
 export async function startFakeLlm(opts: {
   apiKey: string;
   models: unknown[];
-  reply: string;
+  /** Réponse du modèle ; une fonction reçoit le corps de la requête (modèle, messages, schéma). */
+  reply: string | ((body: Record<string, unknown>) => string);
   /** Coût annoncé dans `usage.cost`, comme OpenRouter (en dollars). */
   usageCost?: number;
 }): Promise<FakeLlmE2E> {
@@ -24,13 +25,14 @@ export async function startFakeLlm(opts: {
         return send(401, { error: { message: "Invalid API key" } });
       if (req.url?.endsWith("/models")) return send(200, { object: "list", data: opts.models });
       if (req.url?.endsWith("/chat/completions")) {
-        const body = JSON.parse(raw || "{}") as { model?: string };
+        const body = JSON.parse(raw || "{}") as { model?: string } & Record<string, unknown>;
+        const content = typeof opts.reply === "function" ? opts.reply(body) : opts.reply;
         return send(200, {
           id: "c1",
           object: "chat.completion",
           created: 0,
           model: body.model,
-          choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: opts.reply } }],
+          choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content } }],
           usage: {
             prompt_tokens: 1,
             completion_tokens: 1,

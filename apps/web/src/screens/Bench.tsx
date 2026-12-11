@@ -9,6 +9,7 @@ import {
 } from "react";
 import { api } from "../api";
 import { type ActionView, describeAction } from "../format";
+import { ComparisonPanel } from "./Comparison";
 
 type Dataset = {
   id: number;
@@ -265,6 +266,7 @@ function DatasetView({ id, profiles, onClose }: { id: number; profiles: Lite[]; 
           Catégorie · Entrée valider la suggestion · Suppr effacer
         </p>
       </div>
+      <ComparisonPanel datasetId={id} profiles={profiles} />
       <div className="sheet">
         <table aria-label="Étiquetage">
           <thead>

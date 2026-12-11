@@ -7,6 +7,7 @@ export * from "./email-key";
 export * from "./imap-path";
 export * from "./masking";
 export * from "./mbox";
+export * from "./metrics";
 export * from "./model-classification";
 export * from "./profile";
 export * from "./profile-export";

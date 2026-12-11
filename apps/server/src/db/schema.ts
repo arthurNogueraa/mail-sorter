@@ -314,3 +314,45 @@ export const datasetEmails = sqliteTable(
   },
   (t) => [uniqueIndex("dataset_emails_key").on(t.datasetId, t.emailKey)],
 );
+
+/** Comparaison de Versions de Profil sur un Jeu de données. Les métriques sont recalculées à la lecture. */
+export const comparisons = sqliteTable("comparisons", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  datasetId: integer("dataset_id")
+    .notNull()
+    .references(() => datasets.id, { onDelete: "cascade" }),
+  /** JSON : [{ profileId, version }]. */
+  profiles: text("profiles").notNull(),
+  passes: integer("passes").notNull().default(1),
+  status: text("status", { enum: ["running", "done", "failed", "cancelled", "interrupted"] }).notNull(),
+  progressDone: integer("progress_done").notNull().default(0),
+  progressTotal: integer("progress_total").notNull().default(0),
+  error: text("error"),
+  createdAt: text("created_at").notNull(),
+  finishedAt: text("finished_at"),
+});
+
+/** Réponses mises en cache par (Version de Profil, email, passe) : relancer une Comparaison ne rappelle pas le modèle. */
+export const comparisonAnswers = sqliteTable(
+  "comparison_answers",
+  {
+    profileId: integer("profile_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    datasetEmailId: integer("dataset_email_id")
+      .notNull()
+      .references(() => datasetEmails.id, { onDelete: "cascade" }),
+    pass: integer("pass").notNull(),
+    ok: integer("ok", { mode: "boolean" }).notNull(),
+    /** JSON : identifiants des Catégories retenues. */
+    retained: text("retained").notNull(),
+    /** JSON : scores par Catégorie (seuils calibrés). */
+    scores: text("scores").notNull().default("{}"),
+    error: text("error"),
+    cost: real("cost"),
+    latencyMs: integer("latency_ms").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.profileId, t.version, t.datasetEmailId, t.pass] })],
+);

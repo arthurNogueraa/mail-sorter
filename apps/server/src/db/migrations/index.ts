@@ -16,6 +16,7 @@ import m12 from "./0012_backfills.sql" with { type: "text" };
 import m13 from "./0013_costs.sql" with { type: "text" };
 import m14 from "./0014_alerts.sql" with { type: "text" };
 import m15 from "./0015_datasets.sql" with { type: "text" };
+import m16 from "./0016_comparisons.sql" with { type: "text" };
 
 export const migrations: Migration[] = [
   { id: "0000_init_settings", sql: m0 },
@@ -34,4 +35,5 @@ export const migrations: Migration[] = [
   { id: "0013_costs", sql: m13 },
   { id: "0014_alerts", sql: m14 },
   { id: "0015_datasets", sql: m15 },
+  { id: "0016_comparisons", sql: m16 },
 ];

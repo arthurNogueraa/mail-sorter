@@ -23,6 +23,7 @@ import { AttemptLimiter } from "./auth/attempt-limiter";
 import { AuthService, SESSION_TTL_MS } from "./auth/auth-service";
 import { createBackup, MIN_PASSPHRASE, restoreBackup } from "./backup/backup";
 import { CostService } from "./costs/cost-service";
+import { ComparisonService } from "./datasets/comparison-service";
 import { DatasetImporter } from "./datasets/dataset-import";
 import { DatasetService } from "./datasets/dataset-service";
 import { Prelabeler } from "./datasets/prelabel";
@@ -810,6 +811,29 @@ export function createServer({
     return r.ok
       ? c.json(r.profile)
       : c.json("errors" in r ? { errors: r.errors } : { error: r.error }, r.status);
+  });
+  const comparisons = new ComparisonService(db, datasets, profiles, providers, costs, logger, now);
+  const comparisonInput = z.object({
+    profiles: z
+      .array(z.object({ profileId: z.number().int(), version: z.number().int().optional() }))
+      .min(1)
+      .max(8),
+    passes: z.number().int().min(1).max(5).optional(),
+  });
+  app.post("/api/datasets/:id/comparisons", async (c) => {
+    const parsed = comparisonInput.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "Choisissez de 1 à 8 Profils." }, 400);
+    const r = comparisons.start(Number(c.req.param("id")), parsed.data.profiles, parsed.data.passes ?? 1);
+    return r.ok ? c.json(r.comparison, 202) : c.json({ error: r.error }, r.status);
+  });
+  app.get("/api/datasets/:id/comparisons", (c) => c.json(comparisons.list(Number(c.req.param("id")))));
+  app.get("/api/comparisons/:id", (c) => {
+    const r = comparisons.get(Number(c.req.param("id")));
+    return r ? c.json(r) : c.json({ error: "Comparaison introuvable." }, 404);
+  });
+  app.post("/api/comparisons/:id/cancel", (c) => {
+    const r = comparisons.cancel(Number(c.req.param("id")));
+    return r ? c.json(r) : c.json({ error: "Comparaison introuvable." }, 404);
   });
   const onboarding = new Onboarding(db, settings);
   app.get("/api/onboarding", (c) => c.json(onboarding.view()));

@@ -41,6 +41,11 @@ export class CostService {
       .get(providerId, model);
   }
 
+  /** Coût d'un appel (annoncé, sinon d'après la table de prix) ; null si inconnu. */
+  costOf(providerId: number, model: string, usage: Usage): number | null {
+    return callCost(usage, this.price(providerId, model));
+  }
+
   record(providerId: number, model: string, usage: Usage, who: Attribution = {}): void {
     this.db.run(
       `INSERT INTO model_calls (provider_id, model, mailbox_id, profile_id, input_tokens, output_tokens, cost, created_at)
