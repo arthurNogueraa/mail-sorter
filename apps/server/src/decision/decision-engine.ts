@@ -1,6 +1,7 @@
 import {
   buildDecisionRequest,
   type EmailMessage,
+  explainScores,
   interpretDecision,
   type ModelRef,
   type ProfileContent,
@@ -70,7 +71,17 @@ export async function decideEmail({ profile, email, clientFor }: DecideInput): P
       providerId: ref.providerId,
       ...(call.usage ? { usage: call.usage } : {}),
     });
-    return { ...decision, modelUsed: ref.model, attempts, latencyMs: call.latencyMs, prompt: request.user };
+    // Modèles de décision : pas d'explication écrite ; l'application en rédige une à partir des scores.
+    const justification =
+      decision.justification || explainScores(profile, decision.scores, decision.retained);
+    return {
+      ...decision,
+      justification,
+      modelUsed: ref.model,
+      attempts,
+      latencyMs: call.latencyMs,
+      prompt: request.user,
+    };
   }
   return {
     ok: false,

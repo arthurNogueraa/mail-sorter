@@ -1,3 +1,4 @@
+import { buildDecisionsQuery, type DecisionsQuery } from "./decisions-query";
 import { maskSensitive } from "./masking";
 import { categoryPath, type ProfileContent } from "./profile";
 
@@ -21,6 +22,8 @@ export type DecisionRequest = {
   user: string;
   schema: DecisionSchema;
   temperature: number | null;
+  /** Même demande, sous la forme attendue par les modèles de décision (API Decisions d'OpenRouter). */
+  decisions: DecisionsQuery;
 };
 
 /** Exemples épinglés, présentés comme l'email à classer (même troncature, même masquage). */
@@ -74,6 +77,7 @@ export function buildDecisionRequest(profile: ProfileContent, emailInput: string
     system,
     user: `Email à classer :\n\n${profile.masking ? maskSensitive(emailInput) : emailInput}`,
     temperature: profile.temperature,
+    decisions: buildDecisionsQuery(profile, emailInput),
     schema: {
       type: "object",
       properties: {

@@ -9,8 +9,12 @@ Un compte IMAP connecté à l'application, avec ses dossiers surveillés, sa pla
 _À éviter_ : compte, adresse, mailbox
 
 **Fournisseur** :
-Un point d'accès à des modèles de langage (OpenAI-compatible, OpenRouter, Anthropic…) et ses identifiants.
+Un point d'accès à des modèles de langage et ses identifiants. Par défaut, les modèles de décision d'OpenRouter ; en option avancée, un point d'accès OpenAI-compatible (dont les modèles locaux) ou Anthropic.
 _À éviter_ : provider, API
+
+**Modèle de décision** :
+Un modèle spécialisé pour classer, noter ou étiqueter une entrée, sans produire de texte libre (catalogue « decisions » d'OpenRouter). Il répond à une question oui/non par Catégorie par une probabilité, qui sert de score.
+_À éviter_ : classifieur, modèle de classification
 
 **Dossier surveillé** :
 Un dossier d'une Boîte dont les nouveaux emails sont soumis au Profil actif (INBOX par défaut).

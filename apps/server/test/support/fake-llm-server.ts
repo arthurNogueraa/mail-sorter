@@ -29,6 +29,10 @@ export type FakeLlmOptions = {
   delayMs?: number;
   /** Coût annoncé dans `usage.cost` (comme OpenRouter), en dollars. */
   usageCost?: number;
+  /** API Decisions d'OpenRouter : réponses par clé de question, selon la requête. */
+  decisions?: (body: { model: string; questions: Record<string, unknown> }) => Record<string, unknown>;
+  /** API benchmarks d'OpenRouter (`task_type=decision`). */
+  benchmarks?: unknown[];
 };
 
 export function startFakeLlm(opts: FakeLlmOptions = {}): FakeLlm {
@@ -73,6 +77,24 @@ export function startFakeLlm(opts: FakeLlmOptions = {}): FakeLlm {
       return Response.json({ error: { message: "Invalid API key" } }, { status: 401 });
     }
     if (url.pathname.endsWith("/models")) return Response.json({ object: "list", data: opts.models ?? [] });
+    if (url.pathname.endsWith("/api/v1/benchmarks")) return Response.json({ data: opts.benchmarks ?? [] });
+    if (url.pathname.endsWith("/api/alpha/decisions")) {
+      const b = body as { model: string; questions: Record<string, unknown> };
+      const answers = opts.decisions
+        ? opts.decisions(b)
+        : Object.fromEntries(Object.keys(b.questions).map((k) => [k, { noul: 0.5, confidence: 0.5 }]));
+      return Response.json({
+        id: "dec-1",
+        model: `${b.model}-20261014`,
+        provider: "Fake",
+        answers,
+        usage: {
+          input_tokens: 120,
+          output_tokens: 0,
+          ...(opts.usageCost === undefined ? {} : { cost: opts.usageCost }),
+        },
+      });
+    }
     if (url.pathname.endsWith("/chat/completions")) {
       return Response.json({
         id: "chatcmpl-1",

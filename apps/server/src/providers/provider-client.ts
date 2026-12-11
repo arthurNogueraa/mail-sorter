@@ -1,9 +1,17 @@
 import Anthropic from "@anthropic-ai/sdk";
-import type { DecisionRequest, ModelListing, Usage } from "@mail-sorter/core";
+import {
+  buildDecisionsQuery,
+  DEFAULT_INPUT_SETTINGS,
+  DEFAULT_STRATEGY,
+  type DecisionRequest,
+  type ModelListing,
+  scoresFromAnswers,
+  type Usage,
+} from "@mail-sorter/core";
 import OpenAI from "openai";
 import { z } from "zod";
 
-export type ProviderKind = "openai-compatible" | "anthropic";
+export type ProviderKind = "openrouter-decisions" | "openai-compatible" | "anthropic";
 export type ProviderConnection = { kind: ProviderKind; baseUrl?: string; apiKey: string };
 
 /** Les deux seuls adaptateurs LLM : SDK officiel openai (URL configurable) et SDK officiel Anthropic. */
@@ -234,6 +242,156 @@ class AnthropicClient implements ProviderClient {
   }
 }
 
+/** Adresse d'OpenRouter par défaut ; une adresse saisie avec « /api/v1 » est ramenée à la racine. */
+export const OPENROUTER_URL = "https://openrouter.ai";
+
+class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly headers: Headers,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * Modèles de décision d'OpenRouter (API Decisions, `POST /api/alpha/decisions`) : spécialisés pour classer,
+ * noter ou étiqueter. Chaque Catégorie est une question oui/non ; la probabilité de « oui » sert de score.
+ * Ces modèles n'écrivent pas d'explication : la justification est laissée vide et rédigée par l'application.
+ */
+class OpenRouterDecisionsClient implements ProviderClient {
+  private readonly base: string;
+  constructor(private readonly conn: ProviderConnection) {
+    this.base = (conn.baseUrl?.trim() || OPENROUTER_URL).replace(/\/+$/, "").replace(/\/api(\/v1)?$/, "");
+  }
+
+  private async request(path: string, init: { method?: string; body?: unknown } = {}): Promise<unknown> {
+    let res: Response;
+    try {
+      res = await fetch(`${this.base}${path}`, {
+        method: init.method ?? "GET",
+        headers: {
+          authorization: `Bearer ${this.conn.apiKey}`,
+          ...(init.body === undefined ? {} : { "content-type": "application/json" }),
+        },
+        body: init.body === undefined ? undefined : JSON.stringify(init.body),
+        signal: AbortSignal.timeout(60_000),
+      });
+    } catch (e) {
+      throw Object.assign(new Error(`OpenRouter injoignable (${this.base}) : ${(e as Error).message}`), {
+        status: undefined,
+      });
+    }
+    const text = await res.text();
+    let json: unknown = null;
+    try {
+      json = text ? JSON.parse(text) : null;
+    } catch {
+      json = null;
+    }
+    if (!res.ok) {
+      const message =
+        (json as { error?: { message?: string } } | null)?.error?.message ??
+        (text.slice(0, 200) || res.statusText);
+      throw new HttpError(
+        res.status,
+        res.status === 401 || res.status === 403
+          ? `Clé d'API refusée par OpenRouter (${res.status}).`
+          : `OpenRouter a répondu ${res.status} : ${message}`,
+        res.headers,
+      );
+    }
+    return json;
+  }
+
+  async listModels(): Promise<ModelListing[]> {
+    const catalog = (await this.request("/api/v1/models?output_modalities=decisions")) as {
+      data?: { id: string; name?: string }[];
+    };
+    // Indice de qualité « decision » (benchmarks Artificial Analysis) : facultatif, la liste reste utilisable sans.
+    const quality = new Map<string, number>();
+    try {
+      const bench = (await this.request(
+        "/api/v1/benchmarks?source=artificial-analysis&task_type=decision&max_results=200",
+      )) as { data?: Record<string, unknown>[]; items?: Record<string, unknown>[] } | null;
+      for (const item of bench?.data ?? bench?.items ?? []) {
+        const id = [item.model, item.model_id, item.id, item.slug, item.permaslug].find(
+          (v) => typeof v === "string",
+        ) as string | undefined;
+        const index = Number(item.decision_index);
+        if (id && Number.isFinite(index)) quality.set(id, index);
+      }
+    } catch {
+      // Indice indisponible : ordre du catalogue.
+    }
+    const qualityOf = (id: string) => quality.get(id) ?? quality.get(id.replace(/:free$/, "")) ?? null;
+    return (catalog?.data ?? [])
+      .map((m, order) => ({ m, order, q: qualityOf(m.id) }))
+      .sort((a, b) => (b.q ?? -1) - (a.q ?? -1) || a.order - b.order)
+      .map(({ m, q }) => ({
+        source: "openrouter-decisions" as const,
+        id: m.id,
+        name: m.name ?? null,
+        qualityIndex: q,
+      }));
+  }
+
+  decide(model: string, request: DecisionRequest): Promise<RawDecision> {
+    return rawCall(this.conn.baseUrl, async () => {
+      const { state, questions, keys } = request.decisions;
+      const res = (await this.request("/api/alpha/decisions", {
+        method: "POST",
+        body: { model, state, questions },
+      })) as {
+        answers?: Record<string, { noul?: number; refusal?: unknown }>;
+        usage?: { input_tokens?: number; output_tokens?: number; cost?: number };
+      };
+      // Réponse sans « answers » : erreur définitive (422), pas une panne passagère.
+      if (!res?.answers) throw new HttpError(422, "Réponse de l'API Decisions sans réponses.", new Headers());
+      return {
+        raw: { scores: scoresFromAnswers(keys, res.answers), justification: "" },
+        usage: {
+          inputTokens: res.usage?.input_tokens ?? 0,
+          outputTokens: res.usage?.output_tokens ?? 0,
+          ...(typeof res.usage?.cost === "number" ? { reportedCost: res.usage.cost } : {}),
+        },
+      };
+    });
+  }
+
+  /** Une question d'essai : vérifie l'adresse, la clé et que le modèle répond à l'API Decisions. */
+  async testCall(model: string): Promise<CallResult> {
+    const probe = buildDecisionsQuery(
+      {
+        providerId: 0,
+        model,
+        fallback: null,
+        temperature: null,
+        input: DEFAULT_INPUT_SETTINGS,
+        instructions: "",
+        masking: false,
+        threshold: 0.5,
+        strategy: DEFAULT_STRATEGY,
+        categories: [{ id: "factures", name: "Factures", description: "Factures et reçus.", parentId: null }],
+      },
+      "Sujet : Votre facture EDF de décembre est disponible",
+    );
+    const r = await this.decide(model, {
+      system: "",
+      user: "",
+      temperature: null,
+      decisions: probe,
+      schema: undefined as unknown as DecisionRequest["schema"],
+    });
+    return r.ok ? { ok: true, latencyMs: r.latencyMs } : { ok: false, error: r.error };
+  }
+  testStructuredOutput(model: string): Promise<CallResult> {
+    return this.testCall(model);
+  }
+}
+
 export function createProviderClient(conn: ProviderConnection): ProviderClient {
+  if (conn.kind === "openrouter-decisions") return new OpenRouterDecisionsClient(conn);
   return conn.kind === "anthropic" ? new AnthropicClient(conn) : new OpenAiCompatibleClient(conn);
 }

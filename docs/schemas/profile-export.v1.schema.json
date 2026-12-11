@@ -192,6 +192,7 @@
         "type": {
           "type": "string",
           "enum": [
+            "openrouter-decisions",
             "openai-compatible",
             "anthropic"
           ]
@@ -222,6 +223,7 @@
                 "type": {
                   "type": "string",
                   "enum": [
+                    "openrouter-decisions",
                     "openai-compatible",
                     "anthropic"
                   ]

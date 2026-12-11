@@ -3,6 +3,7 @@ export * from "./calibration";
 export * from "./cost";
 export * from "./decision-request";
 export * from "./decision-result";
+export * from "./decisions-query";
 export * from "./email-input";
 export * from "./email-key";
 export * from "./imap-path";

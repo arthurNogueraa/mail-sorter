@@ -20,28 +20,13 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => gm?.stop());
 test.beforeEach(async () => {
+  // Fournisseur par défaut : modèles de décision OpenRouter (une question oui/non par Catégorie).
   fake = await startFakeLlm({
     apiKey: "sk-or",
-    // Un score par Catégorie du modèle de règles « Indépendant / mixte » (le schéma de décision l'exige).
-    reply: JSON.stringify({
-      scores: Object.fromEntries(
-        [
-          "important",
-          "pro",
-          "pro_clients",
-          "pro_factures",
-          "pro_administratif",
-          "perso",
-          "perso_proches",
-          "perso_achats",
-          "banque",
-          "newsletters",
-          "promotions",
-        ].map((id) => [id, id === "pro_clients" ? 0.9 : id === "pro" ? 0.7 : 0]),
-      ),
-      justification: "Échange de travail.",
-    }),
+    reply: "{}",
     models: DECISION_MODELS,
+    decide: (instructions) =>
+      instructions.includes("Pro > Clients") ? 0.9 : instructions.includes("« Pro »") ? 0.7 : 0,
   });
 });
 test.afterEach(() => fake.stop());
@@ -77,7 +62,8 @@ test("Premiers pas : Boîte, modèle de langage, règles depuis un modèle, aper
   // Modèle de langage, avec test de la clé.
   await expect(page.getByRole("heading", { name: "Le modèle de langage" })).toBeVisible();
   await page.getByLabel("Nom").fill("OR");
-  await page.getByLabel("Adresse de l'API").fill(`${fake.url}/v1`);
+  await expect(page.getByLabel("Type")).toHaveValue("openrouter-decisions");
+  await page.getByLabel("Adresse de l'API").fill(fake.url);
   await page.getByLabel("Clé d'API").fill("sk-or-test");
   await page.getByRole("button", { name: "Enregistrer" }).click();
   await expect(page.getByRole("status")).toContainText("1 modèle de décision disponible");
@@ -94,7 +80,7 @@ test("Premiers pas : Boîte, modèle de langage, règles depuis un modèle, aper
   await activation.getByRole("button", { name: "Voir l'aperçu" }).click();
   const preview = activation.getByRole("region", { name: "Aperçu" });
   await expect(preview).toContainText("Réunion lundi");
-  await expect(preview).toContainText("Échange de travail.");
+  await expect(preview).toContainText("Pro > Clients à 90 % (seuil 60 %).");
   await expect(preview).toContainText("→ Pro/Clients/edf.fr");
   expect(await subjectsE2E(gm, "INBOX")).toEqual(["Réunion lundi"]);
   await activation.getByRole("button", { name: "Activer en Mode simulation" }).click();

@@ -74,7 +74,7 @@ export const DESKTOP_COOKIE = "ms_desktop";
 
 const providerInput = z.object({
   name: z.string().trim().min(1),
-  kind: z.enum(["openai-compatible", "anthropic"]),
+  kind: z.enum(["openrouter-decisions", "openai-compatible", "anthropic"]),
   baseUrl: z.string().url().nullish(),
   apiKey: z.string().min(1),
 });

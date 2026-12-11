@@ -1,6 +1,7 @@
 import { count } from "@mail-sorter/core";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { api } from "../api";
+import { modelLabel } from "../model-label";
 import { MailboxForm } from "./Mailboxes";
 import { ProviderForm } from "./Providers";
 
@@ -13,7 +14,13 @@ export type OnboardingState = {
 };
 type Template = { id: string; name: string; description: string; categories: string[] };
 type ProviderLite = { id: number; name: string };
-type ModelOption = { id: string; selectable: boolean };
+type ModelOption = {
+  id: string;
+  selectable: boolean;
+  name?: string | null;
+  qualityIndex?: number | null;
+  recommended?: boolean;
+};
 type MailboxLite = { id: number; name: string; active: boolean; profile: { id: number } | null };
 
 const STATUS = { done: "fait", skipped: "passé", todo: "à faire" } as const;
@@ -249,7 +256,7 @@ function ProfileStep({ onDone }: { onDone: () => void }) {
         <select name="model" required>
           {models.map((m) => (
             <option key={m.id} value={m.id}>
-              {m.id}
+              {modelLabel(m)}
             </option>
           ))}
         </select>

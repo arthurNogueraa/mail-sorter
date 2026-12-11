@@ -7,7 +7,7 @@ export const PROFILE_FORMAT_VERSION = 1;
 
 const providerRef = z.object({
   name: z.string().min(1),
-  type: z.enum(["openai-compatible", "anthropic"]),
+  type: z.enum(["openrouter-decisions", "openai-compatible", "anthropic"]),
 });
 const exampleSchema = z.object({
   email: z.object({ from: z.string(), subject: z.string(), date: z.string(), text: z.string() }),

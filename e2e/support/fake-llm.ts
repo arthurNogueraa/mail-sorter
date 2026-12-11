@@ -10,6 +10,11 @@ export async function startFakeLlm(opts: {
   reply: string | ((body: Record<string, unknown>) => string);
   /** Coût annoncé dans `usage.cost`, comme OpenRouter (en dollars). */
   usageCost?: number;
+  /**
+   * API Decisions d'OpenRouter : probabilité de « oui » pour une question, d'après sa consigne (qui contient le
+   * chemin de la Catégorie). Par défaut 0.
+   */
+  decide?: (instructions: string, body: Record<string, unknown>) => number;
 }): Promise<FakeLlmE2E> {
   const server = createServer((req, res) => {
     let raw = "";
@@ -23,7 +28,30 @@ export async function startFakeLlm(opts: {
       };
       if (!req.headers.authorization?.includes(opts.apiKey))
         return send(401, { error: { message: "Invalid API key" } });
-      if (req.url?.endsWith("/models")) return send(200, { object: "list", data: opts.models });
+      if (req.url?.includes("/models")) return send(200, { object: "list", data: opts.models });
+      if (req.url?.includes("/api/v1/benchmarks")) return send(200, { data: [] });
+      if (req.url?.endsWith("/api/alpha/decisions")) {
+        const body = JSON.parse(raw || "{}") as {
+          model: string;
+          questions: Record<string, { instructions: string }>;
+        };
+        const answers = Object.fromEntries(
+          Object.entries(body.questions).map(([k, q]) => [
+            k,
+            { noul: opts.decide?.(q.instructions, body) ?? 0 },
+          ]),
+        );
+        return send(200, {
+          id: "d1",
+          model: body.model,
+          answers,
+          usage: {
+            input_tokens: 100,
+            output_tokens: 0,
+            ...(opts.usageCost === undefined ? {} : { cost: opts.usageCost }),
+          },
+        });
+      }
       if (req.url?.endsWith("/chat/completions")) {
         const body = JSON.parse(raw || "{}") as { model?: string } & Record<string, unknown>;
         const content = typeof opts.reply === "function" ? opts.reply(body) : opts.reply;

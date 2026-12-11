@@ -33,7 +33,16 @@ export type ProviderView = {
   /** Budget du mois en cours (dépense calculée depuis le 1er, dans le fuseau réglé). */
   budget: Budget;
 };
-export type ModelOption = { id: string; selectable: boolean; verdict: "decision" | "needs-test" };
+export type ModelOption = {
+  id: string;
+  selectable: boolean;
+  verdict: "decision" | "needs-test";
+  /** Modèles de décision OpenRouter : nom lisible, indice de qualité « decision » (0-100) s'il est publié. */
+  name?: string | null;
+  qualityIndex?: number | null;
+  /** Le premier de la liste triée par qualité : proposé par défaut. */
+  recommended?: boolean;
+};
 
 type Row = {
   id: number;
@@ -210,9 +219,13 @@ export class ProviderService {
         id: listing.id,
         verdict: v.verdict,
         selectable: v.verdict === "decision" || validated.has(listing.id),
+        ...(listing.source === "openrouter-decisions"
+          ? { name: listing.name, qualityIndex: listing.qualityIndex, recommended: options.length === 0 }
+          : {}),
       });
     }
-    return options.sort((a, b) => a.id.localeCompare(b.id));
+    // Modèles de décision OpenRouter : l'ordre du client (qualité, puis catalogue) est l'ordre proposé.
+    return r.kind === "openrouter-decisions" ? options : options.sort((a, b) => a.id.localeCompare(b.id));
   }
 
   /** Test de sortie structurée ; en cas de succès, le modèle devient choisissable pour un Profil. */

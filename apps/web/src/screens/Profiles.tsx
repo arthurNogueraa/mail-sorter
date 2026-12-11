@@ -7,6 +7,7 @@ import {
 } from "@mail-sorter/core";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
+import { modelLabel } from "../model-label";
 import { diffProfiles } from "../profile-diff";
 import { CategoryTreeEditor } from "./CategoryTreeEditor";
 import { ExportLink, ProfileImport } from "./ProfileImport";
@@ -14,7 +15,13 @@ import { ExportLink, ProfileImport } from "./ProfileImport";
 type Version = { number: number; content: ProfileContent; createdAt: string };
 type Profile = { id: number; name: string; version: Version };
 type ProviderLite = { id: number; name: string };
-type ModelOption = { id: string; selectable: boolean };
+type ModelOption = {
+  id: string;
+  selectable: boolean;
+  name?: string | null;
+  qualityIndex?: number | null;
+  recommended?: boolean;
+};
 type Trial =
   | {
       ok: true;
@@ -253,7 +260,7 @@ function ProfileEditor({ initial, onClose }: { initial: Profile | null; onClose:
           <option value="">Choisir…</option>
           {(models[providerId] ?? []).map((m) => (
             <option key={m.id} value={m.id}>
-              {m.id}
+              {modelLabel(m)}
             </option>
           ))}
         </select>

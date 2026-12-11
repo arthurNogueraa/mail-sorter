@@ -1,18 +1,26 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { api } from "../api";
+import { modelLabel } from "../model-label";
 import { MonthCosts } from "./Costs";
 import { PricesEditor } from "./Prices";
 
 type Provider = {
   id: number;
   name: string;
-  kind: "openai-compatible" | "anthropic";
+  kind: "openrouter-decisions" | "openai-compatible" | "anthropic";
   baseUrl: string | null;
   apiKey: { status: string; masked: string };
   limits: { perMinute: number; concurrency: number; custom: boolean };
   budget: { monthly: number | null; spent: number; state: "ok" | "warning" | "exceeded" };
 };
-type ModelOption = { id: string; verdict: "decision" | "needs-test"; selectable: boolean };
+type ModelOption = {
+  id: string;
+  verdict: "decision" | "needs-test";
+  selectable: boolean;
+  name?: string | null;
+  qualityIndex?: number | null;
+  recommended?: boolean;
+};
 type CallResult = { ok: true; latencyMs: number } | { ok: false; error: string };
 
 export function Providers() {
@@ -53,6 +61,7 @@ export function Providers() {
 }
 
 export function ProviderForm({ provider, onDone }: { provider: Provider | null; onDone: () => void }) {
+  const [kind, setKind] = useState<string>("openrouter-decisions");
   const [error, setError] = useState("");
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -87,28 +96,45 @@ export function ProviderForm({ provider, onDone }: { provider: Provider | null; 
       onSubmit={submit}
       aria-label={provider ? `Modifier ${provider.name}` : "Nouveau Fournisseur"}
     >
-      <label>
-        Nom
-        <input name="name" defaultValue={provider?.name} required />
-      </label>
       {!provider && (
         <label>
           Type
-          <select name="kind" aria-label="Type" defaultValue="openai-compatible">
-            <option value="openai-compatible">
-              OpenAI-compatible (OpenAI, OpenRouter, Ollama, LM Studio)
-            </option>
-            <option value="anthropic">Anthropic (Claude)</option>
+          <select name="kind" aria-label="Type" value={kind} onChange={(e) => setKind(e.target.value)}>
+            <option value="openrouter-decisions">OpenRouter : modèles de décision (recommandé)</option>
+            <optgroup label="Avancé">
+              <option value="openai-compatible">
+                OpenAI-compatible (OpenAI, OpenRouter chat, Ollama, LM Studio)
+              </option>
+              <option value="anthropic">Anthropic (Claude)</option>
+            </optgroup>
           </select>
+          {kind === "openrouter-decisions" && (
+            <span className="field-help">
+              Des modèles spécialisés pour classer, très peu chers. Il suffit d'une clé OpenRouter
+              (openrouter.ai, rubrique Keys).
+            </span>
+          )}
         </label>
       )}
+      <label>
+        Nom
+        <input
+          name="name"
+          defaultValue={provider?.name ?? (kind === "openrouter-decisions" ? "OpenRouter" : "")}
+          required
+        />
+      </label>
       <label>
         Adresse de l'API
         <input
           name="baseUrl"
           type="url"
           defaultValue={provider?.baseUrl ?? ""}
-          placeholder="https://openrouter.ai/api/v1"
+          placeholder={
+            (provider?.kind ?? kind) === "openrouter-decisions"
+              ? "https://openrouter.ai (par défaut)"
+              : "https://openrouter.ai/api/v1"
+          }
         />
       </label>
       <label>
@@ -254,6 +280,7 @@ function ProviderCard({
         <ul className="models" aria-label="Modèles">
           {models.map((m) => (
             <li key={m.id}>
+              {m.name ? <strong>{modelLabel(m)}</strong> : null}
               <code>{m.id}</code>
               <span className={m.selectable ? "tag ok" : "tag"}>
                 {m.selectable ? "choisissable" : "à tester"}

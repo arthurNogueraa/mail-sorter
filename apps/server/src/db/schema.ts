@@ -33,7 +33,7 @@ export const secrets = sqliteTable("secrets", {
 export const providers = sqliteTable("providers", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),
-  kind: text("kind", { enum: ["openai-compatible", "anthropic"] }).notNull(),
+  kind: text("kind", { enum: ["openrouter-decisions", "openai-compatible", "anthropic"] }).notNull(),
   baseUrl: text("base_url"),
   createdAt: text("created_at").notNull(),
   /** Limites de débit (null = valeurs par défaut selon l'adresse). */

@@ -11,6 +11,8 @@ export type ModelListing =
       outputModalities: string[];
       supportedParameters: string[];
     }
+  /** Modèles de décision d'OpenRouter (API Decisions) ; indice de qualité « decision » s'il est publié. */
+  | { source: "openrouter-decisions"; id: string; name: string | null; qualityIndex: number | null }
   /** OpenAI, Ollama, LM Studio… : la liste ne décrit pas les capacités. */
   | { source: "openai-compatible"; id: string };
 
@@ -33,6 +35,7 @@ const STRUCTURED = ["structured_outputs", "response_format", "tools"];
 export function classifyModel(model: ModelListing): ModelVerdict {
   switch (model.source) {
     case "anthropic":
+    case "openrouter-decisions":
       return { verdict: "decision" };
     case "openrouter": {
       const textOnlyOut =

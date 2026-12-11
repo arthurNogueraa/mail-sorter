@@ -255,3 +255,14 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | Réglages en sections à adresse propre, un bouton Enregistrer par section (pas d'enregistrement automatique) | Liens partageables et retour arrière ; un réglage aux effets réels (fuseau, rétention) se valide explicitement. |
 | Premier lancement dans l'ordre Boîte → modèle de langage → règles → aperçu → activation | On part de ce que l'utilisateur connaît (son adresse email) ; l'aperçu sur ses vrais emails précède toute activation. |
 | Aperçu sans aucune écriture (ni déplacement, ni décision), au plus 20 emails | Juger le tri avant d'activer, sans polluer l'Activité ; le coût des appels reste borné et annoncé. |
+
+## Modèles de décision OpenRouter (ticket UX 09)
+
+| Choix | Raison |
+|---|---|
+| Fournisseur par défaut : modèles de décision OpenRouter (API Decisions), autres Fournisseurs en option avancée | Demande de l'utilisateur ; modèles spécialisés pour classer, très peu chers. Les Profils existants continuent de fonctionner. |
+| Une question oui/non par Catégorie, probabilité de « oui » = score | Garde plusieurs Catégories par email, les seuils, la calibration, le Banc d'essai et « À vérifier » sans changement. |
+| « Pourquoi » rédigé par l'application à partir des probabilités | Ces modèles n'écrivent pas d'explication ; pas de second modèle ni de coût en plus. |
+| Liste triée par indice de qualité `decision_index` (benchmarks), pas par le classement d'usage | Le classement d'usage mesure la popularité, pas la justesse ; il n'a pas d'API. |
+| Clés de question courtes (`c1`, `c2`…) | L'API limite les clés à 64 caractères ; les identifiants de Catégorie s'allongent avec la profondeur de l'arbre. |
+| Question refusée par le modèle = score 0 (« pas répondu »), jamais « non » | Recommandation de la documentation OpenRouter. |
