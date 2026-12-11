@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { startTestApp } from "./support/test-app";
+import { startSignedInApp, type startTestApp } from "./support/test-app";
 
 let app: ReturnType<typeof startTestApp> | undefined;
 afterEach(() => app?.close());
@@ -18,7 +18,7 @@ const base = {
 
 describe("API des Boîtes", () => {
   test("crée une Boîte : INBOX surveillé par défaut, pas de Dossier racine, mot de passe jamais renvoyé", async () => {
-    app = startTestApp();
+    app = await startSignedInApp();
     const created = await app.call("POST", "/api/mailboxes", base);
     expect(created.status).toBe(201);
     expect(created.json).toMatchObject({
@@ -38,7 +38,7 @@ describe("API des Boîtes", () => {
   });
 
   test("modifie Dossiers surveillés, Dossier racine et mot de passe, puis supprime la Boîte et son secret", async () => {
-    app = startTestApp();
+    app = await startSignedInApp();
     const { json: m } = await app.call("POST", "/api/mailboxes", base);
     const patched = await app.call("PATCH", `/api/mailboxes/${m.id}`, {
       watchedFolders: ["INBOX", "Été à trier"],
@@ -59,12 +59,12 @@ describe("API des Boîtes", () => {
     ["sans mot de passe", { password: "" }],
     ["Dossiers surveillés vides", { watchedFolders: [] }],
   ])("refuse une Boîte invalide : %s", async (_label, override) => {
-    app = startTestApp();
+    app = await startSignedInApp();
     expect((await app.call("POST", "/api/mailboxes", { ...base, ...override })).status).toBe(400);
   });
 
   test("clé maîtresse perdue : la Boîte est en pause jusqu'à la ressaisie du mot de passe", async () => {
-    app = startTestApp();
+    app = await startSignedInApp();
     const { json: m } = await app.call("POST", "/api/mailboxes", base);
     rmSync(join(app.dataDir, "master.key"));
     app.restart();

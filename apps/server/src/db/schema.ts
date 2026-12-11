@@ -56,3 +56,18 @@ export const mailboxes = sqliteTable("mailboxes", {
   rootFolder: text("root_folder"),
   createdAt: text("created_at").notNull(),
 });
+
+/** Compte administrateur unique (Docker). Le secret TOTP est dans `secrets` (ref `admin:totp`). */
+export const admin = sqliteTable("admin", {
+  id: integer("id").primaryKey(),
+  passwordHash: text("password_hash").notNull(),
+  totpEnabled: integer("totp_enabled", { mode: "boolean" }).notNull().default(false),
+  createdAt: text("created_at").notNull(),
+});
+
+/** Sessions de l'UI : seul le hachage du jeton est stocké. */
+export const sessions = sqliteTable("sessions", {
+  tokenHash: text("token_hash").primaryKey(),
+  createdAt: integer("created_at").notNull(),
+  expiresAt: integer("expires_at").notNull(),
+});

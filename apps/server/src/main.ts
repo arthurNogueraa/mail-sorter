@@ -1,7 +1,9 @@
 // Point d'entrée du binaire : seul endroit qui touche au processus (argv, sortie, signaux).
 import { mkdirSync } from "node:fs";
+import ui from "../../web/index.html";
 import pkg from "../package.json";
 import { createApp } from "./app";
+import { issueSetupCode, resetAdmin } from "./auth/auth-service";
 import { DatabaseError, openDatabase, restoreBeforeUpgrade } from "./db/database";
 import { migrations } from "./db/migrations";
 import { parseLaunchArgs } from "./launch-args";
@@ -54,6 +56,14 @@ if (startup.keyLost) {
 } else if (startup.keyCreated) {
   console.log(`Clé maîtresse créée : ${keyStore.describe()} (à inclure dans vos sauvegardes du volume).`);
 }
+if (args.kind === "reset-admin") {
+  const code = resetAdmin(opened.db, vault);
+  opened.db.close();
+  console.log("Compte administrateur réinitialisé (mot de passe et double authentification).");
+  console.log(`Nouveau code de configuration : ${code}`);
+  console.log("Ouvrez l'interface et saisissez ce code pour choisir un nouveau mot de passe.");
+  process.exit(0);
+}
 if (args.kind === "providers") {
   const code = await runProvidersCli(new ProviderService(opened.db, vault), args.action);
   opened.db.close();
@@ -70,11 +80,24 @@ if (args.checkOnly) {
   process.exit(0);
 }
 
+const setupCode = issueSetupCode(opened.db);
 const app = createApp({ version: pkg.version, dataDir: args.dataDir, db: opened.db, vault });
-const server = Bun.serve({ hostname: args.host, port: args.port, fetch: app.fetch });
+const server = Bun.serve({
+  hostname: args.host,
+  port: args.port,
+  routes: { "/": ui },
+  fetch: app.fetch,
+});
 console.log(
   `mail-sorter ${pkg.version} à l'écoute sur http://${server.hostname}:${server.port} (données : ${args.dataDir})`,
 );
+
+if (setupCode) {
+  console.log("────────────────────────────────────────────────────────────");
+  console.log(`Premier démarrage : code de configuration ${setupCode}`);
+  console.log("Ouvrez l'interface et saisissez ce code pour créer le compte administrateur.");
+  console.log("────────────────────────────────────────────────────────────");
+}
 
 const shutdown = (signal: string) => {
   console.log(`${signal} reçu : arrêt propre`);

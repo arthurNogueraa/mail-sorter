@@ -75,6 +75,14 @@ describe("arguments de lancement", () => {
     expect(parseLaunchArgs(["mailboxes", "test", "--data-dir", "/d"]).kind).toBe("error");
   });
 
+  test("la sous-commande reset-admin exige --data-dir", () => {
+    expect(parseLaunchArgs(["reset-admin", "--data-dir", "/d"])).toEqual({
+      kind: "reset-admin",
+      dataDir: "/d",
+    });
+    expect(parseLaunchArgs(["reset-admin"]).kind).toBe("error");
+  });
+
   test("--help renvoie une aide qui documente chaque argument, même sans --data-dir", () => {
     const result = parseLaunchArgs(["--help"]);
     expect(result.kind).toBe("help");

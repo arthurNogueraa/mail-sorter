@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { type FakeLlm, startFakeLlm } from "./support/fake-llm-server";
-import { startTestApp } from "./support/test-app";
+import { startSignedInApp, type startTestApp } from "./support/test-app";
 
 let app: ReturnType<typeof startTestApp> | undefined;
 let fake: FakeLlm | undefined;
@@ -13,7 +13,7 @@ const API_KEY = "sk-or-v1-0123456789abcdefWXYZ";
 
 describe("API des Fournisseurs", () => {
   test("crée un Fournisseur et ne renvoie jamais la clé, seulement sa forme masquée", async () => {
-    app = startTestApp();
+    app = await startSignedInApp();
     const created = await app.call("POST", "/api/providers", {
       name: "OpenRouter",
       kind: "openai-compatible",
@@ -35,7 +35,7 @@ describe("API des Fournisseurs", () => {
   });
 
   test("modifie un Fournisseur, remplace sa clé sans jamais la relire, puis le supprime avec sa clé", async () => {
-    app = startTestApp();
+    app = await startSignedInApp();
     const { json: created } = await app.call("POST", "/api/providers", {
       name: "Ollama",
       kind: "openai-compatible",
@@ -56,14 +56,14 @@ describe("API des Fournisseurs", () => {
   });
 
   test("refuse un Fournisseur invalide (type inconnu, clé vide)", async () => {
-    app = startTestApp();
+    app = await startSignedInApp();
     const res = await app.call("POST", "/api/providers", { name: "X", kind: "gemini", apiKey: "" });
     expect(res.status).toBe(400);
   });
 
   test("« Tester » appelle le Fournisseur avec sa clé et rapporte le résultat", async () => {
     fake = startFakeLlm({ apiKey: API_KEY });
-    app = startTestApp();
+    app = await startSignedInApp();
     const { json: p } = await app.call("POST", "/api/providers", {
       name: "Local",
       kind: "openai-compatible",
@@ -94,7 +94,7 @@ describe("API des Fournisseurs", () => {
         },
       ],
     });
-    app = startTestApp();
+    app = await startSignedInApp();
     const { json: p } = await app.call("POST", "/api/providers", {
       name: "Mixte",
       kind: "openai-compatible",
@@ -115,7 +115,7 @@ describe("API des Fournisseurs", () => {
       models: [{ id: "llama3.1:8b" }],
       reply: '{"categorie":"Factures","confiance":0.8}',
     });
-    app = startTestApp();
+    app = await startSignedInApp();
     const { json: p } = await app.call("POST", "/api/providers", {
       name: "Ollama",
       kind: "openai-compatible",
@@ -135,7 +135,7 @@ describe("API des Fournisseurs", () => {
       models: [{ id: "vieux-modele" }],
       reply: "Je pense que c'est une facture.",
     });
-    app = startTestApp();
+    app = await startSignedInApp();
     const { json: p } = await app.call("POST", "/api/providers", {
       name: "Vieux",
       kind: "openai-compatible",

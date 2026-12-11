@@ -1,0 +1,55 @@
+// Fixture Playwright : compile le binaire une fois, puis lance une instance neuve par test.
+
+import { spawn, spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test as base } from "@playwright/test";
+
+const root = join(__dirname, "..");
+const binary = join(root, "apps/server/dist/mail-sorter-e2e");
+let compiled = false;
+
+function compileOnce() {
+  if (compiled) return;
+  const r = spawnSync("bun", ["build", "--compile", "./src/main.ts", "--outfile", binary], {
+    cwd: join(root, "apps/server"),
+    encoding: "utf8",
+  });
+  if (r.status !== 0) throw new Error(`compilation échouée : ${r.stderr}`);
+  compiled = true;
+}
+
+function freePort(): Promise<number> {
+  return new Promise((resolve) => {
+    const srv = createServer().listen(0, "127.0.0.1", () => {
+      const { port } = srv.address() as { port: number };
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+export type RunningApp = { baseURL: string; setupCode: () => string };
+
+export const test = base.extend<{ app: RunningApp }>({
+  // biome-ignore lint/correctness/noEmptyPattern: Playwright exige ce motif pour une fixture sans dépendance.
+  app: async ({}, use) => {
+    compileOnce();
+    const dataDir = mkdtempSync(join(tmpdir(), "mail-sorter-pw-"));
+    const port = await freePort();
+    const proc = spawn(binary, ["--data-dir", dataDir, "--port", String(port)]);
+    let logs = "";
+    proc.stdout.on("data", (d) => {
+      logs += d.toString();
+    });
+    for (let i = 0; i < 100 && !logs.includes("à l'écoute"); i++) await new Promise((r) => setTimeout(r, 50));
+    await use({
+      baseURL: `http://127.0.0.1:${port}`,
+      setupCode: () => logs.match(/[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/)?.[0] ?? "",
+    });
+    proc.kill("SIGTERM");
+    rmSync(dataDir, { recursive: true, force: true });
+  },
+});
+export { expect } from "@playwright/test";

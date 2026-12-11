@@ -9,10 +9,12 @@
   "scripts": {
     "test": "bun test",
     "lint": "biome check .",
-    "compile": "bun run --cwd apps/server compile"
+    "compile": "bun run --cwd apps/server compile",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
+    "@playwright/test": "^1.66.0",
     "bun-types": "^1.4.5",
     "typescript": "^7.0.2"
   }

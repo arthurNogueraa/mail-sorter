@@ -24,7 +24,7 @@ Il est destiné à **un seul administrateur**. Le logiciel est open source (dép
 Décisions : [Choix de la stack et de l'architecture](../../.scratch/mail-sorter-spec/issues/07-choix-de-la-stack.md), [Valider Bun](../../.scratch/mail-sorter-spec/issues/14-prototype-validation-bun.md).
 
 - **TypeScript sur Bun**, compilé en **un seul binaire** (`bun build --compile`). Il sert d'`ENTRYPOINT` Docker et de sidecar à une coquille **Tauri v2**. La compatibilité a été validée par prototype : IMAP réel, SQLite, Docker et sidecar.
-- **Hono** pour l'API, **React + Vite** pour l'UI, construite puis embarquée dans le binaire.
+- **Hono** pour l'API, **React** pour l'UI, bundlée par le **bundler HTML de Bun** et embarquée dans le binaire. Vite n'est pas utilisé, choix fait au ticket « UI de base et accès Docker ».
 - **SQLite** (un fichier dans le répertoire de données), accédé avec **Drizzle ORM**.
 - **Un seul processus** : **croner** pour la Planification, plus une table de tâches SQLite (reprise après redémarrage, file par Boîte).
 - **imapflow** pour IMAP. Ne pas compter sur `SEARCH HEADER Message-ID`, qui n'est pas fiable : repérer les emails par UID et lire l'enveloppe par FETCH.

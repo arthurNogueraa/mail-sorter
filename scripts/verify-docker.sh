@@ -21,6 +21,11 @@ echo "$body" | grep -q '"status":"ok"' || { echo "ÉCHEC : /api/health ne répon
 echo "$body" | grep -q '"dataDir":"/data"' || { echo "ÉCHEC : dataDir attendu /data"; exit 1; }
 echo "$body" | grep -q '"platform":"linux"' || { echo "ÉCHEC : plateforme attendue linux"; exit 1; }
 
+curl -fs "http://127.0.0.1:$PORT/" | grep -q 'id="root"' || { echo "ÉCHEC : UI non servie à la racine"; exit 1; }
+echo "UI servie à la racine"
+docker logs "$NAME" 2>&1 | grep -Eq "code de configuration [A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}" || { echo "ÉCHEC : code de configuration absent des logs"; exit 1; }
+echo "code de configuration présent dans les logs du conteneur"
+
 docker exec "$NAME" test -f /data/mail-sorter.sqlite || { echo "ÉCHEC : base SQLite absente de /data"; exit 1; }
 echo "base SQLite présente dans le volume /data"
 

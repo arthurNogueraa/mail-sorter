@@ -1,11 +1,15 @@
 import type { Database } from "bun:sqlite";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
+import { AttemptLimiter } from "./auth/attempt-limiter";
+import { AuthService, SESSION_TTL_MS } from "./auth/auth-service";
 import { testImapConnection } from "./mailboxes/imap-connection";
 import { MailboxService } from "./mailboxes/mailbox-service";
 import type { ProviderClient, ProviderConnection } from "./providers/provider-client";
 import { ProviderService } from "./providers/provider-service";
 import type { SecretVault } from "./secrets/secret-vault";
+import { Settings } from "./settings";
 
 export type AppOptions = {
   version: string;
@@ -13,7 +17,10 @@ export type AppOptions = {
   db: Database;
   vault: SecretVault;
   providerClientFor?: (conn: ProviderConnection) => ProviderClient;
+  now?: () => number;
 };
+
+export const SESSION_COOKIE = "ms_session";
 
 const providerInput = z.object({
   name: z.string().trim().min(1),
@@ -34,14 +41,115 @@ const mailboxInput = z.object({
   rootFolder: z.string().nullish(),
 });
 
-export function createApp({ version, dataDir, db, vault, providerClientFor }: AppOptions): Hono {
+export function createApp({ version, dataDir, db, vault, providerClientFor, now }: AppOptions): Hono {
   const app = new Hono();
+  const auth = new AuthService(db, vault, now);
+  const limiter = new AttemptLimiter(now ?? Date.now);
+  const settings = new Settings(db, now);
+  type Ctx = Context;
+  const trustProxy = () => settings.get("security.trustProxy", false);
+  // Les en-têtes X-Forwarded-* ne comptent que si l'admin a déclaré un proxy de confiance.
+  const isHttps = (c: Ctx) =>
+    new URL(c.req.url).protocol === "https:" ||
+    (trustProxy() && c.req.header("x-forwarded-proto") === "https");
+  const clientKey = (c: Ctx) =>
+    trustProxy() ? (c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? "direct") : "direct";
+  const isLocalHost = (c: Ctx) => ["localhost", "127.0.0.1", "[::1]"].includes(new URL(c.req.url).hostname);
+  const startSession = (c: Ctx, token: string) =>
+    setCookie(c, SESSION_COOKIE, token, {
+      httpOnly: true,
+      sameSite: "Lax",
+      path: "/",
+      maxAge: SESSION_TTL_MS / 1000,
+      secure: isHttps(c),
+    });
+  const tooMany = (c: Ctx) => {
+    const wait = limiter.blockedFor(clientKey(c));
+    if (!wait) return null;
+    c.header("Retry-After", String(wait));
+    return c.json({ error: "Trop de tentatives : réessayez plus tard.", retryAfterSeconds: wait }, 429);
+  };
+
+  const PUBLIC_API = new Set(["/api/health", "/api/auth/status", "/api/auth/setup", "/api/auth/login"]);
+  app.use("/api/*", async (c, next) => {
+    if (PUBLIC_API.has(c.req.path)) return next();
+    if (!auth.touchSession(getCookie(c, SESSION_COOKIE)))
+      return c.json({ error: "Authentification requise." }, 401);
+    return next();
+  });
+
+  app.get("/api/auth/status", (c) =>
+    c.json({
+      setupRequired: !auth.hasAdmin(),
+      authenticated: auth.touchSession(getCookie(c, SESSION_COOKIE)),
+      insecureTransport: !isHttps(c) && !isLocalHost(c),
+      totpEnabled: auth.totpEnabled(),
+    }),
+  );
+  app.post("/api/auth/login", async (c) => {
+    const blocked = tooMany(c);
+    if (blocked) return blocked;
+    const body = (await c.req.json().catch(() => ({}))) as { password?: string; totp?: string };
+    const r = await auth.login(String(body.password ?? ""), body.totp);
+    if (!r.ok) {
+      limiter.fail(clientKey(c));
+      return r.totpRequired
+        ? c.json({ error: "Code de double authentification requis ou invalide.", totpRequired: true }, 401)
+        : c.json({ error: "Mot de passe incorrect." }, 401);
+    }
+    limiter.succeed(clientKey(c));
+    startSession(c, r.token);
+    return c.json({ ok: true });
+  });
+  app.post("/api/auth/logout", (c) => {
+    auth.closeSession(getCookie(c, SESSION_COOKIE));
+    deleteCookie(c, SESSION_COOKIE, { path: "/" });
+    return c.body(null, 204);
+  });
+  app.post("/api/auth/setup", async (c) => {
+    const blocked = tooMany(c);
+    if (blocked) return blocked;
+    const body = (await c.req.json().catch(() => ({}))) as { setupCode?: string; password?: string };
+    const r = await auth.setup(String(body.setupCode ?? ""), String(body.password ?? ""));
+    if (r.ok) {
+      startSession(c, r.token);
+      return c.json({ ok: true }, 201);
+    }
+    if (r.reason === "already-done") return c.json({ error: "Le compte administrateur existe déjà." }, 409);
+    if (r.reason === "bad-code") {
+      limiter.fail(clientKey(c));
+      return c.json({ error: "Code de configuration invalide." }, 403);
+    }
+    return c.json({ error: "Mot de passe trop court (12 caractères minimum)." }, 400);
+  });
   const providers = new ProviderService(db, vault, providerClientFor);
   const mailboxes = new MailboxService(db, vault);
 
   app.get("/api/health", (c) =>
     c.json({ status: "ok", version, platform: process.platform, arch: process.arch, dataDir }),
   );
+
+  app.post("/api/auth/totp/setup", (c) => c.json(auth.startTotpSetup()));
+  app.post("/api/auth/totp/enable", async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { code?: string };
+    return auth.confirmTotp(String(body.code ?? ""))
+      ? c.json({ ok: true })
+      : c.json({ error: "Code invalide : vérifiez l'heure de votre appareil." }, 400);
+  });
+  app.delete("/api/auth/totp", async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { password?: string };
+    return (await auth.disableTotp(String(body.password ?? "")))
+      ? c.body(null, 204)
+      : c.json({ error: "Mot de passe incorrect." }, 401);
+  });
+
+  app.get("/api/settings/security", (c) => c.json({ trustProxy: trustProxy() }));
+  app.put("/api/settings/security", async (c) => {
+    const parsed = z.object({ trustProxy: z.boolean() }).safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "Réglage invalide" }, 400);
+    settings.set("security.trustProxy", parsed.data.trustProxy);
+    return c.json({ trustProxy: parsed.data.trustProxy });
+  });
 
   app.get("/api/providers", (c) => c.json(providers.list()));
   app.post("/api/providers", async (c) => {

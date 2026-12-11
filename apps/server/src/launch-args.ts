@@ -1,6 +1,7 @@
 export type LaunchArgs =
   | { kind: "run"; dataDir: string; host: string; port: number; checkOnly: boolean }
   | { kind: "restore-before-upgrade"; dataDir: string }
+  | { kind: "reset-admin"; dataDir: string }
   | { kind: "providers"; dataDir: string; action: ProvidersAction }
   | { kind: "mailboxes"; dataDir: string; action: MailboxesAction }
   | { kind: "help"; text: string }
@@ -18,6 +19,7 @@ export const HELP_TEXT = `mail-sorter : tri d'emails IMAP piloté par un modèle
 Usage :
   mail-sorter --data-dir <dossier> [--host <adresse>] [--port <port>] [--check-only]
   mail-sorter restore-before-upgrade --data-dir <dossier>
+  mail-sorter reset-admin --data-dir <dossier>
   mail-sorter providers list|models <id>|test <id> <modèle> --data-dir <dossier>
   mail-sorter mailboxes list|test <id> --data-dir <dossier>
 
@@ -26,6 +28,8 @@ Usage :
   --port <port>           Port d'écoute. Défaut : 4810.
   --check-only            Ouvre et migre la base, puis s'arrête sans servir.
   restore-before-upgrade  Remet la base dans son état d'avant la dernière mise à jour.
+  reset-admin             Mot de passe oublié : réinitialise le compte admin et sa 2FA, affiche un nouveau
+                          code de configuration. Boîtes, Fournisseurs et Profils sont conservés.
   providers               Outil de dev : lister les Fournisseurs, leurs modèles de décision, tester un appel.
   mailboxes               Outil de dev : lister les Boîtes, tester une connexion IMAP.
   --help                  Affiche cette aide.
@@ -42,6 +46,7 @@ export function parseLaunchArgs(argv: string[]): LaunchArgs {
   const dataDir = flagValue(argv, "--data-dir");
   if (!dataDir) return { kind: "error", message: "--data-dir est obligatoire" };
   if (argv[0] === "restore-before-upgrade") return { kind: "restore-before-upgrade", dataDir };
+  if (argv[0] === "reset-admin") return { kind: "reset-admin", dataDir };
   if (argv[0] === "providers") {
     const action = parseProvidersAction(positionals(argv.slice(1)));
     return typeof action === "string"

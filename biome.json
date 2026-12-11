@@ -9,7 +9,9 @@
       "!.scratch",
       "!**/*.md",
       "!docs",
-      "!**/migrations/meta"
+      "!**/migrations/meta",
+      "!playwright-report",
+      "!test-results"
     ]
   },
   "formatter": {

@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { startTestApp } from "./support/test-app";
+import { startSignedInApp, startTestApp } from "./support/test-app";
 
 let app: ReturnType<typeof startTestApp> | undefined;
 afterEach(() => app?.close());
@@ -17,7 +17,8 @@ test("/api/health renvoie l'état, la version, la plateforme et le répertoire d
   });
 });
 
-test("une route inconnue de l'API répond 404", async () => {
-  app = startTestApp();
+test("une route inconnue de l'API répond 404 une fois connecté, 401 sinon", async () => {
+  app = await startSignedInApp();
   expect((await app.call("GET", "/api/inconnue")).status).toBe(404);
+  expect((await app.call("GET", "/api/inconnue", undefined, { anonymous: true })).status).toBe(401);
 });

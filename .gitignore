@@ -10,3 +10,5 @@ data-PROTOTYPE/
 *.bun-build
 **/src-tauri/binaries/
 **/src-tauri/gen/
+playwright-report/
+test-results/

@@ -212,3 +212,85 @@ test("mailboxes list : état et mot de passe masqué ; « en pause » après per
   expect(unknown.exitCode).not.toBe(0);
   expect(unknown.stderr.toString()).toContain("introuvable");
 });
+
+const CODE_RE = /[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/;
+
+/** Lance le binaire et accumule sa sortie au fil de l'eau (pour lire le code de configuration). */
+async function startBinary(dataDir: string) {
+  const port = freePort();
+  const proc = Bun.spawn([binary, "--data-dir", dataDir, "--port", String(port)], {
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const out = { text: "" };
+  void (async () => {
+    const decoder = new TextDecoder();
+    for await (const chunk of proc.stdout as ReadableStream<Uint8Array>) out.text += decoder.decode(chunk);
+  })();
+  await waitForHealth(`http://127.0.0.1:${port}/api/health`);
+  for (let i = 0; i < 50 && !out.text.includes("à l'écoute"); i++) await Bun.sleep(20);
+  return { proc, base: `http://127.0.0.1:${port}`, logs: () => out.text };
+}
+
+async function stop(started: { proc: ReturnType<typeof Bun.spawn>; logs: () => string }): Promise<string> {
+  started.proc.kill("SIGTERM");
+  await started.proc.exited;
+  return started.logs();
+}
+
+test("premier démarrage : code de configuration dans les logs et UI servie à la racine", async () => {
+  const dataDir = join(workDir, "premier-demarrage");
+  const started = await startBinary(dataDir);
+  const page = await fetch(`${started.base}/`);
+  expect(page.status).toBe(200);
+  expect(page.headers.get("content-type")).toContain("text/html");
+  expect(await page.text()).toContain('id="root"');
+  const logs = await stop(started);
+  expect(logs).toMatch(/code de configuration[^\n]*[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/i);
+}, 20_000);
+
+test("reset-admin : nouveau code, sessions invalidées, Fournisseurs conservés", async () => {
+  const dataDir = join(workDir, "reset-admin");
+  const second = await startBinary(dataDir);
+  const code = second.logs().match(CODE_RE)?.[0];
+  const setup = await fetch(`${second.base}/api/auth/setup`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ setupCode: code, password: "mot-de-passe-admin-initial" }),
+  });
+  expect(setup.status).toBe(201);
+  const cookie = setup.headers.get("set-cookie")?.split(";")[0] ?? "";
+  const created = await fetch(`${second.base}/api/providers`, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie },
+    body: JSON.stringify({ name: "Conservé", kind: "anthropic", apiKey: "sk-ant-1234" }),
+  });
+  expect(created.status).toBe(201);
+  await stop(second);
+
+  const reset = Bun.spawnSync([binary, "reset-admin", "--data-dir", dataDir]);
+  expect(reset.exitCode).toBe(0);
+  const newCode = reset.stdout.toString().match(CODE_RE)?.[0];
+  expect(newCode).toBeDefined();
+  expect(newCode).not.toBe(code);
+
+  // Le serveur redémarré émet son propre code : c'est lui qui vaut désormais (l'ancien n'est plus accepté).
+  const third = await startBinary(dataDir);
+  const thirdCode = third.logs().match(CODE_RE)?.[0];
+  expect((await fetch(`${third.base}/api/providers`, { headers: { cookie } })).status).toBe(401);
+  const status = (await (await fetch(`${third.base}/api/auth/status`)).json()) as { setupRequired: boolean };
+  expect(status.setupRequired).toBe(true);
+  const again = await fetch(`${third.base}/api/auth/setup`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ setupCode: thirdCode, password: "nouveau-mot-de-passe-admin" }),
+  });
+  const cookie2 = again.headers.get("set-cookie")?.split(";")[0] ?? "";
+  const list = (await (
+    await fetch(`${third.base}/api/providers`, { headers: { cookie: cookie2 } })
+  ).json()) as {
+    name: string;
+  }[];
+  expect(list.map((p) => p.name)).toEqual(["Conservé"]);
+  await stop(third);
+}, 40_000);

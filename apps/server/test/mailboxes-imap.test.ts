@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { GREENMAIL_USER, type GreenMail, HAS_DOCKER, startGreenMail } from "./support/greenmail";
-import { startTestApp } from "./support/test-app";
+import { startSignedInApp, type startTestApp } from "./support/test-app";
 
 let gm: GreenMail | null = null;
 beforeAll(async () => {
@@ -18,7 +18,7 @@ afterEach(() => app?.close());
 
 describe.skipIf(!HAS_DOCKER)("API des Boîtes contre un vrai serveur IMAP (GreenMail)", () => {
   test("tester des réglages non enregistrés renvoie l'empreinte à épingler, puis les dossiers une fois épinglée", async () => {
-    app = startTestApp();
+    app = await startSignedInApp();
     const settings = {
       host: server().host,
       port: server().imapsPort,
@@ -40,7 +40,7 @@ describe.skipIf(!HAS_DOCKER)("API des Boîtes contre un vrai serveur IMAP (Green
   }, 30_000);
 
   test("tester une Boîte enregistrée utilise son mot de passe stocké et son empreinte épinglée", async () => {
-    app = startTestApp();
+    app = await startSignedInApp();
     const probe = await app.call("POST", "/api/mailboxes/test", {
       host: server().host,
       port: server().imapsPort,

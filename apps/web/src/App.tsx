@@ -1,0 +1,226 @@
+import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type AuthStatus, api } from "./api";
+
+type ErrorBody = { error?: string; totpRequired?: boolean };
+
+export function App() {
+  const [status, setStatus] = useState<AuthStatus | null>(null);
+  const refresh = useCallback(
+    async () => setStatus((await api<AuthStatus>("GET", "/api/auth/status")).data),
+    [],
+  );
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  if (!status) return <main className="center">Chargement…</main>;
+  return (
+    <>
+      {status.insecureTransport && (
+        <div className="banner" role="alert">
+          Connexion non chiffrée : placez mail-sorter derrière un reverse proxy HTTPS avant de l'exposer.
+        </div>
+      )}
+      {status.setupRequired ? (
+        <Setup onDone={refresh} />
+      ) : !status.authenticated ? (
+        <Login onDone={refresh} />
+      ) : (
+        <Home status={status} onChange={refresh} />
+      )}
+    </>
+  );
+}
+
+function Setup({ onDone }: { onDone: () => void }) {
+  const [error, setError] = useState("");
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    if (f.get("password") !== f.get("confirm")) return setError("Les deux mots de passe diffèrent.");
+    const r = await api<ErrorBody>("POST", "/api/auth/setup", {
+      setupCode: f.get("setupCode"),
+      password: f.get("password"),
+    });
+    r.status === 201 ? onDone() : setError(r.data?.error ?? "Erreur inattendue.");
+  }
+  return (
+    <main className="center">
+      <form className="card" onSubmit={submit}>
+        <h1>Bienvenue dans mail-sorter</h1>
+        <p className="muted">
+          Saisissez le code de configuration affiché dans les logs du serveur, puis choisissez le mot de passe
+          administrateur.
+        </p>
+        <label>
+          Code de configuration
+          <input name="setupCode" autoComplete="off" placeholder="XXXX-XXXX-XXXX" required />
+        </label>
+        <label>
+          Mot de passe administrateur
+          <input name="password" type="password" minLength={12} autoComplete="new-password" required />
+        </label>
+        <label>
+          Confirmer le mot de passe
+          <input name="confirm" type="password" minLength={12} autoComplete="new-password" required />
+        </label>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <button type="submit">Créer le compte</button>
+      </form>
+    </main>
+  );
+}
+
+function Login({ onDone }: { onDone: () => void }) {
+  const [error, setError] = useState("");
+  const [needTotp, setNeedTotp] = useState(false);
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const r = await api<ErrorBody>("POST", "/api/auth/login", {
+      password: f.get("password"),
+      totp: f.get("totp") || undefined,
+    });
+    if (r.status === 200) return onDone();
+    if (r.data?.totpRequired) setNeedTotp(true);
+    setError(r.data?.error ?? "Erreur inattendue.");
+  }
+  return (
+    <main className="center">
+      <form className="card" onSubmit={submit}>
+        <h1>Connexion</h1>
+        <label>
+          Mot de passe
+          <input name="password" type="password" autoComplete="current-password" required />
+        </label>
+        {needTotp && (
+          <label>
+            Code de double authentification
+            <input name="totp" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" required />
+          </label>
+        )}
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <button type="submit">Se connecter</button>
+      </form>
+    </main>
+  );
+}
+
+function Home({ status, onChange }: { status: AuthStatus; onChange: () => void }) {
+  async function logout() {
+    await api("POST", "/api/auth/logout");
+    onChange();
+  }
+  return (
+    <div className="shell">
+      <header className="topbar">
+        <strong>mail-sorter</strong>
+        <button type="button" className="link" onClick={logout}>
+          Se déconnecter
+        </button>
+      </header>
+      <main className="content">
+        <h1>Tableau de bord</h1>
+        <p className="muted">
+          Les écrans Boîtes, Fournisseurs et Profils arrivent dans les prochains tickets.
+        </p>
+        <Security status={status} onChange={onChange} />
+      </main>
+    </div>
+  );
+}
+
+function Security({ status, onChange }: { status: AuthStatus; onChange: () => void }) {
+  const [pending, setPending] = useState<{ secret: string; otpauthUrl: string } | null>(null);
+  const [message, setMessage] = useState("");
+  const [trustProxy, setTrustProxy] = useState(false);
+  useEffect(() => {
+    void api<{ trustProxy: boolean }>("GET", "/api/settings/security").then((r) =>
+      setTrustProxy(r.data.trustProxy),
+    );
+  }, []);
+
+  async function confirm(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const r = await api<ErrorBody>("POST", "/api/auth/totp/enable", {
+      code: new FormData(e.currentTarget).get("code"),
+    });
+    if (r.status === 200) {
+      setPending(null);
+      setMessage("Double authentification activée.");
+      onChange();
+    } else setMessage(r.data?.error ?? "Code invalide.");
+  }
+  async function disable(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const r = await api<ErrorBody>("DELETE", "/api/auth/totp", {
+      password: new FormData(e.currentTarget).get("password"),
+    });
+    setMessage(r.status === 204 ? "Double authentification désactivée." : (r.data?.error ?? "Erreur."));
+    onChange();
+  }
+  async function toggleProxy(next: boolean) {
+    const r = await api<{ trustProxy: boolean }>("PUT", "/api/settings/security", { trustProxy: next });
+    setTrustProxy(r.data.trustProxy);
+  }
+
+  return (
+    <section className="card wide">
+      <h2>Sécurité</h2>
+      <h3>Double authentification (TOTP)</h3>
+      {status.totpEnabled ? (
+        <form onSubmit={disable} className="row">
+          <span>Activée.</span>
+          <input
+            name="password"
+            type="password"
+            placeholder="Mot de passe"
+            aria-label="Mot de passe"
+            required
+          />
+          <button type="submit">Désactiver</button>
+        </form>
+      ) : pending ? (
+        <form onSubmit={confirm}>
+          <p>
+            Ajoutez ce secret dans votre application d'authentification :{" "}
+            <code data-testid="totp-secret">{pending.secret}</code>
+          </p>
+          <p className="muted small">{pending.otpauthUrl}</p>
+          <div className="row">
+            <input
+              name="code"
+              inputMode="numeric"
+              pattern="\d{6}"
+              placeholder="Code à 6 chiffres"
+              aria-label="Code"
+              required
+            />
+            <button type="submit">Confirmer</button>
+          </div>
+        </form>
+      ) : (
+        <button
+          type="button"
+          onClick={async () => setPending((await api<typeof pending>("POST", "/api/auth/totp/setup")).data)}
+        >
+          Activer la double authentification
+        </button>
+      )}
+      <h3>Reverse proxy</h3>
+      <label className="check">
+        <input type="checkbox" checked={trustProxy} onChange={(e) => void toggleProxy(e.target.checked)} />
+        Faire confiance aux en-têtes X-Forwarded-* (mail-sorter est derrière un reverse proxy HTTPS)
+      </label>
+      {message && <p role="status">{message}</p>}
+    </section>
+  );
+}

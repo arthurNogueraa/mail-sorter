@@ -30,3 +30,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: ./scripts/verify-docker.sh
+
+  e2e:
+    name: Parcours navigateur (Playwright)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps chromium
+      - run: bun run test:e2e
