@@ -16,6 +16,7 @@ describe("arguments de lancement", () => {
       port: 4810,
       checkOnly: false,
       logFormat: "text",
+      desktop: false,
     });
   });
 
@@ -27,6 +28,7 @@ describe("arguments de lancement", () => {
       port: 8080,
       checkOnly: false,
       logFormat: "text",
+      desktop: false,
     });
   });
 
@@ -138,4 +140,11 @@ test("--log-format json ou text (texte par défaut)", () => {
     logFormat: "json",
   });
   expect(parseLaunchArgs(["--data-dir", "/d", "--log-format", "xml"])).toMatchObject({ kind: "error" });
+});
+
+test("app installée : --session-token-stdin (le jeton arrive par l'entrée standard, jamais dans la ligne de commande)", () => {
+  expect(parseLaunchArgs(["--data-dir", "/d", "--session-token-stdin"])).toMatchObject({
+    kind: "run",
+    desktop: true,
+  });
 });

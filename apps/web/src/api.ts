@@ -3,6 +3,8 @@ export type AuthStatus = {
   authenticated: boolean;
   insecureTransport: boolean;
   totpEnabled: boolean;
+  /** App installée : accès par le jeton de la coquille, pas de compte admin. */
+  desktop?: boolean;
 };
 
 export async function api<T = unknown>(

@@ -6,6 +6,8 @@ export type LaunchArgs =
       port: number;
       checkOnly: boolean;
       logFormat: "text" | "json";
+      /** App installée : jeton de session lu sur l'entrée standard. */
+      desktop: boolean;
     }
   | { kind: "restore-before-upgrade"; dataDir: string }
   | { kind: "reset-admin"; dataDir: string }
@@ -37,6 +39,8 @@ Usage :
   --port <port>           Port d'écoute. Défaut : 4810.
   --check-only            Ouvre et migre la base, puis s'arrête sans servir.
   --log-format text|json  Format des journaux : texte lisible (défaut) ou JSON, une ligne par entrée.
+  --session-token-stdin   App installée (réservé à la coquille) : lit le jeton de session sur l'entrée
+                          standard ; il remplace le compte admin et la clé va dans le trousseau du système.
   restore-before-upgrade  Remet la base dans son état d'avant la dernière mise à jour.
   reset-admin             Mot de passe oublié : réinitialise le compte admin et sa 2FA, affiche un nouveau
                           code de configuration. Boîtes, Fournisseurs et Profils sont conservés.
@@ -101,6 +105,7 @@ export function parseLaunchArgs(argv: string[]): LaunchArgs {
     host: flagValue(argv, "--host") ?? "127.0.0.1",
     port,
     checkOnly: argv.includes("--check-only"),
+    desktop: argv.includes("--session-token-stdin"),
   };
 }
 

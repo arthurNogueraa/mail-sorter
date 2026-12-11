@@ -9,15 +9,32 @@ import { migrations } from "../../src/db/migrations";
 import { FileKeyStore } from "../../src/secrets/file-key-store";
 import { openSecretVault } from "../../src/secrets/secret-vault";
 
-export function startTestApp() {
+export function startTestApp(opts: { desktopToken?: string } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "mail-sorter-api-"));
   let clock = Date.parse("2026-12-11T10:00:00Z");
+  let shutdown = false;
   let setupCode: string | null = null;
   const boot = () => {
     const { db } = openDatabase(dataDir, { appVersion: "1.2.3", migrations });
     const { vault } = openSecretVault({ db, keyStore: new FileKeyStore(dataDir) });
-    setupCode = issueSetupCode(db);
-    const server = createServer({ version: "1.2.3", dataDir, db, vault, now: () => clock });
+    setupCode = opts.desktopToken ? null : issueSetupCode(db);
+    const server = createServer({
+      version: "1.2.3",
+      dataDir,
+      db,
+      vault,
+      now: () => clock,
+      ...(opts.desktopToken
+        ? {
+            desktop: {
+              token: opts.desktopToken,
+              onShutdown: () => {
+                shutdown = true;
+              },
+            },
+          }
+        : {}),
+    });
     return { db, app: server.app, scheduler: server.scheduler, background: server.background };
   };
   let { db, app, scheduler, background } = boot();
@@ -76,6 +93,8 @@ export function startTestApp() {
     PASSWORD,
     /** Planificateur de l'application (les tests appellent `tick()` eux-mêmes). */
     scheduler: () => scheduler,
+    /** App installée : la coquille a demandé l'arrêt. */
+    shutdownRequested: () => shutdown,
     /** Tâches de fond hors Passages : maintenance, alertes, résumé quotidien. */
     background: () => background(),
     /** Base de l'application (préparation de données de test uniquement). */

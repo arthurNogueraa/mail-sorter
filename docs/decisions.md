@@ -172,3 +172,15 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | Seuil proposé = plus petit seuil à précision ≥ 90 %, avec au moins un email retenu | Le meilleur rappel sans sacrifier la précision, sans proposer un seuil fondé sur zéro exemple. |
 | Seuils appliqués sur la Version courante (nouvelle Version) | Les Versions sont immuables. On ne réécrit pas l'historique, et on ne perd pas les changements faits depuis la Comparaison. |
 | K passes : moyenne par email pour le score, vote majoritaire (égalité = faux) pour McNemar | McNemar exige du 0/1. Le vote majoritaire est l'option retenue par la note de recherche, et l'égalité défavorable évite de surestimer un Profil instable. |
+
+## App installée (ticket 25)
+
+| Choix | Raison |
+|---|---|
+| Jeton transmis par l'entrée standard (`--session-token-stdin`) | Un argument de ligne de commande est lisible par tout utilisateur local (`ps`). |
+| Jeton à usage unique échangé contre un cookie `HttpOnly` `SameSite=Strict`, contrôle de l'hôte | Le jeton ne sert qu'une fois (historique, journaux). Le cookie n'est pas lisible par du JavaScript. Le contrôle de l'hôte bloque le DNS rebinding. |
+| Interface statique servie sans jeton, API toutes protégées | Le bundle HTML de Bun est servi avant Hono. La page ne contient aucune donnée, et toute action passe par l'API protégée. |
+| Pas de compte admin ni de ré-authentification dans l'app installée | Une seule personne, sur sa propre session. Un mot de passe de plus n'ajouterait rien face à quelqu'un qui contrôle déjà la session. |
+| Clé dans le trousseau via `Bun.secrets`, fichier « en attente » transitoire, repli sur fichier | Respecte le PRD sans rendre tout le coffre asynchrone. Aucune clé n'est perdue, même en cas d'arrêt brutal pendant l'écriture. |
+| Arrêt par une route protégée plutôt qu'un signal | SIGTERM n'existe pas sous Windows, et Tauri tue le sidecar en SIGKILL par défaut. |
+| Test du binaire en mode app installée sous Linux seulement | Ne pas écrire dans le trousseau réel du développeur. La logique du trousseau est testée avec un faux, et le parcours réel est vérifié à la main (procédure documentée). |

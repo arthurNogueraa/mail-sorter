@@ -23,7 +23,7 @@ const CATEGORIES = [
 const eml = (subject: string, i: number, from: string) =>
   `From: ${from}\r\nSubject: ${subject}\r\nMessage-ID: <m${i}@x.fr>\r\nDate: Mon, 01 Dec 2026 10:00:00 +0000\r\n\r\nCorps ${subject}.\r\n`;
 
-let calls = 0;
+const calls = new Map<string, number>();
 /** Le « bon » modèle range juste ; le « mauvais » met tout en Newsletters ; l'« instable » hésite. */
 function reply(body: unknown): string {
   const b = body as {
@@ -42,11 +42,13 @@ function reply(body: unknown): string {
   else scores.newsletters = 0.9;
   // Le bon modèle doute un peu sur les lettres (score moyen sur Factures) : utile pour calibrer les seuils.
   if (b.model === "bon-modele" && !user.includes("Facture")) scores.pro_factures = 0.5;
-  // Modèle instable : une réponse sur deux change.
+  // Modèle instable : pour un même email, ses réponses alternent d'une passe à l'autre (quel que soit
+  // l'ordre d'arrivée des appels, les 3 passes d'un email ne sont jamais toutes identiques).
   if (b.model === "instable") {
-    calls++;
-    scores.newsletters = calls % 2 ? 0.9 : 0;
-    scores.important = calls % 2 ? 0 : 0.9;
+    const n = (calls.get(user) ?? 0) + 1;
+    calls.set(user, n);
+    scores.newsletters = n % 2 ? 0.9 : 0;
+    scores.important = n % 2 ? 0 : 0.9;
   }
   return JSON.stringify({ scores, justification: "Test." });
 }
@@ -236,7 +238,7 @@ describe("Comparaison de Profils", () => {
     expect(c).toMatchObject({ status: "done", passes: 3 });
     const [g, s] = c.profiles;
     expect(g).toMatchObject({ stability: 1, actionAccuracy: { value: 1 } });
-    expect(s.stability).toBeLessThan(0.5);
+    expect(s.stability).toBe(0);
     expect(s.actionAccuracy.value).toBeGreaterThan(0.2);
     expect(s.actionAccuracy.value).toBeLessThan(0.5);
   }, 60_000);

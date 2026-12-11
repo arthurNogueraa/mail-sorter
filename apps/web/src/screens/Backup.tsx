@@ -2,7 +2,9 @@ import { type FormEvent, useState } from "react";
 import { api } from "../api";
 
 /** Champs de ré-authentification : mot de passe admin, et code TOTP si la double authentification est active. */
-function Reauth({ totp }: { totp: boolean }) {
+function Reauth({ totp, desktop = false }: { totp: boolean; desktop?: boolean }) {
+  // App installée : pas de compte admin, la session du système protège l'accès.
+  if (desktop) return null;
   return (
     <>
       <label>
@@ -26,10 +28,12 @@ async function postForm(path: string, form: FormData): Promise<{ status: number;
 
 /** Restauration d'une sauvegarde complète. `setupCode` : sur une installation vierge, sans compte admin. */
 export function RestoreForm({
+  desktop = false,
   mode,
   totp = false,
   onDone,
 }: {
+  desktop?: boolean;
   mode: "setup" | "admin";
   totp?: boolean;
   onDone: () => void;
@@ -66,7 +70,7 @@ export function RestoreForm({
           <input name="setupCode" autoComplete="off" placeholder="XXXX-XXXX-XXXX" required />
         </label>
       ) : (
-        <Reauth totp={totp} />
+        <Reauth totp={totp} desktop={desktop} />
       )}
       {error && (
         <p className="error" role="alert">
@@ -81,7 +85,15 @@ export function RestoreForm({
 }
 
 /** Sauvegarde complète : un fichier chiffré par une phrase de passe, et restauration. */
-export function BackupSection({ totp, onRestored }: { totp: boolean; onRestored: () => void }) {
+export function BackupSection({
+  totp,
+  desktop = false,
+  onRestored,
+}: {
+  totp: boolean;
+  desktop?: boolean;
+  onRestored: () => void;
+}) {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   async function exportIt(e: FormEvent<HTMLFormElement>) {
@@ -134,7 +146,7 @@ export function BackupSection({ totp, onRestored }: { totp: boolean; onRestored:
           Confirmer la phrase de passe
           <input name="confirm" type="password" minLength={12} autoComplete="new-password" required />
         </label>
-        <Reauth totp={totp} />
+        <Reauth totp={totp} desktop={desktop} />
         {error && (
           <p className="error" role="alert">
             {error}
@@ -143,13 +155,13 @@ export function BackupSection({ totp, onRestored }: { totp: boolean; onRestored:
         {message && <p role="status">{message}</p>}
         <button type="submit">Télécharger la sauvegarde</button>
       </form>
-      <RestoreForm mode="admin" totp={totp} onDone={onRestored} />
+      <RestoreForm mode="admin" totp={totp} desktop={desktop} onDone={onRestored} />
     </>
   );
 }
 
 /** Rotation de la clé maîtresse : tous les secrets sont re-chiffrés avec une nouvelle clé. */
-export function RotateKey({ totp }: { totp: boolean }) {
+export function RotateKey({ totp, desktop = false }: { totp: boolean; desktop?: boolean }) {
   const [message, setMessage] = useState("");
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -173,7 +185,7 @@ export function RotateKey({ totp }: { totp: boolean }) {
         Renouvelez la clé si le fichier de clé a pu être copié. Pensez ensuite à refaire vos sauvegardes du
         volume.
       </p>
-      <Reauth totp={totp} />
+      <Reauth totp={totp} desktop={desktop} />
       <button type="submit">Renouveler la clé maîtresse</button>
       {message && <p role="status">{message}</p>}
     </form>

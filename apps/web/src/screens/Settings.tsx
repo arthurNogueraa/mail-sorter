@@ -13,7 +13,15 @@ type AlertSettings = {
 };
 
 /** Réglages de l'application : fuseau, rétention du journal, niveau des logs, alertes par webhook, résumé quotidien. */
-export function SettingsScreen({ totp, onRestored }: { totp: boolean; onRestored: () => void }) {
+export function SettingsScreen({
+  totp,
+  desktop = false,
+  onRestored,
+}: {
+  totp: boolean;
+  desktop?: boolean;
+  onRestored: () => void;
+}) {
   const [general, setGeneral] = useState<General | null>(null);
   const [alerts, setAlerts] = useState<AlertSettings | null>(null);
   const [message, setMessage] = useState("");
@@ -144,7 +152,7 @@ export function SettingsScreen({ totp, onRestored }: { totp: boolean; onRestored
           )}
         </div>
       </form>
-      <BackupSection totp={totp} onRestored={onRestored} />
+      <BackupSection totp={totp} desktop={desktop} onRestored={onRestored} />
     </>
   );
 }

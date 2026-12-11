@@ -16,6 +16,7 @@ import { ProfileService } from "./profiles/profile-service";
 import { ProviderService } from "./providers/provider-service";
 import { runProvidersCli } from "./providers/providers-cli";
 import { FileKeyStore } from "./secrets/file-key-store";
+import { KeychainKeyStore } from "./secrets/keychain-key-store";
 import { openSecretVault } from "./secrets/secret-vault";
 import { Settings } from "./settings";
 
@@ -61,7 +62,13 @@ const appSettings = new Settings(opened.db);
 levelSource = () => appSettings.get<LogLevel>("logs.level", "info");
 if (opened.appliedNow.length > 0) logger.info(`Migrations appliquées : ${opened.appliedNow.join(", ")}`);
 
-const keyStore = new FileKeyStore(args.dataDir);
+// App installée : la clé maîtresse va dans le trousseau du système ; à défaut (Linux sans Secret
+// Service…), elle reste dans un fichier 600 du répertoire de données, avec un avertissement.
+const desktopMode = args.kind === "run" && args.desktop;
+const keychain = desktopMode ? await KeychainKeyStore.open(args.dataDir) : null;
+if (desktopMode && !keychain)
+  logger.warn("Trousseau du système indisponible : clé maîtresse gardée dans un fichier.");
+const keyStore = keychain ?? new FileKeyStore(args.dataDir);
 const { vault, startup } = openSecretVault({ db: opened.db, keyStore });
 if (startup.keyLost) {
   logger.warn(
@@ -69,7 +76,11 @@ if (startup.keyLost) {
       "Une nouvelle clé a été générée ; les Boîtes sont en pause et leurs identifiants doivent être ressaisis.",
   );
 } else if (startup.keyCreated) {
-  logger.info(`Clé maîtresse créée : ${keyStore.describe()} (à inclure dans vos sauvegardes du volume).`);
+  logger.info(
+    keychain
+      ? `Clé maîtresse créée dans le ${keyStore.describe()}. Pour changer de machine, utilisez la Sauvegarde complète.`
+      : `Clé maîtresse créée : ${keyStore.describe()} (à inclure dans vos sauvegardes du volume).`,
+  );
 }
 if (args.kind === "reset-admin") {
   const code = resetAdmin(opened.db, vault);
@@ -114,13 +125,32 @@ if (args.checkOnly) {
   process.exit(0);
 }
 
-const setupCode = issueSetupCode(opened.db);
+/** Jeton de session de l'app installée : première ligne de l'entrée standard (jamais dans la ligne de commande). */
+async function readTokenFromStdin(): Promise<string> {
+  const reader = Bun.stdin.stream().getReader();
+  let text = "";
+  while (!text.includes("\n")) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    text += new TextDecoder().decode(value);
+  }
+  reader.releaseLock();
+  return text.split("\n")[0]?.trim() ?? "";
+}
+const desktopToken = desktopMode ? await readTokenFromStdin() : null;
+if (desktopMode && (!desktopToken || desktopToken.length < 32))
+  fail("jeton de session absent ou trop court sur l'entrée standard.", 2);
+// Pas de code de configuration dans l'app installée : il n'y a pas de compte admin.
+const setupCode = desktopMode ? null : issueSetupCode(opened.db);
 const { app, scheduler, background } = createServer({
   version: pkg.version,
   dataDir: args.dataDir,
   db: opened.db,
   vault,
   logger,
+  ...(desktopToken
+    ? { desktop: { token: desktopToken, onShutdown: () => void shutdown("arrêt demandé par l'app") } }
+    : {}),
 });
 // Planification : reprise au démarrage, puis un tick régulier (intervalle réglable dans l'application).
 scheduler.start();
@@ -161,6 +191,8 @@ const shutdown = async (signal: string) => {
   await Promise.race([scheduler.idle(), Bun.sleep(10_000)]);
   server.stop();
   opened.db.close();
+  // Écriture éventuelle de la clé dans le trousseau : on la laisse finir (sinon reprise au prochain démarrage).
+  await Promise.race([keychain?.settled(), Bun.sleep(2_000)]);
   process.exit(0);
 };
 process.on("SIGTERM", () => void shutdown("SIGTERM"));

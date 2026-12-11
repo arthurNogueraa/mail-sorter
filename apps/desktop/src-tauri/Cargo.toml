@@ -1,0 +1,20 @@
+[package]
+name = "mail-sorter-desktop"
+version = "0.1.0"
+description = "Coquille de l'application installée mail-sorter : lance le serveur local en sidecar et l'affiche."
+license = "AGPL-3.0-only"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-shell = "2"
+getrandom = "0.2"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

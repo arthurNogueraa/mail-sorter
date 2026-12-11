@@ -30,6 +30,8 @@ export class Onboarding {
   constructor(
     private readonly db: Database,
     private readonly settings: Settings,
+    /** App installée : pas de compte admin, l'étape est faite d'office. */
+    private readonly desktop = false,
   ) {}
 
   private stored(): Stored {
@@ -43,7 +45,7 @@ export class Onboarding {
   view(): OnboardingView {
     const { skipped, dismissed } = this.stored();
     const done: Record<StepId, boolean> = {
-      account: this.has("SELECT 1 FROM admin"),
+      account: this.desktop || this.has("SELECT 1 FROM admin"),
       provider: this.has("SELECT 1 FROM providers"),
       mailbox: this.has("SELECT 1 FROM mailboxes"),
       profile: this.has("SELECT 1 FROM profiles"),

@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -54,9 +55,15 @@ export type AppOptions = {
   now?: () => number;
   /** Journal du serveur (muet par défaut, pour les tests). */
   logger?: Logger;
+  /**
+   * App installée : jeton de session transmis par la coquille Tauri. Il remplace le compte admin ;
+   * `onShutdown` est appelé quand la coquille demande l'arrêt.
+   */
+  desktop?: { token: string; onShutdown: () => void };
 };
 
 export const SESSION_COOKIE = "ms_session";
+export const DESKTOP_COOKIE = "ms_desktop";
 
 const providerInput = z.object({
   name: z.string().trim().min(1),
@@ -100,6 +107,7 @@ export function createServer({
   providerClientFor,
   now,
   logger: givenLogger,
+  desktop,
 }: AppOptions): {
   app: Hono;
   scheduler: Scheduler;
@@ -136,6 +144,41 @@ export function createServer({
   };
 
   // La restauration est publique tant qu'aucun compte n'existe (elle exige alors le code de configuration).
+  if (desktop) {
+    // App installée : chaque requête porte le cookie obtenu avec le jeton (ou le jeton en en-tête, pour la
+    // coquille), et seule l'adresse locale est acceptée (protection contre le DNS rebinding).
+    const sessionValue = randomBytes(32).toString("hex");
+    let tokenUsed = false;
+    const same = (a: string | undefined, b: string) =>
+      Boolean(a) &&
+      Buffer.byteLength(a as string) === Buffer.byteLength(b) &&
+      timingSafeEqual(Buffer.from(a as string), Buffer.from(b));
+    app.use("*", async (c, next) => {
+      if (!["127.0.0.1", "localhost", "[::1]"].includes(new URL(c.req.url).hostname)) {
+        return c.json({ error: "Hôte refusé." }, 403);
+      }
+      if (c.req.path === "/__desktop/session") return next();
+      if (
+        same(getCookie(c, DESKTOP_COOKIE), sessionValue) ||
+        same(c.req.header("x-desktop-token"), desktop.token)
+      ) {
+        return next();
+      }
+      return c.json({ error: "Jeton de l'application requis." }, 403);
+    });
+    // La webview arrive ici une seule fois, au lancement ; l'adresse ne sert plus ensuite.
+    app.get("/__desktop/session", (c) => {
+      if (tokenUsed || !same(c.req.query("token"), desktop.token))
+        return c.json({ error: "Jeton invalide." }, 403);
+      tokenUsed = true;
+      setCookie(c, DESKTOP_COOKIE, sessionValue, { httpOnly: true, sameSite: "Strict", path: "/" });
+      return c.redirect("/", 302);
+    });
+    app.post("/__desktop/shutdown", (c) => {
+      setTimeout(desktop.onShutdown, 10);
+      return c.json({ ok: true }, 202);
+    });
+  }
   const PUBLIC_API = new Set([
     "/api/health",
     "/api/auth/status",
@@ -144,19 +187,31 @@ export function createServer({
     "/api/backup/restore",
   ]);
   app.use("/api/*", async (c, next) => {
-    if (PUBLIC_API.has(c.req.path)) return next();
+    // App installée : le jeton a déjà été vérifié, il n'y a pas de compte admin.
+    if (desktop || PUBLIC_API.has(c.req.path)) return next();
     if (!auth.touchSession(getCookie(c, SESSION_COOKIE)))
       return c.json({ error: "Authentification requise." }, 401);
     return next();
   });
 
   app.get("/api/auth/status", (c) =>
-    c.json({
-      setupRequired: !auth.hasAdmin(),
-      authenticated: auth.touchSession(getCookie(c, SESSION_COOKIE)),
-      insecureTransport: !isHttps(c) && !isLocalHost(c),
-      totpEnabled: auth.totpEnabled(),
-    }),
+    c.json(
+      desktop
+        ? {
+            setupRequired: false,
+            authenticated: true,
+            insecureTransport: false,
+            totpEnabled: false,
+            desktop: true,
+          }
+        : {
+            setupRequired: !auth.hasAdmin(),
+            authenticated: auth.touchSession(getCookie(c, SESSION_COOKIE)),
+            insecureTransport: !isHttps(c) && !isLocalHost(c),
+            totpEnabled: auth.totpEnabled(),
+            desktop: false,
+          },
+    ),
   );
   app.post("/api/auth/login", async (c) => {
     const blocked = tooMany(c);
@@ -522,7 +577,13 @@ export function createServer({
     startOfToday: () => journal.startOfToday(),
   });
   // Sauvegarde complète, restauration et rotation de la clé : ré-authentification exigée (mot de passe + TOTP).
-  const reauth = z.object({ password: z.string().min(1), totpCode: z.string().optional() });
+  // Dans l'app installée, pas de compte admin : c'est la session du système qui protège l'accès.
+  const reauth = z.object({
+    password: desktop ? z.string().optional() : z.string().min(1),
+    totpCode: z.string().optional(),
+  });
+  const reauthOk = (password: string | undefined, totpCode: string | undefined) =>
+    desktop ? Promise.resolve(true) : auth.verifyAdmin(password ?? "", totpCode);
   const refuseReauth = (c: Ctx) => {
     limiter.fail(clientKey(c));
     return c.json({ error: "Mot de passe (ou code de double authentification) incorrect." }, 403);
@@ -532,7 +593,7 @@ export function createServer({
     if (blocked) return blocked;
     const parsed = reauth.extend({ passphrase: z.string() }).safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "Mot de passe et phrase de passe requis." }, 400);
-    if (!(await auth.verifyAdmin(parsed.data.password, parsed.data.totpCode))) return refuseReauth(c);
+    if (!(await reauthOk(parsed.data.password, parsed.data.totpCode))) return refuseReauth(c);
     if (parsed.data.passphrase.length < MIN_PASSPHRASE) {
       return c.json({ error: `Phrase de passe trop courte (${MIN_PASSPHRASE} caractères minimum).` }, 400);
     }
@@ -553,7 +614,9 @@ export function createServer({
     const passphrase = typeof form?.passphrase === "string" ? form.passphrase : "";
     if (!(file instanceof File) || !passphrase)
       return c.json({ error: "Fichier de sauvegarde et phrase de passe requis." }, 400);
-    if (auth.hasAdmin()) {
+    if (desktop) {
+      // App installée : le jeton suffit.
+    } else if (auth.hasAdmin()) {
       // Installation en service : session et ré-authentification.
       if (!auth.touchSession(getCookie(c, SESSION_COOKIE)))
         return c.json({ error: "Authentification requise." }, 401);
@@ -581,7 +644,8 @@ export function createServer({
         workDir,
       });
       if (!r.ok) return c.json({ error: r.error }, 400);
-      auth.forgetSetupCode();
+      // Le code de configuration ne sert plus si la sauvegarde apporte un compte admin.
+      if (auth.hasAdmin()) auth.forgetSetupCode();
       logger.info("Sauvegarde restaurée", { fromVersion: r.info.appVersion, secrets: r.info.secrets });
       // Toutes les sessions sont fermées : on se reconnecte avec le mot de passe de la sauvegarde.
       return c.json({ ok: true, ...r.info });
@@ -594,7 +658,7 @@ export function createServer({
     if (blocked) return blocked;
     const parsed = reauth.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "Mot de passe requis." }, 400);
-    if (!(await auth.verifyAdmin(parsed.data.password, parsed.data.totpCode))) return refuseReauth(c);
+    if (!(await reauthOk(parsed.data.password, parsed.data.totpCode))) return refuseReauth(c);
     vault.rotate();
     logger.info("Clé maîtresse renouvelée");
     return c.json({ ok: true });
@@ -866,7 +930,7 @@ export function createServer({
     const r = comparisons.cancel(Number(c.req.param("id")));
     return r ? c.json(r) : c.json({ error: "Comparaison introuvable." }, 404);
   });
-  const onboarding = new Onboarding(db, settings);
+  const onboarding = new Onboarding(db, settings, Boolean(desktop));
   app.get("/api/onboarding", (c) => c.json(onboarding.view()));
   app.post("/api/onboarding/dismiss", (c) => c.json(onboarding.dismiss()));
   app.post("/api/onboarding/restart", (c) => c.json(onboarding.restart()));

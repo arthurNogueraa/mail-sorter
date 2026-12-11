@@ -1,4 +1,7 @@
 {
   "name": "@mail-sorter/desktop",
-  "private": true
+  "private": true,
+  "scripts": {
+    "build": "bash ../../scripts/build-desktop.sh"
+  }
 }

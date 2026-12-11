@@ -81,6 +81,7 @@ test("crée et migre la base SQLite au démarrage", async () => {
     stdout: "pipe",
     stderr: "pipe",
   });
+  launched.add(proc);
   await waitForHealth(`http://127.0.0.1:${port}/api/health`);
   proc.kill("SIGTERM");
   expect(await proc.exited).toBe(0);
@@ -218,6 +219,12 @@ test("mailboxes list : état et mot de passe masqué ; « en pause » après per
 const CODE_RE = /[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/;
 
 /** Lance le binaire et accumule sa sortie au fil de l'eau (pour lire le code de configuration). */
+/** Binaires lancés par les tests : tous arrêtés en fin de fichier, même si un test échoue en route. */
+const launched = new Set<ReturnType<typeof Bun.spawn>>();
+afterAll(() => {
+  for (const p of launched) p.kill("SIGKILL");
+});
+
 async function startBinary(dataDir: string, extraArgs: string[] = []) {
   const port = freePort();
   const proc = Bun.spawn([binary, "--data-dir", dataDir, "--port", String(port), ...extraArgs], {
@@ -237,6 +244,7 @@ async function startBinary(dataDir: string, extraArgs: string[] = []) {
 async function stop(started: { proc: ReturnType<typeof Bun.spawn>; logs: () => string }): Promise<string> {
   started.proc.kill("SIGTERM");
   await started.proc.exited;
+  launched.delete(started.proc);
   return started.logs();
 }
 
@@ -375,3 +383,45 @@ test("classify : classe un .eml (HTML, accents) avec un Profil et affiche Catég
     fake.stop();
   }
 }, 20_000);
+
+// Sous macOS, le mode app installée écrirait dans le trousseau de session réel : ce test tourne sous Linux
+// (CI), où le trousseau est absent et le repli sur fichier est vérifié. Le trousseau est testé à part.
+test.skipIf(process.platform === "darwin")(
+  "app installée : jeton par l'entrée standard, cookie de session, arrêt propre demandé par la coquille",
+  async () => {
+    const dataDir = join(workDir, "app-installee");
+    const port = freePort();
+    const token = "f".repeat(64);
+    const proc = Bun.spawn([binary, "--data-dir", dataDir, "--port", String(port), "--session-token-stdin"], {
+      stdin: "pipe",
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    proc.stdin.write(`${token}\n`);
+    proc.stdin.flush();
+    const base = `http://127.0.0.1:${port}`;
+    for (let i = 0; i < 100; i++) {
+      const ok = await fetch(`${base}/api/health`, { headers: { "x-desktop-token": token } }).then(
+        (r) => r.ok,
+        () => false,
+      );
+      if (ok) break;
+      await Bun.sleep(50);
+    }
+    expect((await fetch(`${base}/api/providers`)).status).toBe(403);
+    const session = await fetch(`${base}/__desktop/session?token=${token}`, { redirect: "manual" });
+    expect(session.status).toBe(302);
+    const cookie = session.headers.get("set-cookie")?.split(";")[0] ?? "";
+    expect((await fetch(`${base}/api/providers`, { headers: { cookie } })).status).toBe(200);
+    const stop = await fetch(`${base}/__desktop/shutdown`, {
+      method: "POST",
+      headers: { "x-desktop-token": token },
+    });
+    expect(stop.status).toBe(202);
+    expect(await proc.exited).toBe(0);
+    const out = await new Response(proc.stdout).text();
+    expect(out).toContain("arrêt demandé par l'app");
+    expect(out).not.toContain(token);
+  },
+  30_000,
+);

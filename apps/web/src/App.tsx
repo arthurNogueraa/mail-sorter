@@ -214,9 +214,11 @@ function Home({ status, onChange }: { status: AuthStatus; onChange: () => void }
     <div className="shell">
       <header className="topbar">
         <strong>mail-sorter</strong>
-        <button type="button" className="link" onClick={logout}>
-          Se déconnecter
-        </button>
+        {!status.desktop && (
+          <button type="button" className="link" onClick={logout}>
+            Se déconnecter
+          </button>
+        )}
       </header>
       <div className="layout">
         <nav className="sidebar" aria-label="Navigation principale">
@@ -266,7 +268,7 @@ function Home({ status, onChange }: { status: AuthStatus; onChange: () => void }
           ) : hash === "#/banc" ? (
             <BenchScreen />
           ) : hash === "#/reglages" ? (
-            <SettingsScreen totp={status.totpEnabled} onRestored={onChange} />
+            <SettingsScreen totp={status.totpEnabled} desktop={status.desktop} onRestored={onChange} />
           ) : hash === "#/securite" ? (
             <Security status={status} onChange={onChange} />
           ) : (
@@ -315,6 +317,43 @@ function Security({ status, onChange }: { status: AuthStatus; onChange: () => vo
   return (
     <section className="card wide">
       <h1>Sécurité</h1>
+      {status.desktop ? (
+        <p className="muted">
+          Dans l'application installée, l'accès est protégé par votre session du système : pas de compte ni de
+          double authentification. La clé maîtresse est rangée dans le trousseau du système.
+        </p>
+      ) : (
+        <SecurityAccount
+          status={status}
+          pending={pending}
+          setPending={setPending}
+          confirm={confirm}
+          disable={disable}
+        />
+      )}
+      {!status.desktop && <ProxySetting trustProxy={trustProxy} toggleProxy={toggleProxy} />}
+      <RotateKey totp={status.totpEnabled} desktop={status.desktop} />
+      {message && <p role="status">{message}</p>}
+    </section>
+  );
+}
+
+type Pending = { secret: string; otpauthUrl: string } | null;
+function SecurityAccount({
+  status,
+  pending,
+  setPending,
+  confirm,
+  disable,
+}: {
+  status: AuthStatus;
+  pending: Pending;
+  setPending: (p: Pending) => void;
+  confirm: (e: FormEvent<HTMLFormElement>) => void;
+  disable: (e: FormEvent<HTMLFormElement>) => void;
+}) {
+  return (
+    <>
       <h3>Double authentification (TOTP)</h3>
       {status.totpEnabled ? (
         <form onSubmit={disable} className="row">
@@ -355,13 +394,24 @@ function Security({ status, onChange }: { status: AuthStatus; onChange: () => vo
           Activer la double authentification
         </button>
       )}
+    </>
+  );
+}
+
+function ProxySetting({
+  trustProxy,
+  toggleProxy,
+}: {
+  trustProxy: boolean;
+  toggleProxy: (v: boolean) => Promise<void>;
+}) {
+  return (
+    <>
       <h3>Reverse proxy</h3>
       <label className="check">
         <input type="checkbox" checked={trustProxy} onChange={(e) => void toggleProxy(e.target.checked)} />
         Faire confiance aux en-têtes X-Forwarded-* (mail-sorter est derrière un reverse proxy HTTPS)
       </label>
-      <RotateKey totp={status.totpEnabled} />
-      {message && <p role="status">{message}</p>}
-    </section>
+    </>
   );
 }
