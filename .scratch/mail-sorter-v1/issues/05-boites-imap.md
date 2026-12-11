@@ -10,4 +10,5 @@
 - [ ] Le test de connexion rapporte les capacités (MOVE, UIDPLUS…) et liste les dossiers, noms accentués compris
 - [ ] Dossiers surveillés (INBOX par défaut) et Dossier racine optionnel enregistrés
 - [ ] Le mot de passe est un secret en écriture seule
+- [ ] Une Boîte dont le mot de passe est « à ressaisir » (clé maîtresse perdue) est en pause et le signale, jusqu'à ressaisie
 - [ ] Tests contre un serveur IMAP de test en conteneur (GreenMail ou Dovecot)

@@ -5,6 +5,8 @@ import { createApp } from "./app";
 import { DatabaseError, openDatabase, restoreBeforeUpgrade } from "./db/database";
 import { migrations } from "./db/migrations";
 import { parseLaunchArgs } from "./launch-args";
+import { FileKeyStore } from "./secrets/file-key-store";
+import { openSecretVault } from "./secrets/secret-vault";
 
 function fail(message: string, code = 1): never {
   console.error(`Erreur : ${message}`);
@@ -37,6 +39,17 @@ try {
   fail(e instanceof DatabaseError ? e.message : `ouverture de la base impossible : ${String(e)}`);
 }
 if (opened.appliedNow.length > 0) console.log(`Migrations appliquées : ${opened.appliedNow.join(", ")}`);
+
+const keyStore = new FileKeyStore(args.dataDir);
+const { startup } = openSecretVault({ db: opened.db, keyStore });
+if (startup.keyLost) {
+  console.warn(
+    `Attention : la clé maîtresse a été perdue ou remplacée (${keyStore.describe()}). ` +
+      "Une nouvelle clé a été générée ; les Boîtes sont en pause et leurs identifiants doivent être ressaisis.",
+  );
+} else if (startup.keyCreated) {
+  console.log(`Clé maîtresse créée : ${keyStore.describe()} (à inclure dans vos sauvegardes du volume).`);
+}
 if (args.checkOnly) {
   opened.db.close();
   console.log("Base prête (--check-only).");

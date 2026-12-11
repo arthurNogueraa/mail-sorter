@@ -102,7 +102,7 @@ Décisions : [Contenu d'un Profil de décision](../../.scratch/mail-sorter-spec/
 
 - Deux types : OpenAI-compatible (URL de base configurable) et Anthropic natif.
 - Clé chiffrée, en écriture seule.
-- Découverte des modèles disponibles.
+- Découverte des modèles disponibles, **filtrée sur les seuls modèles de décision** : texte vers texte, avec sortie structurée ou appel d'outils. Les modèles d'embedding, d'image, d'audio, de modération et de rerank sont exclus. Un modèle aux capacités inconnues n'est accepté qu'après un test de sortie structurée réussi.
 - Limites de débit réglables : 60 requêtes/min et 4 appels simultanés par défaut, 1 simultané pour un modèle local.
 - Table de prix modifiable.
 - Budget mensuel optionnel : alerte à 80 %, suspension des Passages à 100 %.

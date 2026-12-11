@@ -1,9 +1,13 @@
 // Test d'intégration : compile le vrai binaire et le pilote comme un utilisateur.
 import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { openDatabase } from "../src/db/database";
+import { migrations } from "../src/db/migrations";
+import { FileKeyStore } from "../src/secrets/file-key-store";
+import { openSecretVault } from "../src/secrets/secret-vault";
 
 const serverDir = join(import.meta.dir, "..");
 const workDir = mkdtempSync(join(tmpdir(), "mail-sorter-e2e-"));
@@ -103,4 +107,34 @@ test("restore-before-upgrade sans copie disponible échoue proprement", () => {
   const run = Bun.spawnSync([binary, "restore-before-upgrade", "--data-dir", dataDir]);
   expect(run.exitCode).not.toBe(0);
   expect(run.stderr.toString()).toMatch(/aucune copie/i);
+});
+
+test("au premier lancement, crée la clé maîtresse dans un fichier à part, lisible par le seul propriétaire", () => {
+  const dataDir = join(workDir, "cle-neuve");
+  expect(Bun.spawnSync([binary, "--data-dir", dataDir, "--check-only"]).exitCode).toBe(0);
+  const keyPath = join(dataDir, "master.key");
+  expect(existsSync(keyPath)).toBe(true);
+  if (process.platform !== "win32") expect(statSync(keyPath).mode & 0o777).toBe(0o600);
+});
+
+test("clé perdue : démarre quand même, l'annonce, et ne laisse jamais fuiter un secret dans sa sortie", () => {
+  const dataDir = join(workDir, "cle-perdue");
+  const SECRET = "Pa55-ne-doit-jamais-sortir-9137";
+  expect(Bun.spawnSync([binary, "--data-dir", dataDir, "--check-only"]).exitCode).toBe(0);
+  const { db } = openDatabase(dataDir, { appVersion: "0.0.0", migrations });
+  openSecretVault({ db, keyStore: new FileKeyStore(dataDir) }).vault.put(
+    "boite:1:password",
+    SECRET,
+    "password",
+  );
+  db.close();
+  rmSync(join(dataDir, "master.key"));
+
+  const run = Bun.spawnSync([binary, "--data-dir", dataDir, "--check-only"]);
+  const output = run.stdout.toString() + run.stderr.toString();
+  expect(run.exitCode).toBe(0);
+  expect(output).toMatch(/clé maîtresse/i);
+  expect(output).toMatch(/ressaisi/i);
+  expect(output).not.toContain(SECRET);
+  expect(existsSync(join(dataDir, "master.key"))).toBe(true);
 });
