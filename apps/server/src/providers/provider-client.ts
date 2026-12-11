@@ -1,0 +1,132 @@
+import Anthropic from "@anthropic-ai/sdk";
+import type { ModelListing } from "@mail-sorter/core";
+import OpenAI from "openai";
+import { z } from "zod";
+
+export type ProviderKind = "openai-compatible" | "anthropic";
+export type ProviderConnection = { kind: ProviderKind; baseUrl?: string; apiKey: string };
+
+/** Les deux seuls adaptateurs LLM : SDK officiel openai (URL configurable) et SDK officiel Anthropic. */
+export type CallResult = { ok: true; latencyMs: number } | { ok: false; error: string };
+
+export interface ProviderClient {
+  listModels(): Promise<ModelListing[]>;
+  /** Appel minimal pour vérifier la connexion et la clé. */
+  testCall(model: string): Promise<CallResult>;
+  /** Vérifie qu'un modèle sait répondre en JSON conforme à un schéma : condition pour être un modèle de décision. */
+  testStructuredOutput(model: string): Promise<CallResult>;
+}
+
+const PROBE_SCHEMA = z.object({ categorie: z.string(), confiance: z.number().min(0).max(1) });
+const PROBE_JSON_SCHEMA = {
+  type: "object",
+  properties: { categorie: { type: "string" }, confiance: { type: "number" } },
+  required: ["categorie", "confiance"],
+  additionalProperties: false,
+};
+const PROBE_PROMPT =
+  "Classe cet email dans une catégorie et donne ta confiance entre 0 et 1. Email : « Votre facture EDF de décembre est disponible ».";
+export const NOT_STRUCTURED =
+  "Le modèle ne renvoie pas de sortie structurée conforme : il ne peut pas servir de modèle de décision.";
+
+class NotStructuredError extends Error {}
+
+/** Traduit une erreur de SDK (OpenAI ou Anthropic) en message lisible pour l'administrateur. */
+function describeError(e: unknown, baseUrl: string | undefined): string {
+  const status = (e as { status?: number }).status;
+  if (status === 401 || status === 403) return `Clé refusée par le Fournisseur (${status}).`;
+  if (status === 404) return "Modèle ou adresse introuvable chez le Fournisseur (404).";
+  if (status === 429) return "Le Fournisseur limite le débit (429) : réessayez plus tard.";
+  if (typeof status === "number") return `Le Fournisseur a répondu par une erreur ${status}.`;
+  if (e instanceof NotStructuredError) return NOT_STRUCTURED;
+  return `Fournisseur injoignable à l'adresse ${baseUrl ?? "par défaut"}.`;
+}
+
+async function timed(baseUrl: string | undefined, call: () => Promise<unknown>): Promise<CallResult> {
+  const start = performance.now();
+  try {
+    await call();
+    return { ok: true, latencyMs: Math.round(performance.now() - start) };
+  } catch (e) {
+    return { ok: false, error: describeError(e, baseUrl) };
+  }
+}
+
+type RawModel = {
+  id: string;
+  architecture?: { input_modalities?: string[]; output_modalities?: string[] };
+  supported_parameters?: string[];
+};
+
+function toListing(raw: RawModel): ModelListing {
+  if (raw.architecture && raw.supported_parameters) {
+    return {
+      source: "openrouter",
+      id: raw.id,
+      inputModalities: raw.architecture.input_modalities ?? [],
+      outputModalities: raw.architecture.output_modalities ?? [],
+      supportedParameters: raw.supported_parameters,
+    };
+  }
+  return { source: "openai-compatible", id: raw.id };
+}
+
+class OpenAiCompatibleClient implements ProviderClient {
+  private readonly sdk: OpenAI;
+  constructor(private readonly conn: ProviderConnection) {
+    this.sdk = new OpenAI({ apiKey: conn.apiKey, baseURL: conn.baseUrl, maxRetries: 0 });
+  }
+  testCall(model: string): Promise<CallResult> {
+    return timed(this.conn.baseUrl, () =>
+      this.sdk.chat.completions.create({ model, max_tokens: 1, messages: [{ role: "user", content: "ok" }] }),
+    );
+  }
+  testStructuredOutput(model: string): Promise<CallResult> {
+    return timed(this.conn.baseUrl, async () => {
+      const res = await this.sdk.chat.completions.create({
+        model,
+        messages: [{ role: "user", content: PROBE_PROMPT }],
+        response_format: {
+          type: "json_schema",
+          json_schema: { name: "decision", strict: true, schema: PROBE_JSON_SCHEMA },
+        },
+      });
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(res.choices[0]?.message.content ?? "");
+      } catch {
+        throw new NotStructuredError();
+      }
+      if (!PROBE_SCHEMA.safeParse(parsed).success) throw new NotStructuredError();
+    });
+  }
+  async listModels(): Promise<ModelListing[]> {
+    const page = await this.sdk.models.list();
+    return (page.data as unknown as RawModel[]).map(toListing);
+  }
+}
+
+class AnthropicClient implements ProviderClient {
+  private readonly sdk: Anthropic;
+  constructor(private readonly conn: ProviderConnection) {
+    this.sdk = new Anthropic({ apiKey: conn.apiKey, baseURL: conn.baseUrl, maxRetries: 0 });
+  }
+  testCall(model: string): Promise<CallResult> {
+    return timed(this.conn.baseUrl, () =>
+      this.sdk.messages.create({ model, max_tokens: 1, messages: [{ role: "user", content: "ok" }] }),
+    );
+  }
+  /** Tous les modèles Claude sont des modèles de décision (classement « decision ») : un appel suffit. */
+  testStructuredOutput(model: string): Promise<CallResult> {
+    return this.testCall(model);
+  }
+  async listModels(): Promise<ModelListing[]> {
+    const listings: ModelListing[] = [];
+    for await (const m of this.sdk.models.list()) listings.push({ source: "anthropic", id: m.id });
+    return listings;
+  }
+}
+
+export function createProviderClient(conn: ProviderConnection): ProviderClient {
+  return conn.kind === "anthropic" ? new AnthropicClient(conn) : new OpenAiCompatibleClient(conn);
+}

@@ -41,6 +41,26 @@ describe("arguments de lancement", () => {
     expect(parseLaunchArgs(["restore-before-upgrade"]).kind).toBe("error");
   });
 
+  test("la commande de dev providers reconnaît list, models et test", () => {
+    expect(parseLaunchArgs(["providers", "list", "--data-dir", "/d"])).toEqual({
+      kind: "providers",
+      dataDir: "/d",
+      action: { name: "list" },
+    });
+    expect(parseLaunchArgs(["providers", "models", "3", "--data-dir", "/d"])).toEqual({
+      kind: "providers",
+      dataDir: "/d",
+      action: { name: "models", providerId: 3 },
+    });
+    expect(parseLaunchArgs(["providers", "test", "3", "llama3.1:8b", "--data-dir", "/d"])).toEqual({
+      kind: "providers",
+      dataDir: "/d",
+      action: { name: "test", providerId: 3, model: "llama3.1:8b" },
+    });
+    expect(parseLaunchArgs(["providers", "test", "3", "--data-dir", "/d"]).kind).toBe("error");
+    expect(parseLaunchArgs(["providers", "rien", "--data-dir", "/d"]).kind).toBe("error");
+  });
+
   test("--help renvoie une aide qui documente chaque argument, même sans --data-dir", () => {
     const result = parseLaunchArgs(["--help"]);
     expect(result.kind).toBe("help");

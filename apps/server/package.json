@@ -8,9 +8,12 @@
     "db:generate": "drizzle-kit generate --name=${npm_config_name:-migration} && bun run scripts-embed-migrations.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
     "@mail-sorter/core": "workspace:*",
     "drizzle-orm": "^0.45.4",
-    "hono": "^5.0.1"
+    "hono": "^5.0.1",
+    "openai": "^7.72.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "drizzle-kit": "^0.31.11"

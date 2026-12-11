@@ -8,6 +8,7 @@
 
 - [ ] Un Profil contient Fournisseur, modèle, modèle de repli, température, réglages d'entrée, consignes libres, arbre de Catégories (identifiants stables), seuils global et par Catégorie, option de masquage
 - [ ] Toute modification crée une Version immuable
+- [ ] Le modèle (et le modèle de repli) d'un Profil doit être `selectable` chez son Fournisseur (modèle de décision, ou « à tester » validé) ; sinon l'enregistrement est refusé avec un message clair
 - [ ] Le corps est converti en texte, nettoyé des citations et tronqué (2 000 caractères par défaut)
 - [ ] Le schéma de sortie est aplati (une propriété requise par Catégorie) ; la réponse est validée par zod et les scores bornés 0–1 côté client
 - [ ] Règles de l'arbre appliquées après la réponse : feuille visée, parent en repli, enfant prioritaire sur le parent

@@ -1,5 +1,5 @@
 // Schéma Drizzle : source des migrations SQL (bun run db:generate).
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 /** Réglages de l'application faits dans l'UI (clé / valeur JSON). */
 export const settings = sqliteTable("settings", {
@@ -19,3 +19,25 @@ export const secrets = sqliteTable("secrets", {
   needsReentry: integer("needs_reentry", { mode: "boolean" }).notNull().default(false),
   updatedAt: text("updated_at").notNull(),
 });
+
+/** Fournisseurs LLM. La clé est dans `secrets` (ref `provider:<id>:api-key`), jamais ici. */
+export const providers = sqliteTable("providers", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  kind: text("kind", { enum: ["openai-compatible", "anthropic"] }).notNull(),
+  baseUrl: text("base_url"),
+  createdAt: text("created_at").notNull(),
+});
+
+/** Modèles « à tester » qui ont réussi le test de sortie structurée : ils deviennent choisissables. */
+export const validatedModels = sqliteTable(
+  "validated_models",
+  {
+    providerId: integer("provider_id")
+      .notNull()
+      .references(() => providers.id, { onDelete: "cascade" }),
+    modelId: text("model_id").notNull(),
+    validatedAt: text("validated_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.providerId, t.modelId] })],
+);

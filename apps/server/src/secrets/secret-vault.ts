@@ -73,6 +73,10 @@ export class SecretVault {
     );
   }
 
+  remove(ref: string): void {
+    this.db.run("DELETE FROM secrets WHERE ref = ?", [ref]);
+  }
+
   /** Seule vue d'un secret autorisée hors du serveur (API, UI, logs). */
   describe(ref: string): SecretDescription {
     const row = this.db

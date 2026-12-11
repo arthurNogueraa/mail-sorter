@@ -6,8 +6,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openDatabase } from "../src/db/database";
 import { migrations } from "../src/db/migrations";
+import { ProviderService } from "../src/providers/provider-service";
 import { FileKeyStore } from "../src/secrets/file-key-store";
 import { openSecretVault } from "../src/secrets/secret-vault";
+import { startFakeLlm } from "./support/fake-llm-server";
 
 const serverDir = join(import.meta.dir, "..");
 const workDir = mkdtempSync(join(tmpdir(), "mail-sorter-e2e-"));
@@ -138,3 +140,42 @@ test("clé perdue : démarre quand même, l'annonce, et ne laisse jamais fuiter 
   expect(output).not.toContain(SECRET);
   expect(existsSync(join(dataDir, "master.key"))).toBe(true);
 });
+
+test("providers list/models : clé masquée, seuls les modèles de décision ou « à tester » sont proposés", async () => {
+  const dataDir = join(workDir, "fournisseurs");
+  const KEY = "sk-local-ne-pas-afficher-QRST";
+  const fake = startFakeLlm({
+    apiKey: KEY,
+    models: [{ id: "llama3.1:8b" }, { id: "nomic-embed-text" }, { id: "whisper-1" }],
+  });
+  try {
+    expect(Bun.spawnSync([binary, "--data-dir", dataDir, "--check-only"]).exitCode).toBe(0);
+    const { db } = openDatabase(dataDir, { appVersion: "0.0.0", migrations });
+    const { vault } = openSecretVault({ db, keyStore: new FileKeyStore(dataDir) });
+    const p = new ProviderService(db, vault).create({
+      name: "Ollama",
+      kind: "openai-compatible",
+      baseUrl: `${fake.url}/v1`,
+      apiKey: KEY,
+    });
+    db.close();
+
+    const list = Bun.spawnSync([binary, "providers", "list", "--data-dir", dataDir]);
+    expect(list.exitCode).toBe(0);
+    expect(list.stdout.toString()).toContain("Ollama");
+    expect(list.stdout.toString()).toContain("••••QRST");
+    expect(list.stdout.toString() + list.stderr.toString()).not.toContain(KEY);
+
+    const proc = Bun.spawn([binary, "providers", "models", String(p.id), "--data-dir", dataDir], {
+      stdout: "pipe",
+    });
+    expect(await proc.exited).toBe(0);
+    const out = await new Response(proc.stdout).text();
+    expect(out).toContain("llama3.1:8b");
+    expect(out).toContain("à tester");
+    expect(out).not.toContain("embed");
+    expect(out).not.toContain("whisper");
+  } finally {
+    fake.stop();
+  }
+}, 20_000);

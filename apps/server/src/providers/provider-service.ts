@@ -1,0 +1,146 @@
+import type { Database } from "bun:sqlite";
+import { classifyModel, type ModelVerdict } from "@mail-sorter/core";
+import type { SecretDescription, SecretVault } from "../secrets/secret-vault";
+import {
+  type CallResult,
+  createProviderClient,
+  type ProviderClient,
+  type ProviderConnection,
+  type ProviderKind,
+} from "./provider-client";
+
+export type ProviderInput = { name: string; kind: ProviderKind; baseUrl?: string | null; apiKey: string };
+export type ProviderPatch = { name?: string; baseUrl?: string | null; apiKey?: string };
+/** Vue publique d'un Fournisseur : jamais de clé en clair. */
+export type ProviderView = {
+  id: number;
+  name: string;
+  kind: ProviderKind;
+  baseUrl: string | null;
+  apiKey: SecretDescription;
+};
+export type ModelOption = { id: string; selectable: boolean; verdict: "decision" | "needs-test" };
+
+type Row = { id: number; name: string; kind: ProviderKind; base_url: string | null };
+const keyRef = (id: number) => `provider:${id}:api-key`;
+
+export class ProviderService {
+  constructor(
+    private readonly db: Database,
+    private readonly vault: SecretVault,
+    private readonly clientFor: (conn: ProviderConnection) => ProviderClient = createProviderClient,
+  ) {}
+
+  private row(id: number): Row | null {
+    return this.db
+      .query<Row, [number]>("SELECT id, name, kind, base_url FROM providers WHERE id = ?")
+      .get(id);
+  }
+
+  private view(r: Row): ProviderView {
+    return {
+      id: r.id,
+      name: r.name,
+      kind: r.kind,
+      baseUrl: r.base_url,
+      apiKey: this.vault.describe(keyRef(r.id)),
+    };
+  }
+
+  private client(r: Row): ProviderClient {
+    return this.clientFor({
+      kind: r.kind,
+      baseUrl: r.base_url ?? undefined,
+      apiKey: this.vault.reveal(keyRef(r.id)),
+    });
+  }
+
+  create(input: ProviderInput): ProviderView {
+    return this.db.transaction(() => {
+      const r = this.db
+        .query<Row, [string, string, string | null, string]>(
+          "INSERT INTO providers (name, kind, base_url, created_at) VALUES (?, ?, ?, ?) RETURNING id, name, kind, base_url",
+        )
+        .get(input.name, input.kind, input.baseUrl ?? null, new Date().toISOString());
+      if (!r) throw new Error("création du Fournisseur impossible");
+      this.vault.put(keyRef(r.id), input.apiKey, "api-key");
+      return this.view(r);
+    })();
+  }
+
+  list(): ProviderView[] {
+    return this.db
+      .query<Row, []>("SELECT id, name, kind, base_url FROM providers ORDER BY name")
+      .all()
+      .map((r) => this.view(r));
+  }
+
+  get(id: number): ProviderView | null {
+    const r = this.row(id);
+    return r ? this.view(r) : null;
+  }
+
+  update(id: number, patch: ProviderPatch): ProviderView | null {
+    const r = this.row(id);
+    if (!r) return null;
+    this.db.transaction(() => {
+      this.db.run("UPDATE providers SET name = ?, base_url = ? WHERE id = ?", [
+        patch.name ?? r.name,
+        patch.baseUrl === undefined ? r.base_url : patch.baseUrl,
+        id,
+      ]);
+      if (patch.apiKey) this.vault.put(keyRef(id), patch.apiKey, "api-key");
+    })();
+    return this.get(id);
+  }
+
+  remove(id: number): boolean {
+    return this.db.transaction(() => {
+      const changes = this.db.run("DELETE FROM providers WHERE id = ?", [id]).changes;
+      this.vault.remove(keyRef(id));
+      return changes > 0;
+    })();
+  }
+
+  async testCall(id: number, model: string): Promise<CallResult | null> {
+    const r = this.row(id);
+    return r ? this.client(r).testCall(model) : null;
+  }
+
+  /** Modèles proposables : décision, ou « à tester » (choisissable une fois validé). Les autres sont écartés. */
+  async models(id: number): Promise<ModelOption[] | null> {
+    const r = this.row(id);
+    if (!r) return null;
+    const validated = new Set(
+      this.db
+        .query<{ model_id: string }, [number]>("SELECT model_id FROM validated_models WHERE provider_id = ?")
+        .all(id)
+        .map((v) => v.model_id),
+    );
+    const options: ModelOption[] = [];
+    for (const listing of await this.client(r).listModels()) {
+      const v: ModelVerdict = classifyModel(listing);
+      if (v.verdict === "excluded") continue;
+      options.push({
+        id: listing.id,
+        verdict: v.verdict,
+        selectable: v.verdict === "decision" || validated.has(listing.id),
+      });
+    }
+    return options.sort((a, b) => a.id.localeCompare(b.id));
+  }
+
+  /** Test de sortie structurée ; en cas de succès, le modèle devient choisissable pour un Profil. */
+  async validateModel(id: number, model: string): Promise<CallResult | null> {
+    const r = this.row(id);
+    if (!r) return null;
+    const result = await this.client(r).testStructuredOutput(model);
+    if (result.ok) {
+      this.db.run(
+        "INSERT OR REPLACE INTO validated_models (provider_id, model_id, validated_at) VALUES (?, ?, ?)",
+        [id, model, new Date().toISOString()],
+      );
+    }
+    return result;
+  }
+}

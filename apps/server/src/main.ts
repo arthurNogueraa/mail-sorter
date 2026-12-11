@@ -5,6 +5,8 @@ import { createApp } from "./app";
 import { DatabaseError, openDatabase, restoreBeforeUpgrade } from "./db/database";
 import { migrations } from "./db/migrations";
 import { parseLaunchArgs } from "./launch-args";
+import { ProviderService } from "./providers/provider-service";
+import { runProvidersCli } from "./providers/providers-cli";
 import { FileKeyStore } from "./secrets/file-key-store";
 import { openSecretVault } from "./secrets/secret-vault";
 
@@ -41,7 +43,7 @@ try {
 if (opened.appliedNow.length > 0) console.log(`Migrations appliquées : ${opened.appliedNow.join(", ")}`);
 
 const keyStore = new FileKeyStore(args.dataDir);
-const { startup } = openSecretVault({ db: opened.db, keyStore });
+const { vault, startup } = openSecretVault({ db: opened.db, keyStore });
 if (startup.keyLost) {
   console.warn(
     `Attention : la clé maîtresse a été perdue ou remplacée (${keyStore.describe()}). ` +
@@ -50,13 +52,18 @@ if (startup.keyLost) {
 } else if (startup.keyCreated) {
   console.log(`Clé maîtresse créée : ${keyStore.describe()} (à inclure dans vos sauvegardes du volume).`);
 }
+if (args.kind === "providers") {
+  const code = await runProvidersCli(new ProviderService(opened.db, vault), args.action);
+  opened.db.close();
+  process.exit(code);
+}
 if (args.checkOnly) {
   opened.db.close();
   console.log("Base prête (--check-only).");
   process.exit(0);
 }
 
-const app = createApp({ version: pkg.version, dataDir: args.dataDir });
+const app = createApp({ version: pkg.version, dataDir: args.dataDir, db: opened.db, vault });
 const server = Bun.serve({ hostname: args.host, port: args.port, fetch: app.fetch });
 console.log(
   `mail-sorter ${pkg.version} à l'écoute sur http://${server.hostname}:${server.port} (données : ${args.dataDir})`,

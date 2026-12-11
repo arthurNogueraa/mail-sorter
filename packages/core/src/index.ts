@@ -1,2 +1,1 @@
-// Domaine de mail-sorter : aucune dépendance HTTP (règle de lint).
-export {};
+export * from "./model-classification";

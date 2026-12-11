@@ -1,0 +1,71 @@
+// Faux serveur HTTP qui imite les API OpenAI-compatible et Anthropic, pour tester les vrais SDK.
+export type FakeLlm = {
+  url: string;
+  requests: {
+    path: string;
+    body: unknown;
+    auth: string | null;
+    xApiKey: string | null;
+    bearer: string | null;
+  }[];
+  stop(): void;
+};
+
+export type FakeLlmOptions = {
+  apiKey?: string;
+  models?: unknown[];
+  /** Contenu renvoyé par le modèle (texte de la réponse de chat). */
+  reply?: string;
+  status?: number;
+};
+
+export function startFakeLlm(opts: FakeLlmOptions = {}): FakeLlm {
+  const requests: FakeLlm["requests"] = [];
+  const server = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    async fetch(req) {
+      const url = new URL(req.url);
+      const auth = req.headers.get("authorization") ?? req.headers.get("x-api-key");
+      const body = req.method === "POST" ? await req.json() : undefined;
+      requests.push({
+        path: url.pathname,
+        body,
+        auth,
+        xApiKey: req.headers.get("x-api-key"),
+        bearer: req.headers.get("authorization"),
+      });
+      if (opts.status)
+        return Response.json({ error: { message: "erreur simulée" } }, { status: opts.status });
+      if (opts.apiKey && !auth?.includes(opts.apiKey)) {
+        return Response.json({ error: { message: "Invalid API key" } }, { status: 401 });
+      }
+      if (url.pathname.endsWith("/models")) return Response.json({ object: "list", data: opts.models ?? [] });
+      if (url.pathname.endsWith("/chat/completions")) {
+        return Response.json({
+          id: "chatcmpl-1",
+          object: "chat.completion",
+          created: 0,
+          model: (body as { model: string }).model,
+          choices: [
+            { index: 0, finish_reason: "stop", message: { role: "assistant", content: opts.reply ?? "ok" } },
+          ],
+          usage: { prompt_tokens: 5, completion_tokens: 1, total_tokens: 6 },
+        });
+      }
+      if (url.pathname.endsWith("/messages")) {
+        return Response.json({
+          id: "msg_1",
+          type: "message",
+          role: "assistant",
+          model: (body as { model: string }).model,
+          content: [{ type: "text", text: opts.reply ?? "ok" }],
+          stop_reason: "end_turn",
+          usage: { input_tokens: 5, output_tokens: 1 },
+        });
+      }
+      return new Response("not found", { status: 404 });
+    },
+  });
+  return { url: `http://127.0.0.1:${server.port}`, requests, stop: () => server.stop(true) };
+}

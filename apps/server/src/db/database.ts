@@ -51,6 +51,7 @@ function pruneBackups(dataDir: string): void {
 export function openDatabase(dataDir: string, { appVersion, migrations }: OpenOptions): OpenedDatabase {
   mkdirSync(dataDir, { recursive: true });
   const db = new Database(join(dataDir, DB_FILE), { create: true, strict: true });
+  db.run("PRAGMA foreign_keys = ON");
   db.run("CREATE TABLE IF NOT EXISTS _migrations (id TEXT PRIMARY KEY, applied_at TEXT NOT NULL)");
   db.run("CREATE TABLE IF NOT EXISTS _app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
 

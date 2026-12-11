@@ -1,20 +1,28 @@
 export type LaunchArgs =
   | { kind: "run"; dataDir: string; host: string; port: number; checkOnly: boolean }
   | { kind: "restore-before-upgrade"; dataDir: string }
+  | { kind: "providers"; dataDir: string; action: ProvidersAction }
   | { kind: "help"; text: string }
   | { kind: "error"; message: string };
+
+export type ProvidersAction =
+  | { name: "list" }
+  | { name: "models"; providerId: number }
+  | { name: "test"; providerId: number; model: string };
 
 export const HELP_TEXT = `mail-sorter : tri d'emails IMAP piloté par un modèle de langage
 
 Usage :
   mail-sorter --data-dir <dossier> [--host <adresse>] [--port <port>] [--check-only]
   mail-sorter restore-before-upgrade --data-dir <dossier>
+  mail-sorter providers list|models <id>|test <id> <modèle> --data-dir <dossier>
 
   --data-dir <dossier>    Répertoire des données (base SQLite, clé, copies). Obligatoire.
   --host <adresse>        Adresse d'écoute. Défaut : 127.0.0.1 (0.0.0.0 dans l'image Docker).
   --port <port>           Port d'écoute. Défaut : 4810.
   --check-only            Ouvre et migre la base, puis s'arrête sans servir.
   restore-before-upgrade  Remet la base dans son état d'avant la dernière mise à jour.
+  providers               Outil de dev : lister les Fournisseurs, leurs modèles de décision, tester un appel.
   --help                  Affiche cette aide.
 
 Tout le reste se règle dans l'application.`;
@@ -29,6 +37,14 @@ export function parseLaunchArgs(argv: string[]): LaunchArgs {
   const dataDir = flagValue(argv, "--data-dir");
   if (!dataDir) return { kind: "error", message: "--data-dir est obligatoire" };
   if (argv[0] === "restore-before-upgrade") return { kind: "restore-before-upgrade", dataDir };
+  if (argv[0] === "providers") {
+    const action = parseProvidersAction(
+      argv.slice(1).filter((a, i, all) => a !== "--data-dir" && all[i - 1] !== "--data-dir"),
+    );
+    return typeof action === "string"
+      ? { kind: "error", message: action }
+      : { kind: "providers", dataDir, action };
+  }
   const rawPort = flagValue(argv, "--port") ?? "4810";
   const port = Number(rawPort);
   if (!/^\d+$/.test(rawPort) || port < 1 || port > 65535) {
@@ -41,4 +57,14 @@ export function parseLaunchArgs(argv: string[]): LaunchArgs {
     port,
     checkOnly: argv.includes("--check-only"),
   };
+}
+
+function parseProvidersAction([name, id, model]: string[]): ProvidersAction | string {
+  const usage = "usage : providers list | models <id> | test <id> <modèle>";
+  if (name === "list") return { name: "list" };
+  const providerId = Number(id);
+  if (!Number.isInteger(providerId) || providerId < 1) return usage;
+  if (name === "models") return { name: "models", providerId };
+  if (name === "test" && model) return { name: "test", providerId, model };
+  return usage;
 }
