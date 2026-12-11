@@ -14,6 +14,7 @@ describe("arguments de lancement", () => {
       dataDir: "/srv/mail-sorter",
       host: "127.0.0.1",
       port: 4810,
+      checkOnly: false,
     });
   });
 
@@ -23,14 +24,36 @@ describe("arguments de lancement", () => {
       dataDir: "/data",
       host: "0.0.0.0",
       port: 8080,
+      checkOnly: false,
     });
+  });
+
+  test("--check-only demande d'ouvrir et migrer la base puis de s'arrêter", () => {
+    const result = parseLaunchArgs(["--data-dir", "/data", "--check-only"]);
+    expect(result.kind === "run" && result.checkOnly).toBe(true);
+  });
+
+  test("la sous-commande restore-before-upgrade exige --data-dir", () => {
+    expect(parseLaunchArgs(["restore-before-upgrade", "--data-dir", "/data"])).toEqual({
+      kind: "restore-before-upgrade",
+      dataDir: "/data",
+    });
+    expect(parseLaunchArgs(["restore-before-upgrade"]).kind).toBe("error");
   });
 
   test("--help renvoie une aide qui documente chaque argument, même sans --data-dir", () => {
     const result = parseLaunchArgs(["--help"]);
     expect(result.kind).toBe("help");
     if (result.kind === "help") {
-      for (const flag of ["--data-dir", "--host", "--port", "--help"]) expect(result.text).toContain(flag);
+      for (const flag of [
+        "--data-dir",
+        "--host",
+        "--port",
+        "--check-only",
+        "restore-before-upgrade",
+        "--help",
+      ])
+        expect(result.text).toContain(flag);
     }
   });
 

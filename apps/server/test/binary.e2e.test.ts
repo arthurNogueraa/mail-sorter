@@ -1,4 +1,5 @@
 // Test d'intégration : compile le vrai binaire et le pilote comme un utilisateur.
+import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -62,4 +63,44 @@ test("--help documente les arguments et sort avec le code 0", () => {
   const run = Bun.spawnSync([binary, "--help"]);
   expect(run.exitCode).toBe(0);
   expect(run.stdout.toString()).toContain("--data-dir");
+});
+
+test("crée et migre la base SQLite au démarrage", async () => {
+  const dataDir = join(workDir, "base-neuve");
+  const port = freePort();
+  const proc = Bun.spawn([binary, "--data-dir", dataDir, "--port", String(port)], {
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  await waitForHealth(`http://127.0.0.1:${port}/api/health`);
+  proc.kill("SIGTERM");
+  expect(await proc.exited).toBe(0);
+  const db = new Database(join(dataDir, "mail-sorter.sqlite"), { readonly: true });
+  const applied = db.query<{ id: string }, []>("SELECT id FROM _migrations").all();
+  db.close();
+  expect(applied.length).toBeGreaterThan(0);
+}, 20_000);
+
+test("refuse de démarrer sur une base au schéma plus récent, avec un message clair", () => {
+  const dataDir = join(workDir, "base-future");
+  const init = Bun.spawnSync([binary, "--data-dir", dataDir, "--port", String(freePort()), "--check-only"]);
+  expect(init.exitCode).toBe(0);
+  const db = new Database(join(dataDir, "mail-sorter.sqlite"));
+  db.run("INSERT INTO _migrations (id, applied_at) VALUES ('9999_futur', 'x')");
+  db.run("UPDATE _app_meta SET value = '99.0.0' WHERE key = 'app_version'");
+  db.close();
+
+  const run = Bun.spawnSync([binary, "--data-dir", dataDir, "--port", String(freePort())]);
+  expect(run.exitCode).not.toBe(0);
+  const err = run.stderr.toString();
+  expect(err).toContain("99.0.0");
+  expect(err).toContain("restore-before-upgrade");
+});
+
+test("restore-before-upgrade sans copie disponible échoue proprement", () => {
+  const dataDir = join(workDir, "sans-copie");
+  expect(Bun.spawnSync([binary, "--data-dir", dataDir, "--check-only"]).exitCode).toBe(0);
+  const run = Bun.spawnSync([binary, "restore-before-upgrade", "--data-dir", dataDir]);
+  expect(run.exitCode).not.toBe(0);
+  expect(run.stderr.toString()).toMatch(/aucune copie/i);
 });

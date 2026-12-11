@@ -21,6 +21,9 @@ echo "$body" | grep -q '"status":"ok"' || { echo "ÉCHEC : /api/health ne répon
 echo "$body" | grep -q '"dataDir":"/data"' || { echo "ÉCHEC : dataDir attendu /data"; exit 1; }
 echo "$body" | grep -q '"platform":"linux"' || { echo "ÉCHEC : plateforme attendue linux"; exit 1; }
 
+docker exec "$NAME" test -f /data/mail-sorter.sqlite || { echo "ÉCHEC : base SQLite absente de /data"; exit 1; }
+echo "base SQLite présente dans le volume /data"
+
 docker stop -t 10 "$NAME" >/dev/null
 code=$(docker inspect "$NAME" --format '{{.State.ExitCode}}')
 [ "$code" = "0" ] || { echo "ÉCHEC : code de sortie $code au lieu de 0"; docker logs "$NAME"; exit 1; }
