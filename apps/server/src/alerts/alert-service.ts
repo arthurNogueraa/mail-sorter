@@ -43,6 +43,8 @@ type Deps = {
   timezone: () => string;
   /** Début de la journée en cours (ISO), dans le fuseau réglé. */
   startOfToday: () => string;
+  /** App installée : file des notifications système, relevée par la coquille. */
+  desktopNotifications?: { push(n: { title: string; body: string }): void };
 };
 
 /** Date (AAAA-MM-JJ) et heure locales dans un fuseau. */
@@ -209,8 +211,16 @@ export class AlertService {
   }
 
   /** Envoie les alertes dues : au plus une fois par heure et par problème (même si l'envoi échoue). */
+  private hasWebhook(): boolean {
+    return this.d.vault.describe(WEBHOOK_REF).status === "ok";
+  }
+
+  /**
+   * Envoie les alertes dues (webhook et, dans l'app installée, notifications système) : au plus une fois
+   * par heure et par problème, même si l'envoi échoue.
+   */
   async notify(): Promise<void> {
-    if (this.d.vault.describe(WEBHOOK_REF).status !== "ok") return;
+    if (!this.hasWebhook() && !this.d.desktopNotifications) return;
     const now = this.d.now();
     for (const alert of this.current()) {
       const last = this.d.db
@@ -221,7 +231,9 @@ export class AlertService {
         alert.key,
         new Date(now).toISOString(),
       ]);
-      await this.send(this.envelope("alert", `mail-sorter : ${alert.message}`, { alert }));
+      this.d.desktopNotifications?.push({ title: "mail-sorter", body: alert.message });
+      if (this.hasWebhook())
+        await this.send(this.envelope("alert", `mail-sorter : ${alert.message}`, { alert }));
     }
   }
 
@@ -233,7 +245,7 @@ export class AlertService {
     if (hour < cfg.hour || this.d.settings.get<string | null>("alerts.lastSummaryDate", null) === date)
       return;
     this.d.settings.set("alerts.lastSummaryDate", date);
-    if (this.d.vault.describe(WEBHOOK_REF).status !== "ok") return;
+    if (!this.hasWebhook() && !this.d.desktopNotifications) return;
     const summary = this.summaryOf(this.d.startOfToday());
     if (summary.mailboxes.length === 0 && summary.costOfDay === 0) return;
     const lines = summary.mailboxes.flatMap((m) => [
@@ -245,7 +257,13 @@ export class AlertService {
       ...lines,
       `Coût du jour : ${summary.costOfDay.toFixed(2)} $`,
     ].join("\n");
-    await this.send(this.envelope("daily-summary", text, { date, ...summary }));
+    const sorted = summary.mailboxes.reduce((n, m) => n + m.sorted, 0);
+    const kept = summary.mailboxes.reduce((n, m) => n + m.keptInPlace, 0);
+    this.d.desktopNotifications?.push({
+      title: "mail-sorter : résumé du jour",
+      body: `${sorted} email(s) rangé(s), ${kept} laissé(s) en place · coût ${summary.costOfDay.toFixed(2)} $`,
+    });
+    if (this.hasWebhook()) await this.send(this.envelope("daily-summary", text, { date, ...summary }));
   }
 
   private summaryOf(since: string) {

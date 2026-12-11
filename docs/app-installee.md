@@ -20,6 +20,34 @@ L'application installable est une coquille Tauri v2 (`apps/desktop`) qui lance l
   laisse au plus 10 s à un Passage en cours, ferme SQLite et s'arrête. La coquille force l'arrêt seulement
   si le serveur n'est pas sorti au bout de 12 s. Cette méthode marche aussi sous Windows, qui n'a pas de SIGTERM.
 
+## Vie en arrière-plan
+
+- **Fermer la fenêtre** ne quitte pas l'app : elle reste dans la barre de menus (macOS) ou la zone de
+  notification (Windows, Linux) et continue de trier. Une notification l'explique à la première fermeture.
+  Un clic sur l'icône du Dock (macOS) ou sur l'icône de notification (clic gauche, Windows et Linux) rouvre
+  la fenêtre.
+- **Menu de l'icône** : état (« Dernier tri il y a 4 min · 12 emails rangés aujourd'hui », précédé de la
+  pause éventuelle), Trier maintenant, Pause globale (1 h, jusqu'à demain, indéfiniment, Reprendre), Ouvrir,
+  Quitter. L'icône prend une pastille rouge dès qu'une alerte est en cours (Boîte en pause, échecs répétés,
+  emails abandonnés, budget).
+- **Notifications système** : les alertes, au plus une par heure et par problème (même règle que le
+  webhook), et le résumé quotidien s'il y a eu de l'activité.
+- **Lancement à l'ouverture de session** : proposé une seule fois, dès qu'une Boîte est activée, puis
+  réglable dans Réglages > Application. Le choix est enregistré par le serveur et appliqué au système par la
+  coquille (plugin autostart de Tauri : LaunchAgent sous macOS, registre sous Windows, `.desktop` sous Linux).
+- **Après une veille** : chaque Boîte qui a manqué des créneaux fait un seul Passage de reprise, puis
+  reprend son rythme (règle du planificateur, la même qu'après un redémarrage).
+- La coquille interroge le serveur toutes les 15 s (`/api/desktop/tray`, `/api/desktop/notifications`) avec
+  le jeton en en-tête. Toute la logique est dans le serveur, testée par `bun test`.
+
+## Trousseau et mises à jour (macOS)
+
+Une app non signée par un certificat Developer ID change d'identité à chaque version. macOS demande donc,
+après une mise à jour, l'autorisation de lire la clé du trousseau. Il faut répondre « Toujours autoriser ».
+L'écran de démarrage le rappelle. Si l'accès est refusé alors que la clé est dans le trousseau, le serveur
+**refuse de démarrer** avec un message clair. Il ne repart jamais d'une clé neuve, ce qui rendrait les secrets
+illisibles. Signer l'app supprime cette demande (voir les Releases).
+
 Dossier de données :
 
 | OS | Dossier |
@@ -48,14 +76,14 @@ WebKitGTK de Tauri. Les paquets se trouvent dans `apps/desktop/src-tauri/target/
    - macOS / Linux : `ps -axo pid,ppid,args | grep mail-sorter`, puis la commande `--session-token-stdin` sans
      jeton visible ;
    - Windows : `Get-CimInstance Win32_Process -Filter "name like 'mail-sorter%'" | Select ProcessId,CommandLine`.
-3. Quitter par le menu de l'app (⌘Q sous macOS, fermeture sous Windows et Linux tant que la vie en arrière-plan
-   du ticket 26 n'est pas en place).
+3. Fermer la fenêtre : l'app reste dans la barre de menus (notification la première fois). Puis Quitter par le
+   menu de l'icône (ou ⌘Q sous macOS).
 4. Relancer la commande du point 2 : **aucun** processus `mail-sorter` ne doit rester.
 5. Dans les journaux (console de lancement ou `Console.app`), la dernière ligne du serveur est « arrêt demandé
    par l'app reçu : arrêt propre ».
 
 | OS | Date | Résultat |
 |---|---|---|
-| macOS 26 (arm64) | 2026-12-11 | ✅ `.app` 97 Mo et `.dmg` 42 Mo construits. Jeton absent de `ps`, clé créée dans le trousseau, arrêt propre en 1 s, aucun processus restant. |
+| macOS 26 (arm64) | 2026-12-11 | ✅ `.app` 97 Mo et `.dmg` 42 Mo construits. Jeton absent de `ps`, clé créée dans le trousseau, arrêt propre en 1 s, aucun processus restant. Après une reconstruction, le serveur attend l'autorisation du trousseau (voir ci-dessus), et « Quitter » reste propre : aucun processus restant. |
 | Windows | à faire | lors de la première Release (ticket 27) |
 | Linux | à faire | lors de la première Release (ticket 27) |

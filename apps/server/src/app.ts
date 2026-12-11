@@ -30,6 +30,7 @@ import { DatasetService } from "./datasets/dataset-service";
 import { Prelabeler } from "./datasets/prelabel";
 import { decideEmail } from "./decision/decision-engine";
 import { parseEml } from "./decision/parse-eml";
+import { DesktopService } from "./desktop/desktop-service";
 import { JournalService } from "./journal/journal-service";
 import { DEFAULT_RETENTION_DAYS, runMaintenance } from "./journal/maintenance";
 import { Logger, type LogLevel } from "./logger";
@@ -564,6 +565,34 @@ export function createServer({
     return q.value.ok ? c.json({ ok: true }) : c.json({ error: q.value.error }, q.value.status);
   });
   app.get("/api/dashboard", (c) => c.json(journal.dashboard()));
+  // App installée : état du menu de l'icône, notifications système, préférences, « Trier maintenant ».
+  const desktopService = desktop
+    ? new DesktopService({
+        db,
+        settings,
+        scheduler,
+        alerts: () => alerts,
+        now: now ?? Date.now,
+        startOfToday: () => journal.startOfToday(),
+        timezone,
+      })
+    : null;
+  if (desktopService) {
+    app.get("/api/desktop/tray", (c) => c.json(desktopService.tray()));
+    app.get("/api/desktop/notifications", (c) => c.json(desktopService.take()));
+    app.get("/api/desktop/autostart", (c) => c.json(desktopService.autostart()));
+    app.put("/api/desktop/autostart", async (c) => {
+      const body = (await c.req.json().catch(() => ({}))) as { enabled?: unknown };
+      if (typeof body.enabled !== "boolean")
+        return c.json({ error: "« enabled » attendu (vrai ou faux)." }, 400);
+      return c.json(desktopService.setAutostart(body.enabled));
+    });
+    app.post("/api/desktop/tray-hint", (c) => {
+      desktopService.markTrayHint();
+      return c.json({ ok: true });
+    });
+    app.post("/api/passages/run-all", (c) => c.json(desktopService.runAll()));
+  }
   const alerts = new AlertService({
     db,
     vault,
@@ -575,6 +604,7 @@ export function createServer({
     now: now ?? Date.now,
     timezone,
     startOfToday: () => journal.startOfToday(),
+    ...(desktopService ? { desktopNotifications: desktopService } : {}),
   });
   // Sauvegarde complète, restauration et rotation de la clé : ré-authentification exigée (mot de passe + TOTP).
   // Dans l'app installée, pas de compte admin : c'est la session du système qui protège l'accès.

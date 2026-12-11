@@ -223,6 +223,22 @@ export class Scheduler {
     return task.then(() => result);
   }
 
+  /**
+   * « Trier maintenant » : met un Passage en file pour la Boîte, en respectant la limite de Boîtes en
+   * parallèle. Faux si la Boîte a déjà une tâche en cours ou en file.
+   */
+  enqueue(mailboxId: number): boolean {
+    if (this.busy(mailboxId)) return false;
+    this.queue.push({
+      jobId: this.insertJob(mailboxId, "manual", "queued"),
+      mailboxId,
+      kind: "manual",
+      run: this.opts.runPassage,
+    });
+    this.pump();
+    return true;
+  }
+
   /** Passage demandé à la main : refusé si la Boîte a déjà une tâche en cours ou en file. */
   async runNow(
     mailboxId: number,

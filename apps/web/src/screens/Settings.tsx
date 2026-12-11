@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { api } from "../api";
+import { AutostartSetting } from "./Autostart";
 import { BackupSection } from "./Backup";
 
 type General = {
@@ -152,6 +153,7 @@ export function SettingsScreen({
           )}
         </div>
       </form>
+      {desktop && <AutostartSetting />}
       <BackupSection totp={totp} desktop={desktop} onRestored={onRestored} />
     </>
   );

@@ -1,5 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { type AuthStatus, api } from "./api";
+import { AutostartProposal } from "./screens/Autostart";
 import { RestoreForm, RotateKey } from "./screens/Backup";
 import { BenchScreen } from "./screens/Bench";
 import { DashboardScreen } from "./screens/Dashboard";
@@ -243,6 +244,7 @@ function Home({ status, onChange }: { status: AuthStatus; onChange: () => void }
           ))}
         </nav>
         <main className="content">
+          {status.desktop && <AutostartProposal refreshKey={hash} />}
           {alerts.length > 0 && hash !== "#/surveillance" && (
             <div
               className={`banner ${alerts.some((a) => a.severity === "error") ? "error" : ""}`}

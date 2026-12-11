@@ -16,6 +16,7 @@ import { ProfileService } from "./profiles/profile-service";
 import { ProviderService } from "./providers/provider-service";
 import { runProvidersCli } from "./providers/providers-cli";
 import { FileKeyStore } from "./secrets/file-key-store";
+import { chooseKeyStore } from "./secrets/key-store-choice";
 import { KeychainKeyStore } from "./secrets/keychain-key-store";
 import { openSecretVault } from "./secrets/secret-vault";
 import { Settings } from "./settings";
@@ -66,9 +67,26 @@ if (opened.appliedNow.length > 0) logger.info(`Migrations appliquées : ${opened
 // Service…), elle reste dans un fichier 600 du répertoire de données, avec un avertissement.
 const desktopMode = args.kind === "run" && args.desktop;
 const keychain = desktopMode ? await KeychainKeyStore.open(args.dataDir) : null;
-if (desktopMode && !keychain)
+const keyStoreMeta = () =>
+  opened.db.query<{ value: string }, []>("SELECT value FROM _app_meta WHERE key = 'key_store'").get()?.value;
+const choice = chooseKeyStore({
+  desktop: desktopMode,
+  keychainAvailable: keychain !== null,
+  previous: keyStoreMeta(),
+});
+if (choice === "refuse") {
+  fail(
+    "trousseau du système inaccessible alors que la clé maîtresse s'y trouve. Autorisez l'accès " +
+      "(« Toujours autoriser ») ou déverrouillez le trousseau, puis relancez l'application.",
+  );
+}
+if (desktopMode && choice === "file") {
   logger.warn("Trousseau du système indisponible : clé maîtresse gardée dans un fichier.");
+}
 const keyStore = keychain ?? new FileKeyStore(args.dataDir);
+opened.db.run("INSERT OR REPLACE INTO _app_meta (key, value) VALUES ('key_store', ?)", [
+  keychain ? "keychain" : "file",
+]);
 const { vault, startup } = openSecretVault({ db: opened.db, keyStore });
 if (startup.keyLost) {
   logger.warn(

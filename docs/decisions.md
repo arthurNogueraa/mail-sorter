@@ -184,3 +184,13 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | Clé dans le trousseau via `Bun.secrets`, fichier « en attente » transitoire, repli sur fichier | Respecte le PRD sans rendre tout le coffre asynchrone. Aucune clé n'est perdue, même en cas d'arrêt brutal pendant l'écriture. |
 | Arrêt par une route protégée plutôt qu'un signal | SIGTERM n'existe pas sous Windows, et Tauri tue le sidecar en SIGKILL par défaut. |
 | Test du binaire en mode app installée sous Linux seulement | Ne pas écrire dans le trousseau réel du développeur. La logique du trousseau est testée avec un faux, et le parcours réel est vérifié à la main (procédure documentée). |
+
+## Vie en arrière-plan (ticket 26)
+
+| Choix | Raison |
+|---|---|
+| Logique de la barre de menus dans le serveur, coquille réduite à interroger et afficher | Testable par `bun test`. Le Rust reste petit, sans logique métier en double. |
+| Interrogation toutes les 15 s plutôt qu'un canal poussé | Simple et robuste à la veille : rien à reconnecter. Le coût est négligeable en local. |
+| Notifications et webhook alimentés par la même règle (une par heure et par problème) | Un seul comportement à expliquer et à tester. |
+| « Trier maintenant » par la file du planificateur | Respecte la limite de Boîtes en parallèle et la file unique par Boîte. |
+| Démarrage refusé si la clé est dans un trousseau devenu inaccessible | Ne jamais créer silencieusement une nouvelle clé : ce serait perdre tous les secrets. |

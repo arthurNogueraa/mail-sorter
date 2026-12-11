@@ -205,3 +205,22 @@ describe("planificateur (horloge simulée)", () => {
     expect(s.statuses().map((j) => j.kind)).toEqual(["scheduled", "backfill"]);
   });
 });
+
+describe("après une veille", () => {
+  test("au réveil, un seul Passage de reprise pour les créneaux manqués, puis le rythme normal", async () => {
+    const s = setup();
+    s.scheduler.tick();
+    // Mise en veille : aucun tick pendant 3 h, l'horloge avance d'un coup.
+    s.advance(3 * 60 * MIN);
+    s.scheduler.tick();
+    s.scheduler.tick();
+    expect(s.runner.calls).toEqual([1]);
+    s.runner.finishAll();
+    await s.scheduler.idle();
+    s.advance(15 * MIN);
+    s.scheduler.tick();
+    expect(s.runner.calls).toEqual([1, 1]);
+    s.runner.finishAll();
+    await s.scheduler.idle();
+  });
+});
