@@ -2,7 +2,7 @@
 import { mkdirSync } from "node:fs";
 import ui from "../../web/index.html";
 import pkg from "../package.json";
-import { createApp } from "./app";
+import { createServer } from "./app";
 import { issueSetupCode, resetAdmin } from "./auth/auth-service";
 import { DatabaseError, openDatabase, restoreBeforeUpgrade } from "./db/database";
 import { migrations } from "./db/migrations";
@@ -16,6 +16,7 @@ import { ProviderService } from "./providers/provider-service";
 import { runProvidersCli } from "./providers/providers-cli";
 import { FileKeyStore } from "./secrets/file-key-store";
 import { openSecretVault } from "./secrets/secret-vault";
+import { Settings } from "./settings";
 
 function fail(message: string, code = 1): never {
   console.error(`Erreur : ${message}`);
@@ -103,7 +104,17 @@ if (args.checkOnly) {
 }
 
 const setupCode = issueSetupCode(opened.db);
-const app = createApp({ version: pkg.version, dataDir: args.dataDir, db: opened.db, vault });
+const { app, scheduler } = createServer({
+  version: pkg.version,
+  dataDir: args.dataDir,
+  db: opened.db,
+  vault,
+});
+// Planification : reprise au démarrage, puis un tick régulier (intervalle réglable dans l'application).
+scheduler.start();
+const tickSeconds = Math.max(1, new Settings(opened.db).get("scheduler.tickSeconds", 15));
+scheduler.tick();
+const ticker = setInterval(() => scheduler.tick(), tickSeconds * 1000);
 const server = Bun.serve({
   hostname: args.host,
   port: args.port,
@@ -121,11 +132,14 @@ if (setupCode) {
   console.log("────────────────────────────────────────────────────────────");
 }
 
-const shutdown = (signal: string) => {
+const shutdown = async (signal: string) => {
   console.log(`${signal} reçu : arrêt propre`);
+  clearInterval(ticker);
+  // Laisse au plus 10 s à un Passage en cours pour finir ; au-delà, il sera marqué interrompu au prochain démarrage.
+  await Promise.race([scheduler.idle(), Bun.sleep(10_000)]);
   server.stop();
   opened.db.close();
   process.exit(0);
 };
-process.on("SIGTERM", () => shutdown("SIGTERM"));
-process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
+process.on("SIGINT", () => void shutdown("SIGINT"));

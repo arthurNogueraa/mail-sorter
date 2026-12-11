@@ -201,7 +201,8 @@ export class PassageService {
       { uid: true, envelope: true, source: true, size: true },
       { uid: true },
     );
-    if (!msg?.source) return;
+    if (!msg) return;
+    if (!msg.source) return;
     const env = msg.envelope;
     const key = emailKey({
       messageId: env?.messageId,

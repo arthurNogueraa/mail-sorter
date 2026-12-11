@@ -63,6 +63,26 @@ export const mailboxes = sqliteTable("mailboxes", {
   simulation: integer("simulation", { mode: "boolean" }).notNull().default(true),
   /** Nombre maximal d'emails traités par Passage. */
   passageLimit: integer("passage_limit").notNull().default(50),
+  /** Planification (expression cron), évaluée dans le fuseau de l'application. */
+  schedule: text("schedule").notNull().default("*/15 * * * *"),
+  /** Dernier créneau pris en compte (ISO) : sert à détecter les créneaux dus ou manqués. */
+  lastSlotAt: text("last_slot_at"),
+});
+
+/** File d'exécution persistée : une tâche = un Passage (planifié, de reprise ou manuel). */
+export const jobs = sqliteTable("jobs", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  mailboxId: integer("mailbox_id")
+    .notNull()
+    .references(() => mailboxes.id, { onDelete: "cascade" }),
+  kind: text("kind", { enum: ["scheduled", "reprise", "manual"] }).notNull(),
+  status: text("status", {
+    enum: ["queued", "running", "done", "failed", "skipped", "interrupted"],
+  }).notNull(),
+  createdAt: text("created_at").notNull(),
+  startedAt: text("started_at"),
+  finishedAt: text("finished_at"),
+  error: text("error"),
 });
 
 /** Point de départ de chaque Dossier surveillé : prochain UID à examiner, pour une UIDVALIDITY donnée. */

@@ -15,6 +15,7 @@ export type MailboxInput = {
   profileId?: number | null;
   passageLimit?: number;
   simulation?: boolean;
+  schedule?: string;
 };
 export type MailboxState = { status: "active" } | { status: "paused"; reason: string };
 /** Vue publique d'une Boîte : jamais de mot de passe en clair. */
@@ -27,8 +28,12 @@ export type MailboxView = Omit<
   | "profileId"
   | "passageLimit"
   | "simulation"
+  | "schedule"
 > & {
   id: number;
+  schedule: string;
+  /** Prochain créneau de Planification (ISO), ou null. */
+  nextRunAt: string | null;
   active: boolean;
   simulation: boolean;
   passageLimit: number;
@@ -54,12 +59,17 @@ type Row = {
   active: number;
   simulation: number;
   passage_limit: number;
+  schedule: string;
+  last_slot_at: string | null;
 };
 const COLUMNS =
-  "id, name, host, port, security, username, pinned_fingerprint, watched_folders, root_folder, profile_id, active, simulation, passage_limit";
+  "id, name, host, port, security, username, pinned_fingerprint, watched_folders, root_folder, profile_id, active, simulation, passage_limit, schedule, last_slot_at";
 export const passwordRef = (id: number) => `mailbox:${id}:password`;
 
 export class MailboxService {
+  /** Calcul du prochain créneau, fourni par l'application (fuseau réglé). */
+  nextRunFor: (schedule: string, lastSlotAt: string | null) => string | null = () => null;
+
   constructor(
     private readonly db: Database,
     private readonly vault: SecretVault,
@@ -88,6 +98,8 @@ export class MailboxService {
       active: Boolean(r.active),
       simulation: Boolean(r.simulation),
       passageLimit: r.passage_limit,
+      schedule: r.schedule,
+      nextRunAt: this.nextRunFor(r.schedule, r.last_slot_at),
       profile: r.profile_id
         ? this.db
             .query<{ id: number; name: string }, [number]>("SELECT id, name FROM profiles WHERE id = ?")
@@ -141,7 +153,7 @@ export class MailboxService {
       this.db.run(
         `UPDATE mailboxes SET name = ?, host = ?, port = ?, security = ?, username = ?,
            pinned_fingerprint = ?, watched_folders = ?, root_folder = ?, profile_id = ?, passage_limit = ?,
-           simulation = ? WHERE id = ?`,
+           simulation = ?, schedule = ? WHERE id = ?`,
         [
           patch.name ?? r.name,
           patch.host ?? r.host,
@@ -154,6 +166,7 @@ export class MailboxService {
           patch.profileId === undefined ? r.profile_id : patch.profileId,
           patch.passageLimit ?? r.passage_limit,
           patch.simulation === undefined ? r.simulation : patch.simulation ? 1 : 0,
+          patch.schedule ?? r.schedule,
           id,
         ],
       );

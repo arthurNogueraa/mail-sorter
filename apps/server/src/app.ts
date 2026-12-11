@@ -4,8 +4,12 @@ import {
   categoryPath,
   computeAction,
   type EmailMessage,
+  nextSlot,
+  type PauseOption,
   parseProfileContent,
+  pauseUntil,
   prepareEmailInput,
+  validateCron,
 } from "@mail-sorter/core";
 import { type Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -20,6 +24,7 @@ import { PassageService } from "./passages/passage-service";
 import { ProfileService } from "./profiles/profile-service";
 import type { ProviderClient, ProviderConnection } from "./providers/provider-client";
 import { ProviderService } from "./providers/provider-service";
+import { Scheduler } from "./scheduling/scheduler";
 import type { SecretVault } from "./secrets/secret-vault";
 import { Settings } from "./settings";
 
@@ -53,10 +58,25 @@ const mailboxInput = z.object({
   rootFolder: z.string().nullish(),
   profileId: z.number().int().positive().nullish(),
   passageLimit: z.number().int().min(1).max(500).optional(),
+  schedule: z
+    .string()
+    .superRefine((v, ctx) => {
+      const problem = validateCron(v);
+      if (problem) ctx.addIssue({ code: "custom", message: problem });
+    })
+    .optional(),
   simulation: z.boolean().optional(),
 });
 
-export function createApp({ version, dataDir, db, vault, providerClientFor, now }: AppOptions): Hono {
+/** Application HTTP seule (tests) : voir `createServer` pour récupérer aussi le planificateur. */
+export function createApp(opts: AppOptions): Hono {
+  return createServer(opts).app;
+}
+
+export function createServer({ version, dataDir, db, vault, providerClientFor, now }: AppOptions): {
+  app: Hono;
+  scheduler: Scheduler;
+} {
   const app = new Hono();
   const auth = new AuthService(db, vault, now);
   const limiter = new AttemptLimiter(now ?? Date.now);
@@ -141,6 +161,27 @@ export function createApp({ version, dataDir, db, vault, providerClientFor, now 
   const mailboxes = new MailboxService(db, vault);
   const profiles = new ProfileService(db, providers, now);
   const passages = new PassageService({ db, vault, mailboxes, profiles, providers, now });
+  const timezone = () => settings.get("general.timezone", "Europe/Paris");
+  const scheduler = new Scheduler({
+    db,
+    now,
+    timezone,
+    // Un Passage en échec (IMAP, Boîte non activée…) fait échouer la tâche, avec le message.
+    runPassage: async (id) => {
+      const r = await passages.run(id);
+      if (!r.ok) throw new Error(r.error);
+      return r.summary;
+    },
+  });
+  mailboxes.nextRunFor = (schedule, lastSlotAt) => {
+    try {
+      return (
+        nextSlot(schedule, new Date(lastSlotAt ?? (now ?? Date.now)()), timezone())?.toISOString() ?? null
+      );
+    } catch {
+      return null;
+    }
+  };
 
   app.get("/api/health", (c) =>
     c.json({ status: "ok", version, platform: process.platform, arch: process.arch, dataDir }),
@@ -158,6 +199,31 @@ export function createApp({ version, dataDir, db, vault, providerClientFor, now 
     return (await auth.disableTotp(String(body.password ?? "")))
       ? c.body(null, 204)
       : c.json({ error: "Mot de passe incorrect." }, 401);
+  });
+
+  app.get("/api/settings/general", (c) => c.json({ timezone: timezone() }));
+  app.put("/api/settings/general", async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { timezone?: string };
+    try {
+      new Intl.DateTimeFormat("fr-FR", { timeZone: String(body.timezone) });
+    } catch {
+      return c.json({ error: "Fuseau horaire inconnu (ex. Europe/Paris)." }, 400);
+    }
+    settings.set("general.timezone", body.timezone);
+    return c.json({ timezone: timezone() });
+  });
+  app.get("/api/scheduler", (c) => c.json(scheduler.status()));
+  app.post("/api/scheduler/pause", async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { duration?: string };
+    if (!["1h", "tomorrow", "indefinite"].includes(String(body.duration))) {
+      return c.json({ error: "Durée attendue : 1h, tomorrow ou indefinite." }, 400);
+    }
+    scheduler.pause(pauseUntil(body.duration as PauseOption, new Date((now ?? Date.now)()), timezone()));
+    return c.json(scheduler.status());
+  });
+  app.post("/api/scheduler/resume", (c) => {
+    scheduler.resume();
+    return c.json(scheduler.status());
   });
 
   app.get("/api/settings/security", (c) => c.json({ trustProxy: trustProxy() }));
@@ -235,8 +301,20 @@ export function createApp({ version, dataDir, db, vault, providerClientFor, now 
     return r.ok ? c.json({ simulation: r.simulation }) : c.json({ error: r.error }, r.status);
   });
   app.post("/api/mailboxes/:id/passages", async (c) => {
-    const r = await passages.run(Number(c.req.param("id")));
-    return r.ok ? c.json(r.summary) : c.json({ error: r.error }, r.status);
+    const id = Number(c.req.param("id"));
+    // Même file que la Planification : jamais deux Passages simultanés sur une Boîte.
+    let refused: { error: string; status: 404 | 409 | 502 } | null = null;
+    const r = await scheduler.runNow(id, async () => {
+      const res = await passages.run(id);
+      if (!res.ok) refused = { error: res.error, status: res.status };
+      return res.ok ? res.summary : null;
+    });
+    if (!r.ok) return c.json({ error: r.error }, 409);
+    if (refused) {
+      const { error, status } = refused as { error: string; status: 404 | 409 | 502 };
+      return c.json({ error }, status);
+    }
+    return c.json(r.result);
   });
   app.get("/api/mailboxes/:id/decisions", (c) => c.json(passages.journal(Number(c.req.param("id")))));
   app.get("/api/mailboxes/:id", (c) => {
@@ -245,7 +323,10 @@ export function createApp({ version, dataDir, db, vault, providerClientFor, now 
   });
   app.patch("/api/mailboxes/:id", async (c) => {
     const parsed = mailboxInput.partial().safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return c.json({ error: "Modification invalide", issues: parsed.error.issues }, 400);
+    if (!parsed.success) {
+      const message = parsed.error.issues.map((i) => i.message).join(" ");
+      return c.json({ error: `Modification invalide : ${message}`, issues: parsed.error.issues }, 400);
+    }
     if (parsed.data.profileId && !profiles.exists(parsed.data.profileId)) {
       return c.json({ error: "Profil introuvable." }, 400);
     }
@@ -333,5 +414,5 @@ export function createApp({ version, dataDir, db, vault, providerClientFor, now 
       : c.json("errors" in r ? { errors: r.errors } : { error: r.error }, r.status);
   });
 
-  return app;
+  return { app, scheduler };
 }

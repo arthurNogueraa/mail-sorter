@@ -5,4 +5,5 @@ export * from "./email-key";
 export * from "./masking";
 export * from "./model-classification";
 export * from "./profile";
+export * from "./schedule";
 export * from "./sorting-strategy";
