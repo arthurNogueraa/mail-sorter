@@ -1,3 +1,4 @@
+import { count } from "@mail-sorter/core";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 
@@ -179,8 +180,10 @@ function Results({ c, onRetryWithPasses }: { c: Comparison; onRetryWithPasses: (
       )}
       <p className="muted small">
         {c.evaluated} emails étiquetés évalués
-        {c.excludedPinned ? ` · ${c.excludedPinned} Exemple(s) épinglé(s) exclu(s)` : ""} · Comparaison{" "}
-        {STATUS[c.status]}
+        {c.excludedPinned
+          ? ` · ${count(c.excludedPinned, "exemple épinglé exclu", "exemples épinglés exclus")}`
+          : ""}{" "}
+        · Comparaison {STATUS[c.status]}
         {c.error ? ` · dernière erreur : ${c.error}` : ""}
       </p>
       {c.treeWarnings.map((w) => (

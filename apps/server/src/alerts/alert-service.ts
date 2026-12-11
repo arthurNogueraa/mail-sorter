@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { count } from "@mail-sorter/core";
 import type { Logger } from "../logger";
 import type { MailboxService } from "../mailboxes/mailbox-service";
 import type { ProviderService } from "../providers/provider-service";
@@ -96,7 +97,7 @@ export class AlertService {
           key: `backoff:${m.id}`,
           kind: "backoff",
           severity: "warning",
-          message: `Boîte « ${m.name} » : ${m.backoff.failures} échec(s) passager(s) d'affilée (serveur IMAP ou Fournisseur surchargé ou injoignable).`,
+          message: `Boîte « ${m.name} » : ${count(m.backoff.failures, "échec passager", "échecs passagers")} d'affilée (serveur IMAP ou Fournisseur surchargé ou injoignable).`,
           mailbox,
         });
       }
@@ -249,7 +250,7 @@ export class AlertService {
     const summary = this.summaryOf(this.d.startOfToday());
     if (summary.mailboxes.length === 0 && summary.costOfDay === 0) return;
     const lines = summary.mailboxes.flatMap((m) => [
-      `${m.name} : ${m.sorted} rangé(s), ${m.keptInPlace} laissé(s) en place, ${m.simulated} simulé(s), ${m.failed} en échec`,
+      `${m.name} : ${count(m.sorted, "rangé", "rangés")}, ${count(m.keptInPlace, "laissé", "laissés")} en place, ${count(m.simulated, "simulé", "simulés")}, ${m.failed} en échec`,
       ...m.byCategory.map((c) => `  ${c.category} : ${c.count}`),
     ]);
     const text = [
@@ -261,7 +262,7 @@ export class AlertService {
     const kept = summary.mailboxes.reduce((n, m) => n + m.keptInPlace, 0);
     this.d.desktopNotifications?.push({
       title: "mail-sorter : résumé du jour",
-      body: `${sorted} email(s) rangé(s), ${kept} laissé(s) en place · coût ${summary.costOfDay.toFixed(2)} $`,
+      body: `${count(sorted, "email rangé", "emails rangés")}, ${count(kept, "laissé", "laissés")} en place · coût ${summary.costOfDay.toFixed(2)} $`,
     });
     if (this.hasWebhook()) await this.send(this.envelope("daily-summary", text, { date, ...summary }));
   }

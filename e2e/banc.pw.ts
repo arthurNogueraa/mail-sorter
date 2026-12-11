@@ -79,7 +79,7 @@ test("Banc d'essai : import de fichiers, étiquetage au clavier, pré-étiquetag
   await page.getByRole("button", { name: "Créer" }).click();
   await page.getByLabel("Fichiers", { exact: true }).setInputFiles(files);
   await page.getByRole("button", { name: "Importer", exact: true }).click();
-  await expect(page.getByRole("status").first()).toContainText("3 email(s) ajouté(s)");
+  await expect(page.getByRole("status").first()).toContainText("3 emails ajoutés");
 
   const sheet = page.getByRole("table", { name: "Étiquetage" });
   // Colonnes groupées selon l'arbre : « Pro » couvre Pro et Factures.

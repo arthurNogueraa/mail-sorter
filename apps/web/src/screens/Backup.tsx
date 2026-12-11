@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from "react";
 import { api } from "../api";
+import { FilePicker } from "../file-picker";
 
 /** Champs de ré-authentification : mot de passe admin, et code TOTP si la double authentification est active. */
 function Reauth({ totp, desktop = false }: { totp: boolean; desktop?: boolean }) {
@@ -56,10 +57,12 @@ export function RestoreForm({
           ? "Reprenez une installation existante (Docker ou app installée). Vous vous connecterez ensuite avec le mot de passe administrateur de la sauvegarde."
           : "Toutes les données actuelles sont remplacées par celles de la sauvegarde. Vous serez déconnecté et vous vous reconnecterez avec le mot de passe de la sauvegarde."}
       </p>
-      <label>
-        Fichier de sauvegarde (.msbackup)
-        <input name="file" type="file" accept=".msbackup,application/octet-stream" required />
-      </label>
+      <FilePicker
+        label="Fichier de sauvegarde (.msbackup)"
+        name="file"
+        accept=".msbackup,application/octet-stream"
+        required
+      />
       <label>
         Phrase de passe de la sauvegarde
         <input name="passphrase" type="password" autoComplete="off" required />

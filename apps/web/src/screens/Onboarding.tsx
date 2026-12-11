@@ -1,3 +1,4 @@
+import { count } from "@mail-sorter/core";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { MailboxForm } from "./Mailboxes";
@@ -47,7 +48,7 @@ export function OnboardingScreen({ onChange }: { onChange: () => void }) {
       const models = await api<ModelOption[] | { error: string }>("GET", `/api/providers/${last.id}/models`);
       setMessage(
         Array.isArray(models.data)
-          ? `Fournisseur « ${last.name} » joint : ${models.data.filter((m) => m.selectable).length} modèle(s) de décision disponible(s).`
+          ? `Fournisseur « ${last.name} » joint : ${count(models.data.filter((m) => m.selectable).length, "modèle de décision disponible", "modèles de décision disponibles")}.`
           : `Fournisseur enregistré, mais le test a échoué : ${models.data.error}`,
       );
     }

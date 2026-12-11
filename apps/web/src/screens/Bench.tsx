@@ -1,3 +1,4 @@
+import { count } from "@mail-sorter/core";
 import {
   type ChangeEvent,
   type FormEvent,
@@ -8,6 +9,7 @@ import {
   useState,
 } from "react";
 import { api } from "../api";
+import { FilePicker } from "../file-picker";
 import { type ActionView, describeAction } from "../format";
 import { ComparisonPanel } from "./Comparison";
 
@@ -101,8 +103,9 @@ export function BenchScreen() {
             </button>
           </div>
           <p className="muted">
-            {d.labeled} / {d.total} étiquetés{d.suggested ? ` · ${d.suggested} suggestion(s) à valider` : ""}{" "}
-            · Profil de référence : {d.profile?.name ?? "aucun"}
+            {d.labeled} / {d.total} étiquetés
+            {d.suggested ? ` · ${count(d.suggested, "suggestion à valider", "suggestions à valider")}` : ""} ·
+            Profil de référence : {d.profile?.name ?? "aucun"}
           </p>
         </section>
       ))}
@@ -381,7 +384,7 @@ function ImportPanel({
     void api<Lite[]>("GET", "/api/mailboxes").then((r) => setMailboxes(r.data));
   }, []);
   const report = (r: { added: number; duplicates: number; missing?: number; failed?: number }) =>
-    `${r.added} email(s) ajouté(s)${r.duplicates ? `, ${r.duplicates} déjà présent(s)` : ""}${r.failed ? `, ${r.failed} illisible(s)` : ""}${r.missing ? `, ${r.missing} introuvable(s)` : ""}.`;
+    `${count(r.added, "email ajouté", "emails ajoutés")}${r.duplicates ? `, ${count(r.duplicates, "déjà présent", "déjà présents")}` : ""}${r.failed ? `, ${count(r.failed, "illisible", "illisibles")}` : ""}${r.missing ? `, ${count(r.missing, "introuvable", "introuvables")}` : ""}.`;
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -447,10 +450,7 @@ function ImportPanel({
       </div>
       <form onSubmit={submit} className="row">
         {tab === "files" ? (
-          <label>
-            Fichiers
-            <input name="files" type="file" multiple accept=".eml,.mbox,message/rfc822" required />
-          </label>
+          <FilePicker label="Fichiers" name="files" multiple accept=".eml,.mbox,message/rfc822" required />
         ) : (
           <>
             <label>

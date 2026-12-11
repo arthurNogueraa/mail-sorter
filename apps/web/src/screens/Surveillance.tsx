@@ -1,3 +1,4 @@
+import { count } from "@mail-sorter/core";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 
@@ -101,7 +102,7 @@ export function SurveillanceScreen() {
             {waiting
               .map(
                 (m) =>
-                  `${m.name} (${m.backoff.failures} échec(s), reprise ${new Date(m.backoff.until ?? "").toLocaleTimeString("fr-FR")})`,
+                  `${m.name} (${count(m.backoff.failures, "échec", "échecs")}, reprise ${new Date(m.backoff.until ?? "").toLocaleTimeString("fr-FR")})`,
               )
               .join(", ")}
           </p>

@@ -112,7 +112,7 @@ test.skipIf(!HAS_DOCKER)(
       await appendEmails(gm, account, "INBOX", [{ subject: "Devis", messageId: "devis@acme.io" }]);
       const pass = await run("mailboxes", "passage", String(mailbox.id));
       expect(pass.code).toBe(0);
-      expect(pass.out).toContain("1 classé(s)");
+      expect(pass.out).toContain("1 classé");
       expect(pass.out).toContain("Devis");
       expect(pass.out).toContain("Pro");
     } finally {

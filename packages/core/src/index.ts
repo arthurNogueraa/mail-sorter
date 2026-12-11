@@ -10,6 +10,7 @@ export * from "./masking";
 export * from "./mbox";
 export * from "./metrics";
 export * from "./model-classification";
+export * from "./plural";
 export * from "./profile";
 export * from "./profile-export";
 export * from "./profile-templates";

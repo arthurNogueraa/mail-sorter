@@ -216,7 +216,7 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | Arrêt propre du serveur avant l'installation, migration au redémarrage | Pas de Passage interrompu ni de base ouverte pendant le remplacement de l'app. Copie de sécurité avant migration. |
 | Compilations depuis un dossier temporaire | Contourne un fichier temporaire que Bun 1.4.5 laisse à chaque `--compile` (23 Go accumulés). |
 
-## Première Release (v0.1.1)
+## Première Release (v0.1.3)
 
 | Choix | Raison |
 |---|---|
@@ -228,6 +228,9 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | Signature macOS « ad hoc » (`-`) tant que la signature Apple est désactivée | Une identité vide faisait échouer codesign. La signature ad hoc ne demande aucun certificat et suffit pour lancer l'app sur Apple Silicon. |
 | AppImage : `libfuse2` + `APPIMAGE_EXTRACT_AND_RUN=1`, build Tauri en `--verbose` | linuxdeploy, lui-même distribué en AppImage, échouait sans FUSE sur le runner arm64. Le mode verbeux rend la cause lisible si l'empaquetage échoue encore. |
 | v0.1.1 abandonnée (brouillon et tag supprimés), Release en v0.1.2 | Trois builds de l'app avaient échoué ; rien n'avait été publié. |
+| Linux arm64 : `.deb` seul, sans AppImage ni mise à jour automatique | linuxdeploy plante en analysant le binaire serveur Bun sur arm64 (`ldd` échoue). Mieux vaut un paquet fiable qu'une Release bloquée. |
+| Envoi des fichiers vers la Release sans `xargs -d` | `xargs -d` n'existe pas sous macOS, ce qui faisait échouer l'envoi des apps macOS pourtant construites. |
+| v0.1.2 abandonnée (brouillon et tag supprimés), Release en v0.1.3 | Échec avant publication, rien n'a été distribué. |
 
 ## Refonte UX « Console »
 
@@ -237,6 +240,3 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | Thème sombre et thème clair de même structure, selon la préférence du système | Cible grand public : le sombre seul ne convient pas à tous ; la structure Console reste la même. |
 | Accueil = Activité (emails triés), qui remplace Tableau de bord et Journal | La valeur du produit, ce qui a été rangé et pourquoi, passe au premier plan. |
 | Navigation en 4 entrées : Activité, Règles de tri, Boîtes, Réglages | Les tâches de l'utilisateur, et non les tables de la base. |
-| Linux arm64 : `.deb` seul, sans AppImage ni mise à jour automatique | linuxdeploy plante en analysant le binaire serveur Bun sur arm64 (`ldd` échoue). Mieux vaut un paquet fiable qu'une Release bloquée. |
-| Envoi des fichiers vers la Release sans `xargs -d` | `xargs -d` n'existe pas sous macOS, ce qui faisait échouer l'envoi des apps macOS pourtant construites. |
-| v0.1.2 abandonnée (brouillon et tag supprimés), Release en v0.1.3 | Échec avant publication, rien n'a été distribué. |

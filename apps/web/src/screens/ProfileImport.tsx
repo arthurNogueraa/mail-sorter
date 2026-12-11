@@ -1,5 +1,7 @@
+import { count } from "@mail-sorter/core";
 import { type ChangeEvent, type FormEvent, useState } from "react";
 import { api } from "../api";
+import { FilePicker } from "../file-picker";
 
 type Preview = {
   name: string;
@@ -89,10 +91,11 @@ export function ProfileImport({ onDone }: { onDone: () => void }) {
   return (
     <section className="card wide" aria-label="Importer un Profil">
       <h2>Importer un Profil</h2>
-      <label>
-        Fichier exporté (YAML ou JSON)
-        <input type="file" accept=".yaml,.yml,.json,application/yaml,application/json" onChange={pick} />
-      </label>
+      <FilePicker
+        label="Fichier exporté (YAML ou JSON)"
+        accept=".yaml,.yml,.json,application/yaml,application/json"
+        onChange={pick}
+      />
       {error && (
         <p className="error" role="alert">
           {error}
@@ -104,7 +107,8 @@ export function ProfileImport({ onDone }: { onDone: () => void }) {
             <strong>{preview.name}</strong> (Version {preview.sourceVersion}) · modèle{" "}
             <code>{preview.model}</code> chez « {preview.provider.name} » · {preview.categories.length}{" "}
             Catégories
-            {preview.pinnedExamples > 0 && ` · ${preview.pinnedExamples} exemple(s) épinglé(s)`}
+            {preview.pinnedExamples > 0 &&
+              ` · ${count(preview.pinnedExamples, "exemple épinglé", "exemples épinglés")}`}
           </p>
           <p className="muted small">{preview.categories.join(", ")}</p>
           {preview.providers.length === 0 ? (

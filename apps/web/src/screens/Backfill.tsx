@@ -1,3 +1,4 @@
+import { count } from "@mail-sorter/core";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 
@@ -84,8 +85,8 @@ export function BackfillPanel({ mailboxId, active }: { mailboxId: number; active
         <div>
           <p>
             Depuis le {new Date(`${backfill.since}T00:00:00`).toLocaleDateString("fr-FR")} :{" "}
-            {STATUS[backfill.status]} · {backfill.position} / {backfill.total} emails · {backfill.decided}{" "}
-            classé(s)
+            {STATUS[backfill.status]} · {backfill.position} / {backfill.total} emails ·{" "}
+            {count(backfill.decided, "classé", "classés")}
             {backfill.failed ? `, ${backfill.failed} en échec` : ""}
           </p>
           <progress

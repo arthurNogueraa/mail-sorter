@@ -37,7 +37,7 @@ test("Premiers pas : Fournisseur, Boîte, Profil depuis un modèle, activation e
   await page.getByLabel("Adresse de l'API").fill(`${fake.url}/v1`);
   await page.getByLabel("Clé d'API").fill("sk-or-test");
   await page.getByRole("button", { name: "Enregistrer" }).click();
-  await expect(page.getByRole("status")).toContainText("1 modèle(s) de décision disponible(s)");
+  await expect(page.getByRole("status")).toContainText("1 modèle de décision disponible");
 
   // Boîte, avec test de connexion et confiance dans le certificat.
   await page.getByLabel("Nom").fill("Perso");

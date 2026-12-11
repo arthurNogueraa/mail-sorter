@@ -44,5 +44,5 @@ test("Rattrapage : estimation, lancement, pause, reprise, puis fin du traitement
   await panel.getByRole("button", { name: "Reprendre" }).click();
   await expect(panel).toContainText("en cours");
   // Le planificateur traite le lot au tick suivant (15 s) ; l'écran se rafraîchit seul.
-  await expect(panel).toContainText("terminé · 2 / 2 emails · 2 classé(s)", { timeout: 60_000 });
+  await expect(panel).toContainText("terminé · 2 / 2 emails · 2 classés", { timeout: 60_000 });
 });

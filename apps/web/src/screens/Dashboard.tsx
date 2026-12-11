@@ -1,3 +1,4 @@
+import { count } from "@mail-sorter/core";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { type ActionView, describeAction, formatDate, STATUS_LABELS } from "../format";
@@ -92,7 +93,8 @@ export function DashboardScreen() {
           <h2>Coût du mois : {dollars(costs.total)}</h2>
           {costs.unpricedCalls > 0 && (
             <p className="muted small">
-              {costs.unpricedCalls} appel(s) sans prix : renseignez les prix des modèles dans Fournisseurs.
+              {count(costs.unpricedCalls, "appel sans prix", "appels sans prix")} : renseignez les prix des
+              modèles dans Fournisseurs.
             </p>
           )}
           <div className="cards">

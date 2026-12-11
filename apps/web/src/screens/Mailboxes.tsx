@@ -1,3 +1,4 @@
+import { count } from "@mail-sorter/core";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { buildFolderTree, type FlatFolder, type FolderNode } from "../folder-tree";
@@ -307,9 +308,9 @@ function MailboxCard({
     setPending(null);
     const s = r.data;
     setMessage(
-      `${s.applied} email${s.applied > 1 ? "s" : ""} rangé${s.applied > 1 ? "s" : ""}` +
-        (s.kept ? `, ${s.kept} laissé(s) en place` : "") +
-        (s.movedByUser ? `, ${s.movedByUser} déjà déplacé(s) à la main` : "") +
+      count(s.applied, "email rangé", "emails rangés") +
+        (s.kept ? `, ${count(s.kept, "laissé", "laissés")} en place` : "") +
+        (s.movedByUser ? `, ${count(s.movedByUser, "déjà déplacé", "déjà déplacés")} à la main` : "") +
         (s.failed ? `, ${s.failed} en échec` : "") +
         ".",
     );

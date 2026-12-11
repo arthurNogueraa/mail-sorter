@@ -1,3 +1,4 @@
+import { count } from "@mail-sorter/core";
 // Outil de dev : `mail-sorter mailboxes …`. N'affiche jamais un mot de passe.
 import type { MailboxesAction } from "../launch-args";
 import type { PassageService } from "../passages/passage-service";
@@ -22,7 +23,7 @@ export async function runMailboxesCli(
     if (!r.ok) return fail(r.error);
     const s = r.summary;
     console.log(
-      `Passage terminé : ${s.examined} examiné(s), ${s.decided} classé(s), ${s.skipped} déjà traité(s), ` +
+      `Passage terminé : ${count(s.examined, "examiné", "examinés")}, ${count(s.decided, "classé", "classés")}, ${count(s.skipped, "déjà traité", "déjà traités")}, ` +
         `${s.failed} en échec, ${s.remaining} en attente du prochain Passage.`,
     );
     if (s.uidValidityResets.length)
