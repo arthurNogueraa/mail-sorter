@@ -6,9 +6,11 @@ import {
   type EmailMessage,
   nextSlot,
   type PauseOption,
+  PROFILE_TEMPLATES,
   parseProfileContent,
   pauseUntil,
   prepareEmailInput,
+  profileFromTemplate,
   validateCron,
 } from "@mail-sorter/core";
 import { type Context, Hono } from "hono";
@@ -25,6 +27,7 @@ import { DEFAULT_RETENTION_DAYS, runMaintenance } from "./journal/maintenance";
 import { Logger, type LogLevel } from "./logger";
 import { testImapConnection } from "./mailboxes/imap-connection";
 import { MailboxService } from "./mailboxes/mailbox-service";
+import { isStep, Onboarding } from "./onboarding";
 import { BackfillService } from "./passages/backfill-service";
 import { PassageService, profileProviders } from "./passages/passage-service";
 import { ProfileService } from "./profiles/profile-service";
@@ -566,6 +569,45 @@ export function createServer({
   const profileBody = z.object({
     name: z.string().trim().min(1),
     content: z.record(z.string(), z.unknown()),
+  });
+  const onboarding = new Onboarding(db, settings);
+  app.get("/api/onboarding", (c) => c.json(onboarding.view()));
+  app.post("/api/onboarding/dismiss", (c) => c.json(onboarding.dismiss()));
+  app.post("/api/onboarding/restart", (c) => c.json(onboarding.restart()));
+  for (const action of ["skip", "resume"] as const) {
+    app.post(`/api/onboarding/${action}`, async (c) => {
+      const step = ((await c.req.json().catch(() => ({}))) as { step?: unknown }).step;
+      if (!isStep(step)) return c.json({ error: "Étape inconnue." }, 400);
+      return c.json(onboarding[action](step));
+    });
+  }
+  app.get("/api/profile-templates", (c) =>
+    c.json(
+      PROFILE_TEMPLATES.map((t) => ({
+        id: t.id,
+        name: t.name,
+        description: t.description,
+        categories: t.categories.map((cat) => categoryPath(t.categories, cat.id)),
+      })),
+    ),
+  );
+  const fromTemplate = z.object({
+    templateId: z.string(),
+    name: z.string().trim().min(1).max(100),
+    providerId: z.number().int(),
+    model: z.string().min(1),
+  });
+  app.post("/api/profiles/from-template", async (c) => {
+    const parsed = fromTemplate.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "Nom, modèle de Profil et modèle de décision requis." }, 400);
+    const { templateId, name, providerId, model } = parsed.data;
+    if (!PROFILE_TEMPLATES.some((t) => t.id === templateId))
+      return c.json({ error: "Modèle de Profil inconnu." }, 400);
+    // Même chemin que la création manuelle : le modèle doit être un modèle de décision choisissable.
+    const r = await profiles.create(name, profileFromTemplate(templateId, { providerId, model }));
+    return r.ok
+      ? c.json(r.profile, 201)
+      : c.json("errors" in r ? { errors: r.errors } : { error: r.error }, r.status);
   });
   app.post("/api/profiles", async (c) => {
     const parsed = profileBody.safeParse(await c.req.json().catch(() => null));

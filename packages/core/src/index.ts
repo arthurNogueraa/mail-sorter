@@ -8,5 +8,6 @@ export * from "./imap-path";
 export * from "./masking";
 export * from "./model-classification";
 export * from "./profile";
+export * from "./profile-templates";
 export * from "./schedule";
 export * from "./sorting-strategy";

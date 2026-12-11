@@ -67,7 +67,7 @@ export function Mailboxes() {
   );
 }
 
-function MailboxForm({ mailbox, onDone }: { mailbox: Mailbox | null; onDone: () => void }) {
+export function MailboxForm({ mailbox, onDone }: { mailbox: Mailbox | null; onDone: () => void }) {
   const [pinned, setPinned] = useState<string | null>(mailbox?.pinnedFingerprint ?? null);
   const [result, setResult] = useState<TestResult | null>(null);
   const [watched, setWatched] = useState<string[]>(mailbox?.watchedFolders ?? ["INBOX"]);

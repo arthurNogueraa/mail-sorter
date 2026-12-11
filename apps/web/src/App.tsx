@@ -3,6 +3,7 @@ import { type AuthStatus, api } from "./api";
 import { DashboardScreen } from "./screens/Dashboard";
 import { JournalScreen } from "./screens/Journal";
 import { Mailboxes } from "./screens/Mailboxes";
+import { OnboardingScreen, type OnboardingState } from "./screens/Onboarding";
 import { Profiles } from "./screens/Profiles";
 import { Providers } from "./screens/Providers";
 import { SettingsScreen } from "./screens/Settings";
@@ -161,6 +162,19 @@ function useAlerts(hash: string): Alert[] {
 function Home({ status, onChange }: { status: AuthStatus; onChange: () => void }) {
   const hash = useHash();
   const alerts = useAlerts(hash);
+  const [onboarding, setOnboarding] = useState<OnboardingState | null>(null);
+  const loadOnboarding = useCallback(async () => {
+    setOnboarding((await api<OnboardingState>("GET", "/api/onboarding")).data);
+  }, []);
+  useEffect(() => {
+    void api<OnboardingState>("GET", "/api/onboarding").then((r) => {
+      setOnboarding(r.data);
+      // Premier lancement : l'assistant s'ouvre tant qu'il n'est ni terminé ni fermé.
+      if (!r.data.complete && !r.data.dismissed && (window.location.hash || "#/") === "#/") {
+        window.location.hash = "#/demarrage";
+      }
+    });
+  }, []);
   async function logout() {
     await api("POST", "/api/auth/logout");
     onChange();
@@ -175,6 +189,11 @@ function Home({ status, onChange }: { status: AuthStatus; onChange: () => void }
       </header>
       <div className="layout">
         <nav className="sidebar" aria-label="Navigation principale">
+          {onboarding && !onboarding.complete && (
+            <a href="#/demarrage" aria-current={hash === "#/demarrage" ? "page" : undefined}>
+              Premiers pas
+            </a>
+          )}
           {SCREENS.map((s) => (
             <a key={s.hash} href={s.hash} aria-current={hash === s.hash ? "page" : undefined}>
               {s.label}
@@ -197,7 +216,9 @@ function Home({ status, onChange }: { status: AuthStatus; onChange: () => void }
               <a href="#/surveillance">Voir</a>
             </div>
           )}
-          {hash === "#/surveillance" ? (
+          {hash === "#/demarrage" ? (
+            <OnboardingScreen onChange={loadOnboarding} />
+          ) : hash === "#/surveillance" ? (
             <SurveillanceScreen />
           ) : hash === "#/journal" ? (
             <JournalScreen />

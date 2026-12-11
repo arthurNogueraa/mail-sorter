@@ -50,7 +50,7 @@ export function Providers() {
   );
 }
 
-function ProviderForm({ provider, onDone }: { provider: Provider | null; onDone: () => void }) {
+export function ProviderForm({ provider, onDone }: { provider: Provider | null; onDone: () => void }) {
   const [error, setError] = useState("");
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();

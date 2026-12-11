@@ -17,6 +17,9 @@ test("premier lancement : code de configuration → compte admin → déconnexio
 
   await page.getByLabel("Code de configuration").fill(app.setupCode());
   await page.getByRole("button", { name: "Créer le compte" }).click();
+  // L'assistant « Premiers pas » s'ouvre ; une fois fermé, il ne revient plus (même après reconnexion).
+  await expect(page.getByRole("heading", { name: "Premiers pas" })).toBeVisible();
+  await page.getByRole("button", { name: "Terminer plus tard" }).click();
   await expect(page.getByRole("heading", { name: "Tableau de bord" })).toBeVisible();
 
   await page.getByRole("button", { name: "Se déconnecter" }).click();

@@ -109,3 +109,13 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | Résumé envoyé seulement s'il y a eu de l'activité, une fois par jour après l'heure réglée | Pas de bruit les jours calmes. Si l'app était éteinte à 18 h, le résumé part au redémarrage le même jour. |
 | Logs texte par défaut, `--log-format json` en option (seul argument ajouté à la ligne de commande), niveau réglé dans l'app | Le format dépend de l'hébergement (collecteur de logs) et doit s'appliquer dès le démarrage. Le niveau, lui, se change sans redémarrage. |
 | Masquage par nom de champ dans le logger | Filet de sécurité contre une fuite de secret ou de contenu d'email, en plus de la règle « identifiants et comptes seulement ». |
+
+## Premier lancement (ticket 19)
+
+| Choix | Raison |
+|---|---|
+| Avancement de l'assistant déduit des données, seuls « sauté » et « fermé » sont stockés | Aucun état à resynchroniser : l'assistant reste juste même si l'admin passe par les écrans normaux. |
+| Réutilisation des formulaires Fournisseur et Boîte | Un seul code à maintenir. Les tests de connexion et la confiance dans le certificat restent identiques. |
+| Modèles de Profil avec masquage activé par défaut | Par prudence pour un nouvel utilisateur : les données personnelles ne partent pas au Fournisseur tant qu'il n'en a pas décidé autrement. |
+| « Important » laissée en place dans tous les modèles | Un email urgent ne doit jamais disparaître dans un dossier. |
+| Activation toujours en Mode simulation depuis l'assistant | Rien n'est déplacé avant que l'admin ait vu les décisions. |
