@@ -1,0 +1,41 @@
+# mail-sorter derrière Caddy (HTTPS automatique), pour un accès distant :
+#   MAIL_SORTER_DOMAIN=mail.exemple.fr docker compose -f compose.caddy.yml up -d
+# Puis, dans mail-sorter : Sécurité > Reverse proxy > « Faire confiance aux en-têtes X-Forwarded-* ».
+services:
+  mail-sorter:
+    image: ${MAIL_SORTER_IMAGE:-ghcr.io/VOTRE-COMPTE/mail-sorter:latest}
+    restart: unless-stopped
+    # Aucun port publié : seul Caddy, sur le réseau interne, joint mail-sorter.
+    expose:
+      - "4810"
+    volumes:
+      - mail-sorter-data:/data
+    stop_grace_period: 20s
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/mail-sorter", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+
+  caddy:
+    image: caddy:2.10
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      MAIL_SORTER_DOMAIN: ${MAIL_SORTER_DOMAIN:?indiquez votre nom de domaine dans MAIL_SORTER_DOMAIN}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      mail-sorter:
+        condition: service_healthy
+
+volumes:
+  mail-sorter-data:
+  caddy-data:
+  caddy-config:

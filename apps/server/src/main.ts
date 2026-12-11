@@ -32,6 +32,16 @@ if (args.kind === "help") {
   process.exit(0);
 }
 if (args.kind === "error") fail(`${args.message}\nVoir mail-sorter --help`, 2);
+if (args.kind === "healthcheck") {
+  // Sonde de santé (Docker) : le serveur local répond-il ? Aucun accès aux données.
+  const ok = await fetch(`http://127.0.0.1:${args.port}/api/health`, {
+    signal: AbortSignal.timeout(3000),
+  }).then(
+    (r) => r.ok,
+    () => false,
+  );
+  process.exit(ok ? 0 : 1);
+}
 
 if (args.kind === "restore-before-upgrade") {
   try {

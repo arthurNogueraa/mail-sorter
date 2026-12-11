@@ -148,3 +148,8 @@ test("app installée : --session-token-stdin (le jeton arrive par l'entrée stan
     desktop: true,
   });
 });
+
+test("healthcheck : sans --data-dir, port par défaut 4810 ou --port", () => {
+  expect(parseLaunchArgs(["healthcheck"])).toEqual({ kind: "healthcheck", port: 4810 });
+  expect(parseLaunchArgs(["healthcheck", "--port", "8080"])).toEqual({ kind: "healthcheck", port: 8080 });
+});

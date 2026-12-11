@@ -49,7 +49,13 @@ fn new_token() -> String {
 }
 
 /// Requête HTTP minimale vers le serveur local, authentifiée par le jeton. Renvoie (statut, corps).
-fn call(port: u16, token: &str, method: &str, path: &str, body: Option<&str>) -> Option<(u16, String)> {
+fn call(
+    port: u16,
+    token: &str,
+    method: &str,
+    path: &str,
+    body: Option<&str>,
+) -> Option<(u16, String)> {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).ok()?;
     stream.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
     let body = body.unwrap_or("");
@@ -62,7 +68,10 @@ fn call(port: u16, token: &str, method: &str, path: &str, body: Option<&str>) ->
     let _ = stream.read_to_end(&mut raw);
     let text = String::from_utf8_lossy(&raw).to_string();
     let status = text.split(' ').nth(1)?.parse().ok()?;
-    let body = text.split_once("\r\n\r\n").map(|(_, b)| b.to_string()).unwrap_or_default();
+    let body = text
+        .split_once("\r\n\r\n")
+        .map(|(_, b)| b.to_string())
+        .unwrap_or_default();
     Some((status, body))
 }
 
@@ -119,8 +128,12 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             match event.id().as_ref() {
                 "run" => post("/api/passages/run-all", None),
                 "pause_1h" => post("/api/scheduler/pause", Some(r#"{"duration":"1h"}"#)),
-                "pause_tomorrow" => post("/api/scheduler/pause", Some(r#"{"duration":"tomorrow"}"#)),
-                "pause_indefinite" => post("/api/scheduler/pause", Some(r#"{"duration":"indefinite"}"#)),
+                "pause_tomorrow" => {
+                    post("/api/scheduler/pause", Some(r#"{"duration":"tomorrow"}"#))
+                }
+                "pause_indefinite" => {
+                    post("/api/scheduler/pause", Some(r#"{"duration":"indefinite"}"#))
+                }
                 "resume" => post("/api/scheduler/resume", None),
                 "open" => show_window(app),
                 "quit" => app.exit(0),
@@ -129,7 +142,12 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
         })
         .on_tray_icon_event(|tray, event| {
             // Windows et Linux : un clic gauche ouvre la fenêtre (le menu est au clic droit).
-            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
                 show_window(tray.app_handle());
             }
         })
@@ -159,19 +177,36 @@ fn poll(app: &AppHandle, status: &MenuItem<tauri::Wry>, tray: &tauri::tray::Tray
             if let Ok(image) = Image::from_bytes(icon) {
                 let _ = tray.set_icon(Some(image));
             }
-            server.tray_hint_shown.store(state["trayHintShown"].as_bool().unwrap_or(false), Ordering::SeqCst);
+            server.tray_hint_shown.store(
+                state["trayHintShown"].as_bool().unwrap_or(false),
+                Ordering::SeqCst,
+            );
             // Le choix est fait dans l'interface ; la coquille l'applique au système.
             let wanted = state["autostart"].as_bool().unwrap_or(false);
             let launcher = app.autolaunch();
             if launcher.is_enabled().unwrap_or(false) != wanted {
-                let _ = if wanted { launcher.enable() } else { launcher.disable() };
+                let _ = if wanted {
+                    launcher.enable()
+                } else {
+                    launcher.disable()
+                };
             }
         }
     }
-    if let Some((200, body)) = call(server.port, &server.token, "GET", "/api/desktop/notifications", None) {
+    if let Some((200, body)) = call(
+        server.port,
+        &server.token,
+        "GET",
+        "/api/desktop/notifications",
+        None,
+    ) {
         if let Ok(serde_json::Value::Array(items)) = serde_json::from_str(&body) {
             for n in items {
-                notify(app, n["title"].as_str().unwrap_or("mail-sorter"), n["body"].as_str().unwrap_or(""));
+                notify(
+                    app,
+                    n["title"].as_str().unwrap_or("mail-sorter"),
+                    n["body"].as_str().unwrap_or(""),
+                );
             }
         }
     }
@@ -270,9 +305,20 @@ fn main() {
         RunEvent::Reopen { .. } => show_window(handle),
         RunEvent::Exit => {
             let server = handle.state::<Server>();
-            let Some(child) = server.child.lock().expect("verrou du sidecar").take() else { return };
+            let Some(child) = server.child.lock().expect("verrou du sidecar").take() else {
+                return;
+            };
             // Arrêt propre d'abord (Passage en cours terminé, SQLite fermée), arrêt forcé seulement après délai.
-            if matches!(call(server.port, &server.token, "POST", "/__desktop/shutdown", None), Some((202, _))) {
+            if matches!(
+                call(
+                    server.port,
+                    &server.token,
+                    "POST",
+                    "/__desktop/shutdown",
+                    None
+                ),
+                Some((202, _))
+            ) {
                 let deadline = Instant::now() + SHUTDOWN_GRACE;
                 while Instant::now() < deadline && !server.exited.load(Ordering::SeqCst) {
                     std::thread::sleep(Duration::from_millis(100));

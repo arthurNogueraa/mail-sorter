@@ -270,6 +270,16 @@ test("--log-format json : chaque ligne du journal est un objet JSON, code de con
   expect(entries.some((e) => CODE_RE.test(e.msg))).toBe(true);
 }, 20_000);
 
+test("healthcheck : code 0 quand le serveur répond, 1 sinon (utilisé par Docker)", async () => {
+  const started = await startBinary(join(workDir, "healthcheck"));
+  const port = new URL(started.base).port;
+  const ok = Bun.spawnSync([binary, "healthcheck", "--port", port]);
+  expect(ok.exitCode).toBe(0);
+  await stop(started);
+  const down = Bun.spawnSync([binary, "healthcheck", "--port", port]);
+  expect(down.exitCode).toBe(1);
+}, 20_000);
+
 test("reset-admin : nouveau code, sessions invalidées, Fournisseurs conservés", async () => {
   const dataDir = join(workDir, "reset-admin");
   const second = await startBinary(dataDir);

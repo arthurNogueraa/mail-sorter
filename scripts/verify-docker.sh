@@ -8,7 +8,8 @@ cleanup() { docker rm -f "$NAME" >/dev/null 2>&1 || true; docker volume rm -f "$
 trap cleanup EXIT
 
 docker build -q -t "$IMAGE" . >/dev/null
-docker run -d --name "$NAME" -p "127.0.0.1:$PORT:4810" -v "$NAME-data:/data" "$IMAGE" >/dev/null
+# Sonde de santé accélérée pour la vérification (30 s dans l'image).
+docker run -d --name "$NAME" -p "127.0.0.1:$PORT:4810" -v "$NAME-data:/data" --health-interval=1s --health-start-period=1s "$IMAGE" >/dev/null
 
 body=""
 for _ in $(seq 1 50); do
@@ -28,6 +29,19 @@ echo "code de configuration présent dans les logs du conteneur"
 
 docker exec "$NAME" test -f /data/mail-sorter.sqlite || { echo "ÉCHEC : base SQLite absente de /data"; exit 1; }
 echo "base SQLite présente dans le volume /data"
+
+uid=$(docker exec "$NAME" id -u)
+[ "$uid" = "10001" ] || { echo "ÉCHEC : le serveur tourne avec l'UID $uid au lieu de 10001 (non root)"; exit 1; }
+echo "serveur lancé sans privilège (UID 10001)"
+
+health=""
+for _ in $(seq 1 30); do
+  health=$(docker inspect "$NAME" --format '{{.State.Health.Status}}')
+  [ "$health" = "healthy" ] && break
+  sleep 0.5
+done
+[ "$health" = "healthy" ] || { echo "ÉCHEC : sonde de santé à l'état « $health »"; exit 1; }
+echo "sonde de santé : healthy"
 
 docker stop -t 10 "$NAME" >/dev/null
 code=$(docker inspect "$NAME" --format '{{.State.ExitCode}}')

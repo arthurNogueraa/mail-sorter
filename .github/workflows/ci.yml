@@ -30,6 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: ./scripts/verify-docker.sh
+      - run: ./scripts/verify-compose.sh
 
   e2e:
     name: Parcours navigateur (Playwright)
@@ -42,3 +43,25 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bunx playwright install --with-deps chromium
       - run: bun run test:e2e
+
+  desktop:
+    name: Coquille de l'app installée (Rust)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - run: bun install --frozen-lockfile
+      - name: Binaire serveur (sidecar, exigé par tauri-build)
+        run: |
+          triple="$(rustc -vV | sed -n 's/^host: //p')"
+          bun build --compile ./apps/server/src/main.ts --outfile "apps/desktop/src-tauri/binaries/mail-sorter-${triple}"
+      - name: Format et lint
+        working-directory: apps/desktop/src-tauri
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings

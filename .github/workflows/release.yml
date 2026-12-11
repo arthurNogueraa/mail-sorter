@@ -1,0 +1,254 @@
+name: Release
+
+# Un tag vX.Y.Z publie tous les livrables : apps installables (macOS, Windows, Linux ; x64 et arm64),
+# image Docker multi-architecture sur GHCR, fichiers compose et sommes de contrôle. La Release reste en
+# brouillon tant que tout n'est pas construit, puis elle est publiée d'un coup.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+
+permissions:
+  contents: write
+  packages: write
+  id-token: write
+  attestations: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  BUN_VERSION: 1.4.5
+
+jobs:
+  checks:
+    name: Vérifications avant publication
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        name: Version tirée du tag
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - run: bun install --frozen-lockfile
+      - run: bun run lint
+      - run: bunx tsc -p tsconfig.json --noEmit
+      - run: bun test
+
+  draft:
+    name: Release en brouillon
+    needs: checks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Création du brouillon
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # Relancer le workflow sur le même tag réutilise le brouillon existant.
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --draft --generate-notes --verify-tag \
+              --title "mail-sorter ${{ needs.checks.outputs.version }}"
+          fi
+
+  desktop:
+    name: App installée (${{ matrix.name }})
+    needs: [checks, draft]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {
+              name: macOS arm64,
+              runner: macos-14,
+              target: aarch64-apple-darwin,
+              bundles: "app,dmg",
+              macos: true,
+            }
+          - {
+              name: macOS x64,
+              runner: macos-15-intel,
+              target: x86_64-apple-darwin,
+              bundles: "app,dmg",
+              macos: true,
+            }
+          - {
+              name: Windows x64,
+              runner: windows-2022,
+              target: x86_64-pc-windows-msvc,
+              bundles: nsis,
+              ext: .exe,
+            }
+          # Bun et Tauri sous Windows arm64 sont récents : un échec ne bloque pas la Release.
+          - {
+              name: Windows arm64,
+              runner: windows-11-arm,
+              target: aarch64-pc-windows-msvc,
+              bundles: nsis,
+              ext: .exe,
+              experimental: true,
+            }
+          - {
+              name: Linux x64,
+              runner: ubuntu-22.04,
+              target: x86_64-unknown-linux-gnu,
+              bundles: "appimage,deb",
+              linux: true,
+            }
+          - {
+              name: Linux arm64,
+              runner: ubuntu-22.04-arm,
+              target: aarch64-unknown-linux-gnu,
+              bundles: "appimage,deb",
+              linux: true,
+            }
+    runs-on: ${{ matrix.runner }}
+    continue-on-error: ${{ matrix.experimental == true }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Dépendances système (Linux)
+        if: matrix.linux
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: tauri-cli
+      - run: bun install --frozen-lockfile
+      - name: Version
+        run: bun scripts/set-version.ts "${{ needs.checks.outputs.version }}"
+      - name: Binaire serveur (sidecar)
+        run: |
+          bun build --compile ./apps/server/src/main.ts \
+            --outfile "apps/desktop/src-tauri/binaries/mail-sorter-${{ matrix.target }}${{ matrix.ext }}"
+
+      # Signature et notarisation macOS : prêtes mais désactivées. Pour les activer, définir la variable de
+      # dépôt MACOS_SIGNING=true et les secrets APPLE_CERTIFICATE (p12 en base64), APPLE_CERTIFICATE_PASSWORD,
+      # APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD (mot de passe d'application) et APPLE_TEAM_ID.
+      - name: Certificat de signature macOS
+        if: matrix.macos && vars.MACOS_SIGNING == 'true'
+        uses: apple-actions/import-codesign-certs@v3
+        with:
+          p12-file-base64: ${{ secrets.APPLE_CERTIFICATE }}
+          p12-password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+
+      - name: Construction des paquets
+        working-directory: apps/desktop/src-tauri
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ matrix.macos && vars.MACOS_SIGNING == 'true' && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_ID: ${{ matrix.macos && vars.MACOS_SIGNING == 'true' && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ matrix.macos && vars.MACOS_SIGNING == 'true' && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ matrix.macos && vars.MACOS_SIGNING == 'true' && secrets.APPLE_TEAM_ID || '' }}
+        run: cargo tauri build --target "${{ matrix.target }}" --bundles "${{ matrix.bundles }}"
+
+      - name: Fichiers à publier
+        id: files
+        run: |
+          dir="apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle"
+          find "$dir" -maxdepth 2 -type f \( -name '*.dmg' -o -name '*-setup.exe' -o -name '*.AppImage' -o -name '*.deb' \) > files.txt
+          cat files.txt
+          test -s files.txt
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/*/*.dmg
+            apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/*/*-setup.exe
+            apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/*/*.AppImage
+            apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/*/*.deb
+      - name: Ajout à la Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: xargs -d '\n' gh release upload "$GITHUB_REF_NAME" --clobber < files.txt
+
+  docker:
+    name: Image Docker (GHCR)
+    needs: [checks, draft]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Version
+        run: bun scripts/set-version.ts "${{ needs.checks.outputs.version }}"
+      - id: image
+        name: Nom de l'image (minuscules)
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/mail-sorter" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.image.outputs.name }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}},enable=${{ !startsWith(github.ref, 'refs/tags/v0.') }}
+          flavor: latest=auto
+      - id: push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          provenance: mode=max
+          sbom: true
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ${{ steps.image.outputs.name }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+  compose:
+    name: Fichiers compose
+    needs: draft
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fichiers prêts à l'emploi (image du dépôt renseignée)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          mkdir -p dist
+          sed "s#VOTRE-COMPTE#${owner}#g" compose.yml > dist/compose.yml
+          sed "s#VOTRE-COMPTE#${owner}#g" compose.caddy.yml > dist/compose.caddy.yml
+          cp deploy/Caddyfile dist/Caddyfile
+          gh release upload "$GITHUB_REF_NAME" dist/compose.yml dist/compose.caddy.yml dist/Caddyfile --clobber
+
+  publish:
+    name: Publication
+    needs: [desktop, docker, compose]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Sommes de contrôle et publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir assets && cd assets
+          gh release download "$GITHUB_REF_NAME"
+          sha256sum -- * > SHA256SUMS.txt
+          gh release upload "$GITHUB_REF_NAME" SHA256SUMS.txt --clobber
+          gh release edit "$GITHUB_REF_NAME" --draft=false

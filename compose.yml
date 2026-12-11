@@ -1,0 +1,23 @@
+# mail-sorter avec Docker Compose : `docker compose up -d`, puis http://127.0.0.1:4810
+# Le code de configuration du premier lancement s'affiche avec : docker compose logs mail-sorter
+# Remplacez VOTRE-COMPTE par le propriétaire du dépôt GitHub (déjà fait dans le fichier joint aux Releases).
+services:
+  mail-sorter:
+    image: ${MAIL_SORTER_IMAGE:-ghcr.io/VOTRE-COMPTE/mail-sorter:latest}
+    restart: unless-stopped
+    # Accessible depuis cette machine seulement. Pour un accès distant, utilisez compose.caddy.yml (HTTPS).
+    ports:
+      - "127.0.0.1:4810:4810"
+    volumes:
+      - mail-sorter-data:/data
+    # Laisse au serveur le temps de finir un Passage en cours (10 s) et de fermer la base.
+    stop_grace_period: 20s
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/mail-sorter", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+
+volumes:
+  mail-sorter-data:

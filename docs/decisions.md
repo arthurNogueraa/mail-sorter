@@ -194,3 +194,14 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | Notifications et webhook alimentés par la même règle (une par heure et par problème) | Un seul comportement à expliquer et à tester. |
 | « Trier maintenant » par la file du planificateur | Respecte la limite de Boîtes en parallèle et la file unique par Boîte. |
 | Démarrage refusé si la clé est dans un trousseau devenu inaccessible | Ne jamais créer silencieusement une nouvelle clé : ce serait perdre tous les secrets. |
+
+## Releases et image (ticket 27)
+
+| Choix | Raison |
+|---|---|
+| Release en brouillon, publiée seulement quand tous les livrables sont construits | Une Release à moitié remplie n'est jamais visible ni téléchargeable. |
+| Sommes SHA-256 et attestations de provenance pour chaque livrable | L'utilisateur peut vérifier l'intégrité et l'origine, même sans signature d'éditeur. |
+| Conteneur non root (UID 10001), sonde de santé intégrée au binaire | Moindre privilège. Pas d'outil en plus dans l'image (`curl`). |
+| Port publié sur 127.0.0.1 par défaut ; accès distant seulement via un reverse proxy HTTPS | Jamais d'interface d'administration exposée en clair sur le réseau par erreur. |
+| Windows arm64 expérimental | Ne pas bloquer une Release sur la plateforme la moins mûre de la chaîne. |
+| Signature macOS prête mais désactivée | Elle dépend d'un compte Apple payant. L'activer ne demande qu'une variable et des secrets. |
