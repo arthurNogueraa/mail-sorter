@@ -28,7 +28,7 @@ export class ProviderService {
   constructor(
     private readonly db: Database,
     private readonly vault: SecretVault,
-    private readonly clientFor: (conn: ProviderConnection) => ProviderClient = createProviderClient,
+    private readonly makeClient: (conn: ProviderConnection) => ProviderClient = createProviderClient,
   ) {}
 
   private row(id: number): Row | null {
@@ -47,8 +47,15 @@ export class ProviderService {
     };
   }
 
+  /** Client SDK d'un Fournisseur enregistré (la clé reste interne au serveur). */
+  clientFor(id: number): ProviderClient {
+    const r = this.row(id);
+    if (!r) throw new Error(`Fournisseur ${id} introuvable.`);
+    return this.client(r);
+  }
+
   private client(r: Row): ProviderClient {
-    return this.clientFor({
+    return this.makeClient({
       kind: r.kind,
       baseUrl: r.base_url ?? undefined,
       apiKey: this.vault.reveal(keyRef(r.id)),
@@ -142,5 +149,25 @@ export class ProviderService {
       );
     }
     return result;
+  }
+
+  /** Un modèle est choisissable s'il est de décision, ou « à tester » validé. Appelle le Fournisseur si besoin. */
+  async isSelectable(id: number, model: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+    const r = this.row(id);
+    if (!r) return { ok: false, reason: `Fournisseur ${id} introuvable.` };
+    if (r.kind === "anthropic") return { ok: true };
+    const validated = this.db
+      .query("SELECT 1 FROM validated_models WHERE provider_id = ? AND model_id = ?")
+      .get(id, model);
+    if (validated) return { ok: true };
+    const options = await this.models(id);
+    const option = options?.find((o) => o.id === model);
+    if (option?.selectable) return { ok: true };
+    return {
+      ok: false,
+      reason: option
+        ? `« ${model} » doit d'abord réussir le test de sortie structurée pour servir de modèle de décision.`
+        : `« ${model} » n'est pas un modèle de décision proposé par « ${r.name} ».`,
+    };
   }
 }

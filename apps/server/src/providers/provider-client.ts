@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import type { ModelListing } from "@mail-sorter/core";
+import type { DecisionRequest, ModelListing } from "@mail-sorter/core";
 import OpenAI from "openai";
 import { z } from "zod";
 
@@ -15,6 +15,20 @@ export interface ProviderClient {
   testCall(model: string): Promise<CallResult>;
   /** Vérifie qu'un modèle sait répondre en JSON conforme à un schéma : condition pour être un modèle de décision. */
   testStructuredOutput(model: string): Promise<CallResult>;
+  /** Appel de décision : renvoie l'objet JSON brut produit par le modèle (validé ensuite côté domaine). */
+  decide(model: string, request: DecisionRequest): Promise<RawDecision>;
+}
+
+export type RawDecision = { ok: true; raw: unknown; latencyMs: number } | { ok: false; error: string };
+
+async function rawCall(baseUrl: string | undefined, call: () => Promise<unknown>): Promise<RawDecision> {
+  const start = performance.now();
+  try {
+    const raw = await call();
+    return { ok: true, raw, latencyMs: Math.round(performance.now() - start) };
+  } catch (e) {
+    return { ok: false, error: describeError(e, baseUrl) };
+  }
 }
 
 const PROBE_SCHEMA = z.object({ categorie: z.string(), confiance: z.number().min(0).max(1) });
@@ -81,6 +95,31 @@ class OpenAiCompatibleClient implements ProviderClient {
       this.sdk.chat.completions.create({ model, max_tokens: 1, messages: [{ role: "user", content: "ok" }] }),
     );
   }
+  decide(model: string, request: DecisionRequest): Promise<RawDecision> {
+    return rawCall(this.conn.baseUrl, async () => {
+      const res = await this.sdk.chat.completions.create({
+        model,
+        ...(request.temperature === null ? {} : { temperature: request.temperature }),
+        messages: [
+          { role: "system", content: request.system },
+          { role: "user", content: request.user },
+        ],
+        response_format: {
+          type: "json_schema",
+          json_schema: {
+            name: "decision",
+            strict: true,
+            schema: request.schema as unknown as Record<string, unknown>,
+          },
+        },
+      });
+      try {
+        return JSON.parse(res.choices[0]?.message.content ?? "");
+      } catch {
+        return null;
+      }
+    });
+  }
   testStructuredOutput(model: string): Promise<CallResult> {
     return timed(this.conn.baseUrl, async () => {
       const res = await this.sdk.chat.completions.create({
@@ -115,6 +154,28 @@ class AnthropicClient implements ProviderClient {
     return timed(this.conn.baseUrl, () =>
       this.sdk.messages.create({ model, max_tokens: 1, messages: [{ role: "user", content: "ok" }] }),
     );
+  }
+  /** Sortie structurée par appel d'outil forcé : l'entrée de l'outil est l'objet de décision. */
+  decide(model: string, request: DecisionRequest): Promise<RawDecision> {
+    return rawCall(this.conn.baseUrl, async () => {
+      const res = await this.sdk.messages.create({
+        model,
+        max_tokens: 1024,
+        ...(request.temperature === null ? {} : { temperature: request.temperature }),
+        system: request.system,
+        messages: [{ role: "user", content: request.user }],
+        tools: [
+          {
+            name: "decision",
+            description: "Enregistre les scores par Catégorie et la justification.",
+            input_schema: request.schema as unknown as Anthropic.Tool.InputSchema,
+          },
+        ],
+        tool_choice: { type: "tool", name: "decision" },
+      });
+      const block = res.content.find((b) => b.type === "tool_use");
+      return block && "input" in block ? block.input : null;
+    });
   }
   /** Tous les modèles Claude sont des modèles de décision (classement « decision ») : un appel suffit. */
   testStructuredOutput(model: string): Promise<CallResult> {

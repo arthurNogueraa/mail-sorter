@@ -71,3 +71,25 @@ export const sessions = sqliteTable("sessions", {
   createdAt: integer("created_at").notNull(),
   expiresAt: integer("expires_at").notNull(),
 });
+
+/** Profils de décision. Leur contenu vit dans des Versions immuables. */
+export const profiles = sqliteTable("profiles", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+/** Versions immuables d'un Profil : jamais modifiées, seulement ajoutées. */
+export const profileVersions = sqliteTable(
+  "profile_versions",
+  {
+    profileId: integer("profile_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    number: integer("number").notNull(),
+    /** Contenu JSON (ProfileContent). */
+    content: text("content").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.profileId, t.number] })],
+);

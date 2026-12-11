@@ -17,6 +17,8 @@ export type FakeLlmOptions = {
   /** Contenu renvoyé par le modèle (texte de la réponse de chat). */
   reply?: string;
   status?: number;
+  /** Anthropic : contenu de l'appel d'outil renvoyé quand la requête force un outil. */
+  toolInput?: unknown;
 };
 
 export function startFakeLlm(opts: FakeLlmOptions = {}): FakeLlm {
@@ -54,6 +56,18 @@ export function startFakeLlm(opts: FakeLlmOptions = {}): FakeLlm {
         });
       }
       if (url.pathname.endsWith("/messages")) {
+        const tools = (body as { tools?: { name: string }[] }).tools;
+        if (tools?.length && opts.toolInput !== undefined) {
+          return Response.json({
+            id: "msg_2",
+            type: "message",
+            role: "assistant",
+            model: (body as { model: string }).model,
+            content: [{ type: "tool_use", id: "toolu_1", name: tools[0]?.name, input: opts.toolInput }],
+            stop_reason: "tool_use",
+            usage: { input_tokens: 50, output_tokens: 20 },
+          });
+        }
         return Response.json({
           id: "msg_1",
           type: "message",

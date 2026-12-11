@@ -1,0 +1,10 @@
+From: =?UTF-8?Q?EDF_Service_Client?= <factures@edf.fr>
+To: Arthur <moi@exemple.test>
+Subject: =?UTF-8?Q?Votre_facture_de_d=C3=A9cembre?=
+Date: Wed, 10 Dec 2026 08:30:00 +0000
+Message-ID: <facture-123@edf.fr>
+MIME-Version: 1.0
+Content-Type: text/html; charset=UTF-8
+Content-Transfer-Encoding: quoted-printable
+
+<html><body><p>Bonjour,</p><p>Votre facture de d=C3=A9cembre (84,20 =E2=82=AC) est disponible.</p></body></html>

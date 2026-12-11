@@ -6,9 +6,11 @@ import { createApp } from "./app";
 import { issueSetupCode, resetAdmin } from "./auth/auth-service";
 import { DatabaseError, openDatabase, restoreBeforeUpgrade } from "./db/database";
 import { migrations } from "./db/migrations";
+import { runClassifyCli } from "./decision/classify-cli";
 import { parseLaunchArgs } from "./launch-args";
 import { MailboxService } from "./mailboxes/mailbox-service";
 import { runMailboxesCli } from "./mailboxes/mailboxes-cli";
+import { ProfileService } from "./profiles/profile-service";
 import { ProviderService } from "./providers/provider-service";
 import { runProvidersCli } from "./providers/providers-cli";
 import { FileKeyStore } from "./secrets/file-key-store";
@@ -66,6 +68,16 @@ if (args.kind === "reset-admin") {
 }
 if (args.kind === "providers") {
   const code = await runProvidersCli(new ProviderService(opened.db, vault), args.action);
+  opened.db.close();
+  process.exit(code);
+}
+if (args.kind === "classify") {
+  const providers = new ProviderService(opened.db, vault);
+  const code = await runClassifyCli(
+    { db: opened.db, providers, profiles: new ProfileService(opened.db, providers) },
+    args.profileId,
+    args.emlPath,
+  );
   opened.db.close();
   process.exit(code);
 }

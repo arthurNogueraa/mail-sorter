@@ -4,9 +4,11 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DEFAULT_INPUT_SETTINGS } from "@mail-sorter/core";
 import { openDatabase } from "../src/db/database";
 import { migrations } from "../src/db/migrations";
 import { MailboxService } from "../src/mailboxes/mailbox-service";
+import { ProfileService } from "../src/profiles/profile-service";
 import { ProviderService } from "../src/providers/provider-service";
 import { FileKeyStore } from "../src/secrets/file-key-store";
 import { openSecretVault } from "../src/secrets/secret-vault";
@@ -294,3 +296,70 @@ test("reset-admin : nouveau code, sessions invalidées, Fournisseurs conservés"
   expect(list.map((p) => p.name)).toEqual(["Conservé"]);
   await stop(third);
 }, 40_000);
+
+test("classify : classe un .eml (HTML, accents) avec un Profil et affiche Catégories, scores et justification", async () => {
+  const dataDir = join(workDir, "classify");
+  const fake = startFakeLlm({
+    apiKey: "k",
+    models: [
+      {
+        id: "openai/gpt-4.1-mini",
+        architecture: { input_modalities: ["text"], output_modalities: ["text"] },
+        supported_parameters: ["structured_outputs"],
+      },
+    ],
+    reply: JSON.stringify({
+      scores: { pro: 0.7, pro_factures: 0.93, newsletters: 0.02 },
+      justification: "Facture EDF de décembre.",
+    }),
+  });
+  try {
+    expect(Bun.spawnSync([binary, "--data-dir", dataDir, "--check-only"]).exitCode).toBe(0);
+    const { db } = openDatabase(dataDir, { appVersion: "0.0.0", migrations });
+    const { vault } = openSecretVault({ db, keyStore: new FileKeyStore(dataDir) });
+    const providers = new ProviderService(db, vault);
+    const provider = providers.create({
+      name: "OR",
+      kind: "openai-compatible",
+      baseUrl: `${fake.url}/v1`,
+      apiKey: "k",
+    });
+    const saved = await new ProfileService(db, providers).create("Perso", {
+      providerId: provider.id,
+      model: "openai/gpt-4.1-mini",
+      fallback: null,
+      temperature: 0,
+      input: DEFAULT_INPUT_SETTINGS,
+      instructions: "",
+      masking: false,
+      threshold: 0.6,
+      categories: [
+        { id: "pro", name: "Pro", description: "Travail.", parentId: null },
+        { id: "pro_factures", name: "Factures", description: "Factures.", parentId: "pro" },
+        { id: "newsletters", name: "Newsletters", description: "Lettres d'information.", parentId: null },
+      ],
+    });
+    db.close();
+    if (!saved.ok) throw new Error("Profil non créé");
+
+    const eml = join(import.meta.dir, "fixtures/facture-edf.eml");
+    const proc = Bun.spawn(
+      [binary, "classify", "--profile", String(saved.profile.id), "--eml", eml, "--data-dir", dataDir],
+      { stdout: "pipe", stderr: "pipe" },
+    );
+    const code = await proc.exited;
+    const out = await new Response(proc.stdout).text();
+    expect(code).toBe(0);
+    expect(out).toContain("Retenues : Pro > Factures");
+    expect(out).toContain("Facture EDF de décembre.");
+    expect(out).toMatch(/Pro > Factures\s+0\.93/);
+
+    const sent = fake.requests.at(-1)?.body as { messages: { content: string }[] };
+    const user = sent.messages[1]?.content ?? "";
+    expect(user).toContain("Sujet : Votre facture de décembre");
+    expect(user).toContain("Votre facture de décembre (84,20 €) est disponible.");
+    expect(user).not.toContain("<p>");
+  } finally {
+    fake.stop();
+  }
+}, 20_000);

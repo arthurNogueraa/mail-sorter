@@ -4,6 +4,7 @@ export type LaunchArgs =
   | { kind: "reset-admin"; dataDir: string }
   | { kind: "providers"; dataDir: string; action: ProvidersAction }
   | { kind: "mailboxes"; dataDir: string; action: MailboxesAction }
+  | { kind: "classify"; dataDir: string; profileId: number; emlPath: string }
   | { kind: "help"; text: string }
   | { kind: "error"; message: string };
 
@@ -22,6 +23,7 @@ Usage :
   mail-sorter reset-admin --data-dir <dossier>
   mail-sorter providers list|models <id>|test <id> <modèle> --data-dir <dossier>
   mail-sorter mailboxes list|test <id> --data-dir <dossier>
+  mail-sorter classify --profile <id> --eml <fichier.eml> --data-dir <dossier>
 
   --data-dir <dossier>    Répertoire des données (base SQLite, clé, copies). Obligatoire.
   --host <adresse>        Adresse d'écoute. Défaut : 127.0.0.1 (0.0.0.0 dans l'image Docker).
@@ -32,6 +34,7 @@ Usage :
                           code de configuration. Boîtes, Fournisseurs et Profils sont conservés.
   providers               Outil de dev : lister les Fournisseurs, leurs modèles de décision, tester un appel.
   mailboxes               Outil de dev : lister les Boîtes, tester une connexion IMAP.
+  classify                Outil de dev : classe un fichier .eml avec la Version courante d'un Profil.
   --help                  Affiche cette aide.
 
 Tout le reste se règle dans l'application.`;
@@ -52,6 +55,14 @@ export function parseLaunchArgs(argv: string[]): LaunchArgs {
     return typeof action === "string"
       ? { kind: "error", message: action }
       : { kind: "providers", dataDir, action };
+  }
+  if (argv[0] === "classify") {
+    const profileId = Number(flagValue(argv, "--profile"));
+    const emlPath = flagValue(argv, "--eml");
+    if (!Number.isInteger(profileId) || profileId < 1 || !emlPath) {
+      return { kind: "error", message: "usage : classify --profile <id> --eml <fichier.eml>" };
+    }
+    return { kind: "classify", dataDir, profileId, emlPath };
   }
   if (argv[0] === "mailboxes") {
     const [name, id] = positionals(argv.slice(1));

@@ -6,6 +6,7 @@ import { AttemptLimiter } from "./auth/attempt-limiter";
 import { AuthService, SESSION_TTL_MS } from "./auth/auth-service";
 import { testImapConnection } from "./mailboxes/imap-connection";
 import { MailboxService } from "./mailboxes/mailbox-service";
+import { ProfileService } from "./profiles/profile-service";
 import type { ProviderClient, ProviderConnection } from "./providers/provider-client";
 import { ProviderService } from "./providers/provider-service";
 import type { SecretVault } from "./secrets/secret-vault";
@@ -124,6 +125,7 @@ export function createApp({ version, dataDir, db, vault, providerClientFor, now 
   });
   const providers = new ProviderService(db, vault, providerClientFor);
   const mailboxes = new MailboxService(db, vault);
+  const profiles = new ProfileService(db, providers, now);
 
   app.get("/api/health", (c) =>
     c.json({ status: "ok", version, platform: process.platform, arch: process.arch, dataDir }),
@@ -228,6 +230,39 @@ export function createApp({ version, dataDir, db, vault, providerClientFor, now 
       ? c.body(null, 204)
       : c.json({ error: "Boîte introuvable" }, 404),
   );
+
+  const profileBody = z.object({
+    name: z.string().trim().min(1),
+    content: z.record(z.string(), z.unknown()),
+  });
+  app.post("/api/profiles", async (c) => {
+    const parsed = profileBody.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "Profil invalide", errors: ["Nom et contenu requis."] }, 400);
+    const r = await profiles.create(parsed.data.name, parsed.data.content);
+    return r.ok
+      ? c.json(r.profile, 201)
+      : c.json("errors" in r ? { errors: r.errors } : { error: r.error }, r.status);
+  });
+  app.get("/api/profiles", (c) => c.json(profiles.list()));
+  app.get("/api/profiles/:id", (c) => {
+    const p = profiles.get(Number(c.req.param("id")));
+    return p ? c.json(p) : c.json({ error: "Profil introuvable." }, 404);
+  });
+  app.put("/api/profiles/:id", async (c) => {
+    const parsed = profileBody.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ errors: ["Nom et contenu requis."] }, 400);
+    const r = await profiles.update(Number(c.req.param("id")), parsed.data.name, parsed.data.content);
+    return r.ok
+      ? c.json(r.profile)
+      : c.json("errors" in r ? { errors: r.errors } : { error: r.error }, r.status);
+  });
+  app.get("/api/profiles/:id/versions", (c) => c.json(profiles.versions(Number(c.req.param("id")))));
+  app.post("/api/profiles/:id/versions/:number/restore", (c) => {
+    const r = profiles.restore(Number(c.req.param("id")), Number(c.req.param("number")));
+    return r.ok
+      ? c.json(r.profile)
+      : c.json("errors" in r ? { errors: r.errors } : { error: r.error }, r.status);
+  });
 
   return app;
 }

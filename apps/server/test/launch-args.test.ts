@@ -83,6 +83,19 @@ describe("arguments de lancement", () => {
     expect(parseLaunchArgs(["reset-admin"]).kind).toBe("error");
   });
 
+  test("la commande de dev classify exige --profile et --eml", () => {
+    expect(
+      parseLaunchArgs(["classify", "--profile", "2", "--eml", "/tmp/a.eml", "--data-dir", "/d"]),
+    ).toEqual({
+      kind: "classify",
+      dataDir: "/d",
+      profileId: 2,
+      emlPath: "/tmp/a.eml",
+    });
+    expect(parseLaunchArgs(["classify", "--eml", "/tmp/a.eml", "--data-dir", "/d"]).kind).toBe("error");
+    expect(parseLaunchArgs(["classify", "--profile", "2", "--data-dir", "/d"]).kind).toBe("error");
+  });
+
   test("--help renvoie une aide qui documente chaque argument, même sans --data-dir", () => {
     const result = parseLaunchArgs(["--help"]);
     expect(result.kind).toBe("help");
