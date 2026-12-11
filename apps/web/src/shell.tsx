@@ -1,0 +1,280 @@
+// Coquille de l'app : barre latérale à 4 entrées (Activité, Règles de tri, Boîtes, Réglages), Catégories du
+// jour, état du tri, et palette de commandes ⌘K pour aller partout au clavier.
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { api } from "./api";
+import { Icon, type IconName } from "./icons";
+import { type SortingStatus, sortingStatus } from "./sorting-status";
+
+type Link = { hash: string; label: string };
+type Section = Link & { icon: IconName; children: Link[] };
+
+export const SECTIONS: Section[] = [
+  {
+    hash: "#/",
+    label: "Activité",
+    icon: "activity",
+    children: [
+      { hash: "#/journal", label: "Journal" },
+      { hash: "#/surveillance", label: "À surveiller" },
+    ],
+  },
+  {
+    hash: "#/profils",
+    label: "Règles de tri",
+    icon: "rules",
+    children: [{ hash: "#/banc", label: "Banc d'essai" }],
+  },
+  { hash: "#/boites", label: "Boîtes", icon: "inbox", children: [] },
+  {
+    hash: "#/reglages",
+    label: "Réglages",
+    icon: "settings",
+    children: [
+      { hash: "#/fournisseurs", label: "Fournisseurs" },
+      { hash: "#/securite", label: "Sécurité" },
+    ],
+  },
+];
+
+type Dashboard = {
+  mailboxes: { active: boolean; state: { status: string }; nextRunAt: string | null }[];
+  categoriesToday?: { path: string; count: number }[];
+};
+
+/** Catégories du jour et état du tri, rafraîchis à chaque écran et toutes les 30 s. */
+export function useSidebarData(hash: string) {
+  const [data, setData] = useState<{ categories: { path: string; count: number }[]; status: SortingStatus }>({
+    categories: [],
+    status: { tone: "off", label: "" },
+  });
+  useEffect(() => {
+    void hash;
+    const load = () =>
+      void api<Dashboard>("GET", "/api/dashboard").then((r) => {
+        if (r.status !== 200) return;
+        setData({
+          categories: r.data.categoriesToday ?? [],
+          status: sortingStatus(r.data.mailboxes, Date.now()),
+        });
+      });
+    load();
+    const t = setInterval(load, 30_000);
+    return () => clearInterval(t);
+  }, [hash]);
+  return data;
+}
+
+export function Sidebar({
+  hash,
+  alertCount,
+  onboarding,
+  onSearch,
+  onLogout,
+}: {
+  hash: string;
+  alertCount: number;
+  onboarding: boolean;
+  onSearch: () => void;
+  onLogout?: () => void;
+}) {
+  const { categories, status } = useSidebarData(hash);
+  const sectionOf = (h: string) => SECTIONS.find((s) => s.hash === h || s.children.some((c) => c.hash === h));
+  const current = sectionOf(hash);
+  return (
+    <nav className="sidebar" aria-label="Navigation principale">
+      <button type="button" className="search" onClick={onSearch}>
+        <Icon name="search" size={14} />
+        <span>Rechercher, aller à…</span>
+        <kbd>⌘K</kbd>
+      </button>
+      {onboarding && (
+        <a href="#/demarrage" className="nav-link" aria-current={hash === "#/demarrage" ? "page" : undefined}>
+          <Icon name="flag" />
+          Premiers pas
+        </a>
+      )}
+      {SECTIONS.map((s) => (
+        <div key={s.hash} className="nav-group">
+          <a
+            href={s.hash}
+            className="nav-link"
+            aria-current={hash === s.hash ? "page" : undefined}
+            data-open={current === s ? "" : undefined}
+          >
+            <Icon name={s.icon} />
+            {s.label}
+          </a>
+          {s.children.map((c) => (
+            <a
+              key={c.hash}
+              href={c.hash}
+              className="nav-link sub"
+              aria-current={hash === c.hash ? "page" : undefined}
+            >
+              {c.label}
+              {c.hash === "#/surveillance" && alertCount > 0 && (
+                <span
+                  className="badge"
+                  role="img"
+                  aria-label={`${alertCount} alerte${alertCount > 1 ? "s" : ""}`}
+                >
+                  {alertCount}
+                </span>
+              )}
+            </a>
+          ))}
+        </div>
+      ))}
+      {categories.length > 0 && (
+        <section className="today" aria-label="Catégories du jour">
+          <h3>Rangés aujourd'hui</h3>
+          <ul>
+            {categories.slice(0, 8).map((c) => (
+              <li key={c.path} title={c.path}>
+                <Icon name="folder" size={14} />
+                <span>{c.path.split(" > ").at(-1)}</span>
+                <span className="count">{c.count}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <footer className="sidebar-foot">
+        {status.label && (
+          <p className={`status ${status.tone}`} data-testid="sorting-status">
+            <span className="dot" aria-hidden="true" />
+            {status.label}
+          </p>
+        )}
+        {onLogout && (
+          <button type="button" className="link" onClick={onLogout}>
+            <Icon name="logout" size={14} />
+            Se déconnecter
+          </button>
+        )}
+      </footer>
+    </nav>
+  );
+}
+
+export type Command = { id: string; label: string; hint?: string; run: () => void };
+
+/** Commandes de la palette : tous les écrans, plus les actions passées en paramètre. */
+export function navigationCommands(): Command[] {
+  return SECTIONS.flatMap((s) => [
+    { id: s.hash, label: s.label, hint: "Aller à", run: () => (window.location.hash = s.hash) },
+    ...s.children.map((c) => ({
+      id: c.hash,
+      label: c.label,
+      hint: s.label,
+      run: () => {
+        window.location.hash = c.hash;
+      },
+    })),
+  ]);
+}
+
+const normalize = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase();
+
+/** Palette ⌘K : filtre au fil de la frappe (accents ignorés), ↑↓ pour choisir, Entrée pour lancer, Échap pour fermer. */
+export function CommandPalette({ commands, onClose }: { commands: Command[]; onClose: () => void }) {
+  const [query, setQuery] = useState("");
+  const [index, setIndex] = useState(0);
+  const input = useRef<HTMLInputElement>(null);
+  const shown = useMemo(() => {
+    // Correspondances sur le libellé d'abord, puis sur la section (« reglages » → Réglages, puis Sécurité…).
+    const q = normalize(query.trim());
+    const byLabel = commands.filter((c) => normalize(c.label).includes(q));
+    return [
+      ...byLabel,
+      ...commands.filter((c) => !byLabel.includes(c) && normalize(c.hint ?? "").includes(q)),
+    ];
+  }, [commands, query]);
+  useEffect(() => input.current?.focus(), []);
+  function run(c: Command | undefined) {
+    if (!c) return;
+    onClose();
+    c.run();
+  }
+  function key(e: KeyboardEvent) {
+    if (e.key === "Escape") onClose();
+    else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setIndex((i) => Math.min(i + 1, shown.length - 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setIndex((i) => Math.max(i - 1, 0));
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      run(shown[index]);
+    }
+  }
+  return (
+    <div className="palette-backdrop">
+      <button
+        type="button"
+        className="palette-scrim"
+        aria-label="Fermer la palette"
+        tabIndex={-1}
+        onClick={onClose}
+      />
+      <div className="palette" role="dialog" aria-modal="true" aria-label="Palette de commandes">
+        <input
+          ref={input}
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setIndex(0);
+          }}
+          onKeyDown={key}
+          placeholder="Aller à un écran ou lancer une action…"
+          aria-label="Commande"
+          role="combobox"
+          aria-expanded="true"
+          aria-controls="palette-list"
+          aria-activedescendant={shown[index] ? `cmd-${index}` : undefined}
+        />
+        <div id="palette-list" role="listbox" aria-label="Commandes" className="palette-list">
+          {shown.length === 0 && <p className="empty">Aucune commande ne correspond.</p>}
+          {shown.map((c, i) => (
+            <div
+              key={c.id}
+              id={`cmd-${i}`}
+              role="option"
+              tabIndex={-1}
+              aria-selected={i === index}
+              onMouseEnter={() => setIndex(i)}
+              onClick={() => run(c)}
+              onKeyDown={key}
+            >
+              <Icon name="arrow" size={14} />
+              <span>{c.label}</span>
+              {c.hint && <small>{c.hint}</small>}
+            </div>
+          ))}
+        </div>
+        <p className="palette-help">
+          <kbd>↑</kbd> <kbd>↓</kbd> choisir · <kbd>↵</kbd> ouvrir · <kbd>Échap</kbd> fermer
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/** ⌘K (macOS) ou Ctrl+K ouvre ou ferme la palette, où que soit le focus. */
+export function usePaletteShortcut(toggle: () => void) {
+  useEffect(() => {
+    const on = (e: globalThis.KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        toggle();
+      }
+    };
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, [toggle]);
+}

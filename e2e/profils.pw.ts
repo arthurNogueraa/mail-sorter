@@ -41,7 +41,7 @@ test("éditeur de Profils : arbre (glisser-déposer), aperçu, essai, Versions, 
   });
   expect(mailbox.status(), await mailbox.text()).toBe(201);
 
-  await page.getByRole("link", { name: "Profils" }).click();
+  await page.getByRole("link", { name: "Règles de tri" }).click();
   await page.getByRole("button", { name: "Nouveau Profil" }).click();
   await page.getByLabel("Nom du Profil").fill("Tri perso");
   await page.getByLabel("Fournisseur", { exact: true }).selectOption({ label: "OpenRouter" });

@@ -198,7 +198,25 @@ export class JournalService {
         failed: counts.failed ?? 0,
       },
       latest: this.list({ from: since, limit: 5 }),
+      categoriesToday: this.categoriesSince(since),
       costs: { month: this.costs?.monthTotal() ?? 0 },
     };
+  }
+
+  /** Emails rangés (ou qui le seraient, en simulation) depuis `since`, par première Catégorie retenue. */
+  private categoriesSince(since: string): { path: string; count: number }[] {
+    const counts = new Map<string, number>();
+    const rows = this.db
+      .query<{ retained: string }, [string]>(
+        "SELECT retained FROM decisions WHERE created_at >= ? AND status IN ('applied', 'simulated')",
+      )
+      .all(since);
+    for (const r of rows) {
+      const path = (JSON.parse(r.retained) as { path?: string }[])[0]?.path;
+      if (path) counts.set(path, (counts.get(path) ?? 0) + 1);
+    }
+    return [...counts]
+      .map(([path, count]) => ({ path, count }))
+      .sort((a, b) => b.count - a.count || a.path.localeCompare(b.path, "fr"));
   }
 }

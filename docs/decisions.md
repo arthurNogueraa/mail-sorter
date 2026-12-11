@@ -240,3 +240,5 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | Thème sombre et thème clair de même structure, selon la préférence du système | Cible grand public : le sombre seul ne convient pas à tous ; la structure Console reste la même. |
 | Accueil = Activité (emails triés), qui remplace Tableau de bord et Journal | La valeur du produit, ce qui a été rangé et pourquoi, passe au premier plan. |
 | Navigation en 4 entrées : Activité, Règles de tri, Boîtes, Réglages | Les tâches de l'utilisateur, et non les tables de la base. |
+| Compteurs de la barre latérale par Catégorie retenue, pas par dossier IMAP | Le dossier contient le domaine (« Pro/Factures/edf.fr ») : trop fin pour une vue d'ensemble. |
+| Palette ⌘K (motif ARIA combobox) pour la navigation et les actions | Tout est faisable au clavier, comme promis par la direction Console, sans surcharger les écrans. |

@@ -1,5 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { type AuthStatus, api } from "./api";
+import { Icon } from "./icons";
 import { AutostartProposal } from "./screens/Autostart";
 import { RestoreForm, RotateKey } from "./screens/Backup";
 import { BenchScreen } from "./screens/Bench";
@@ -12,6 +13,7 @@ import { Providers } from "./screens/Providers";
 import { SettingsScreen } from "./screens/Settings";
 import { SurveillanceScreen } from "./screens/Surveillance";
 import { UpdateBanner } from "./screens/Updates";
+import { type Command, CommandPalette, navigationCommands, Sidebar, usePaletteShortcut } from "./shell";
 
 type ErrorBody = { error?: string; totpRequired?: boolean };
 
@@ -154,18 +156,6 @@ function Login({ onDone }: { onDone: () => void }) {
   );
 }
 
-const SCREENS = [
-  { hash: "#/", label: "Tableau de bord" },
-  { hash: "#/journal", label: "Journal" },
-  { hash: "#/boites", label: "Boîtes" },
-  { hash: "#/profils", label: "Profils" },
-  { hash: "#/fournisseurs", label: "Fournisseurs" },
-  { hash: "#/banc", label: "Banc d'essai" },
-  { hash: "#/surveillance", label: "À surveiller" },
-  { hash: "#/reglages", label: "Réglages" },
-  { hash: "#/securite", label: "Sécurité" },
-] as const;
-
 function useHash(): string {
   const [hash, setHash] = useState(window.location.hash || "#/");
   useEffect(() => {
@@ -212,38 +202,54 @@ function Home({ status, onChange }: { status: AuthStatus; onChange: () => void }
     await api("POST", "/api/auth/logout");
     onChange();
   }
+  const [palette, setPalette] = useState(false);
+  const togglePalette = useCallback(() => setPalette((p) => !p), []);
+  usePaletteShortcut(togglePalette);
+  const [menu, setMenu] = useState(false);
+  useEffect(() => {
+    void hash;
+    setMenu(false);
+  }, [hash]);
+  const go = (h: string) => () => {
+    window.location.hash = h;
+  };
+  const commands: Command[] = [
+    ...navigationCommands(),
+    { id: "add-mailbox", label: "Ajouter une Boîte", hint: "Action", run: go("#/boites") },
+    { id: "new-profile", label: "Nouveau Profil", hint: "Action", run: go("#/profils") },
+    ...(status.desktop
+      ? [
+          {
+            id: "run-all",
+            label: "Trier maintenant",
+            hint: "Action",
+            run: () => void api("POST", "/api/passages/run-all"),
+          },
+        ]
+      : [{ id: "logout", label: "Se déconnecter", hint: "Action", run: () => void logout() }]),
+  ];
   return (
-    <div className="shell">
+    <div className="shell" data-menu={menu ? "open" : undefined}>
       <header className="topbar">
         <strong>mail-sorter</strong>
-        {!status.desktop && (
-          <button type="button" className="link" onClick={logout}>
-            Se déconnecter
-          </button>
-        )}
+        <button
+          type="button"
+          className="secondary small menu-button"
+          aria-expanded={menu}
+          onClick={() => setMenu(!menu)}
+        >
+          <Icon name="menu" size={14} />
+          Menu
+        </button>
       </header>
       <div className="layout">
-        <nav className="sidebar" aria-label="Navigation principale">
-          {onboarding && !onboarding.complete && (
-            <a href="#/demarrage" aria-current={hash === "#/demarrage" ? "page" : undefined}>
-              Premiers pas
-            </a>
-          )}
-          {SCREENS.map((s) => (
-            <a key={s.hash} href={s.hash} aria-current={hash === s.hash ? "page" : undefined}>
-              {s.label}
-              {s.hash === "#/surveillance" && alerts.length > 0 && (
-                <span
-                  className="badge"
-                  role="img"
-                  aria-label={`${alerts.length} alerte${alerts.length > 1 ? "s" : ""}`}
-                >
-                  {alerts.length}
-                </span>
-              )}
-            </a>
-          ))}
-        </nav>
+        <Sidebar
+          hash={hash}
+          alertCount={alerts.length}
+          onboarding={Boolean(onboarding && !onboarding.complete)}
+          onSearch={() => setPalette(true)}
+          onLogout={status.desktop ? undefined : logout}
+        />
         <main className="content">
           {status.desktop && <AutostartProposal refreshKey={hash} />}
           <UpdateBanner desktop={Boolean(status.desktop)} />
@@ -280,6 +286,7 @@ function Home({ status, onChange }: { status: AuthStatus; onChange: () => void }
           )}
         </main>
       </div>
+      {palette && <CommandPalette commands={commands} onClose={() => setPalette(false)} />}
     </div>
   );
 }

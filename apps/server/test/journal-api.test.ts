@@ -182,4 +182,13 @@ describe("tableau de bord", () => {
     expect(res.json.latest).toHaveLength(5);
     expect(res.json.latest.map((d: { subject: string }) => d.subject)).not.toContain("Vieille facture");
   });
+
+  test("emails du jour par Catégorie (rangés ou simulés), la plus fournie d'abord", async () => {
+    const a = await seeded();
+    const res = await a.call("GET", "/api/dashboard");
+    expect(res.json.categoriesToday).toEqual([
+      { path: "Pro > Factures", count: 2 },
+      { path: "Newsletters", count: 1 },
+    ]);
+  });
 });
