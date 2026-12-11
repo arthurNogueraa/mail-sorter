@@ -65,7 +65,7 @@ jobs:
         include:
           - {
               name: macOS arm64,
-              runner: macos-14,
+              runner: macos-15,
               target: aarch64-apple-darwin,
               bundles: "app,dmg",
               macos: true,
@@ -124,7 +124,9 @@ jobs:
         if: matrix.linux
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libfuse2
+          # linuxdeploy est lui-même une AppImage : sans FUSE (runners arm64), il s'extrait au lieu de se monter.
+          echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"
       - uses: taiki-e/install-action@v2
         with:
           tool: tauri-cli
@@ -158,13 +160,22 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
+          # Sans signature Apple, une identité vide ferait échouer codesign : on signe « ad hoc » (-), sans
+          # certificat, minimum requis pour lancer l'app sur un Mac Apple Silicon.
+          if [ "${{ matrix.macos == true }}" = "true" ] && [ -z "${APPLE_SIGNING_IDENTITY}" ]; then
+            export APPLE_SIGNING_IDENTITY=-
+            unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
+          elif [ -z "${APPLE_SIGNING_IDENTITY}" ]; then
+            unset APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
+          fi
           updater=()
           if [ -n "${TAURI_SIGNING_PRIVATE_KEY}" ]; then
             updater=(--config '{"bundle":{"createUpdaterArtifacts":true}}')
           else
             echo "::warning::TAURI_SIGNING_PRIVATE_KEY absent : pas d'artefacts de mise à jour signés."
           fi
-          cargo tauri build --target "${{ matrix.target }}" --bundles "${{ matrix.bundles }}" "${updater[@]}"
+          # --verbose : en cas d'échec d'empaquetage, la cause de l'outil sous-jacent apparaît dans le journal.
+          cargo tauri build --verbose --target "${{ matrix.target }}" --bundles "${{ matrix.bundles }}" "${updater[@]}"
 
       - name: Fichiers à publier
         id: files

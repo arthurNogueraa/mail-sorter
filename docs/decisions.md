@@ -224,3 +224,7 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | `set-version` exige que le champ existe, pas qu'il change | Le tag peut égaler la version déjà inscrite (0.1.0) ; seul un champ absent signale une erreur. |
 | Le test de Planification réessaie quand la base est verrouillée | Au démarrage, le serveur verrouille la base pour sa copie et ses migrations : en CI, la lecture concurrente échouait. |
 | Première Release publiée en v0.1.1 ; brouillon et tag v0.1.0 supprimés | La v0.1.0 avait échoué avant toute publication. Un nouveau tag évite de réécrire un tag déjà poussé. |
+| Runner macOS arm64 : `macos-15` | GitHub ne fournit plus `macos-14`. |
+| Signature macOS « ad hoc » (`-`) tant que la signature Apple est désactivée | Une identité vide faisait échouer codesign. La signature ad hoc ne demande aucun certificat et suffit pour lancer l'app sur Apple Silicon. |
+| AppImage : `libfuse2` + `APPIMAGE_EXTRACT_AND_RUN=1`, build Tauri en `--verbose` | linuxdeploy, lui-même distribué en AppImage, échouait sans FUSE sur le runner arm64. Le mode verbeux rend la cause lisible si l'empaquetage échoue encore. |
+| v0.1.1 abandonnée (brouillon et tag supprimés), Release en v0.1.2 | Trois builds de l'app avaient échoué ; rien n'avait été publié. |
