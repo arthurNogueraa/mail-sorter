@@ -53,6 +53,8 @@ export type ProfileContent = ModelRef & {
 
 export type PinnedExample = {
   sourceId?: number | null;
+  /** Correction faite depuis l'Activité (« Ranger ailleurs ») : décision d'origine. */
+  decisionId?: number | null;
   email: { from: string; subject: string; date: string; text: string };
   labels: string[];
 };
@@ -150,6 +152,7 @@ export const profileContentSchema = modelRef.extend({
     .array(
       z.object({
         sourceId: z.number().int().nullable().optional(),
+        decisionId: z.number().int().nullable().optional(),
         email: z.object({ from: z.string(), subject: z.string(), date: z.string(), text: z.string() }),
         labels: z.array(z.string()),
       }),

@@ -51,9 +51,9 @@ test("Activité : résumé, Boîtes, filtres, recherche, clavier, Pourquoi, annu
   await expect(rows.nth(1)).toHaveAttribute("aria-current", "true");
 
   // Filtres et recherche.
-  await list.getByRole("button", { name: "À vérifier" }).click();
+  await list.getByRole("button", { name: "À vérifier", exact: true }).click();
   await expect(list).toContainText("Aucun email dans cette vue.");
-  await list.getByRole("button", { name: "Rangés" }).click();
+  await list.getByRole("button", { name: "Rangés", exact: true }).click();
   await expect(rows).toHaveCount(2);
   await page.keyboard.press("/");
   await page.keyboard.type("janvier");
@@ -76,7 +76,7 @@ test("Activité : résumé, Boîtes, filtres, recherche, clavier, Pourquoi, annu
   expect(await subjectsE2E(gm, "INBOX")).toEqual(["Facture janvier"]);
 
   // Après l'annulation, l'UI propose d'ajouter la correction au Banc d'essai avec les bonnes Catégories.
-  await list.getByRole("button", { name: "Tout" }).click();
+  await list.getByRole("button", { name: "Tout", exact: true }).click();
   await rows.first().click();
   await expect(detail).toContainText("annulée");
   const correction = detail.getByRole("form", { name: "Ajouter au Jeu de données" });

@@ -175,6 +175,10 @@ export const decisions = sqliteTable("decisions", {
   undoneAt: text("undone_at"),
   /** Message envoyé au modèle, tel quel (déjà masqué si l'option est active) ; purgé avec le journal. */
   prompt: text("prompt"),
+  /** « Ranger ailleurs » : date de la correction par l'utilisateur. */
+  correctedAt: text("corrected_at"),
+  /** État avant la correction (JSON : statut, Catégories, Action, destination), pour l'annuler. */
+  correctionPrevious: text("correction_previous"),
 });
 
 /** Événements d'une Boîte (ex. UIDVALIDITY changée). */

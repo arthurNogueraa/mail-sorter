@@ -44,6 +44,7 @@ type Row = {
   destination: string | null;
   undone_at: string | null;
   prompt: string | null;
+  corrected_at: string | null;
 };
 
 const view = (r: Row) => ({
@@ -66,6 +67,7 @@ const view = (r: Row) => ({
   createdAt: r.created_at,
   destination: r.destination,
   undoneAt: r.undone_at,
+  correctedAt: r.corrected_at,
 });
 
 const SELECT = "SELECT d.*, m.name AS mailbox_name FROM decisions d JOIN mailboxes m ON m.id = d.mailbox_id";

@@ -12,7 +12,14 @@ import { Providers } from "./screens/Providers";
 import { SettingsScreen } from "./screens/Settings";
 import { SurveillanceScreen } from "./screens/Surveillance";
 import { UpdateBanner } from "./screens/Updates";
-import { type Command, CommandPalette, navigationCommands, Sidebar, usePaletteShortcut } from "./shell";
+import {
+  type Command,
+  CommandPalette,
+  navigationCommands,
+  ScreenCommands,
+  Sidebar,
+  usePaletteShortcut,
+} from "./shell";
 
 type ErrorBody = { error?: string; totpRequired?: boolean };
 
@@ -212,7 +219,9 @@ function Home({ status, onChange }: { status: AuthStatus; onChange: () => void }
   const go = (h: string) => () => {
     window.location.hash = h;
   };
+  const [screenCommands, setScreenCommands] = useState<Command[]>([]);
   const commands: Command[] = [
+    ...screenCommands,
     ...navigationCommands(),
     { id: "add-mailbox", label: "Ajouter une Boîte", hint: "Action", run: go("#/boites") },
     { id: "new-profile", label: "Nouveau Profil", hint: "Action", run: go("#/profils") },
@@ -249,39 +258,41 @@ function Home({ status, onChange }: { status: AuthStatus; onChange: () => void }
           onSearch={() => setPalette(true)}
           onLogout={status.desktop ? undefined : logout}
         />
-        <main className="content">
-          {status.desktop && <AutostartProposal refreshKey={hash} />}
-          <UpdateBanner desktop={Boolean(status.desktop)} />
-          {alerts.length > 0 && hash !== "#/surveillance" && (
-            <div
-              className={`banner ${alerts.some((a) => a.severity === "error") ? "error" : ""}`}
-              role="alert"
-            >
-              {alerts[0]?.message}
-              {alerts.length > 1 && ` (et ${alerts.length - 1} autre${alerts.length > 2 ? "s" : ""})`}{" "}
-              <a href="#/surveillance">Voir</a>
-            </div>
-          )}
-          {hash === "#/demarrage" ? (
-            <OnboardingScreen onChange={loadOnboarding} />
-          ) : hash === "#/surveillance" ? (
-            <SurveillanceScreen />
-          ) : hash === "#/profils" ? (
-            <Profiles />
-          ) : hash === "#/fournisseurs" ? (
-            <Providers />
-          ) : hash === "#/boites" ? (
-            <Mailboxes />
-          ) : hash === "#/banc" ? (
-            <BenchScreen />
-          ) : hash === "#/reglages" ? (
-            <SettingsScreen totp={status.totpEnabled} desktop={status.desktop} onRestored={onChange} />
-          ) : hash === "#/securite" ? (
-            <Security status={status} onChange={onChange} />
-          ) : (
-            <ActivityScreen />
-          )}
-        </main>
+        <ScreenCommands.Provider value={setScreenCommands}>
+          <main className="content">
+            {status.desktop && <AutostartProposal refreshKey={hash} />}
+            <UpdateBanner desktop={Boolean(status.desktop)} />
+            {alerts.length > 0 && hash !== "#/surveillance" && (
+              <div
+                className={`banner ${alerts.some((a) => a.severity === "error") ? "error" : ""}`}
+                role="alert"
+              >
+                {alerts[0]?.message}
+                {alerts.length > 1 && ` (et ${alerts.length - 1} autre${alerts.length > 2 ? "s" : ""})`}{" "}
+                <a href="#/surveillance">Voir</a>
+              </div>
+            )}
+            {hash === "#/demarrage" ? (
+              <OnboardingScreen onChange={loadOnboarding} />
+            ) : hash === "#/surveillance" ? (
+              <SurveillanceScreen />
+            ) : hash === "#/profils" ? (
+              <Profiles />
+            ) : hash === "#/fournisseurs" ? (
+              <Providers />
+            ) : hash === "#/boites" ? (
+              <Mailboxes />
+            ) : hash === "#/banc" ? (
+              <BenchScreen />
+            ) : hash === "#/reglages" ? (
+              <SettingsScreen totp={status.totpEnabled} desktop={status.desktop} onRestored={onChange} />
+            ) : hash === "#/securite" ? (
+              <Security status={status} onChange={onChange} />
+            ) : (
+              <ActivityScreen />
+            )}
+          </main>
+        </ScreenCommands.Provider>
       </div>
       {palette && <CommandPalette commands={commands} onClose={() => setPalette(false)} />}
     </div>

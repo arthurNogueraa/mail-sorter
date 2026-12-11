@@ -1,6 +1,6 @@
 // Coquille de l'app : barre latérale à 4 entrées (Activité, Règles de tri, Boîtes, Réglages), Catégories du
 // jour, état du tri, et palette de commandes ⌘K pour aller partout au clavier.
-import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import { Icon, type IconName } from "./icons";
 import { type SortingStatus, sortingStatus } from "./sorting-status";
@@ -155,6 +155,9 @@ export function Sidebar({
 }
 
 export type Command = { id: string; label: string; hint?: string; run: () => void };
+
+/** Un écran publie ici ses commandes du moment (ex. « Ranger dans … » pour l'email choisi). */
+export const ScreenCommands = createContext<(commands: Command[]) => void>(() => {});
 
 /** Commandes de la palette : tous les écrans, plus les actions passées en paramètre. */
 export function navigationCommands(): Command[] {

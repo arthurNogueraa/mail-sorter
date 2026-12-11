@@ -1300,3 +1300,33 @@ fieldset.segmented {
   white-space: nowrap;
   flex: none;
 }
+.move-to h3 {
+  margin-top: 14px;
+}
+.move-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.move-buttons button {
+  padding: 4px 10px;
+  font-size: 0.85rem;
+}
+.move-buttons button kbd {
+  font-size: 0.65rem;
+  padding: 1px 4px;
+  background: transparent;
+}
+.move-buttons button:not(.secondary) kbd {
+  color: inherit;
+  border-color: color-mix(in srgb, currentColor 40%, transparent);
+}
+.move-buttons button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  opacity: 1;
+}
+.corrected {
+  justify-self: start;
+  margin: 2px 0;
+}

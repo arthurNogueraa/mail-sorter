@@ -2,10 +2,11 @@
 // échec), panneau « Pourquoi » avec la justification et les scores, navigation au clavier (j/k, /, u).
 // Remplace l'ancien Tableau de bord et l'ancien Journal.
 import { count } from "@mail-sorter/core";
-import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type FormEvent, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { type ActionView, formatDate, STATUS_LABELS } from "../format";
 import { Icon } from "../icons";
+import { ScreenCommands } from "../shell";
 import { useToast } from "../toast";
 import { AddToDataset } from "./Bench";
 import { type Costs, dollars } from "./Costs";
@@ -20,6 +21,7 @@ type Decision = {
   scores: Record<string, number>;
   action: (ActionView & { reason?: string }) | null;
   createdAt: string;
+  correctedAt: string | null;
 };
 type Detail = Decision & {
   justification: string;
@@ -90,6 +92,9 @@ export function ActivityScreen() {
   const [costs, setCosts] = useState<Costs | null>(null);
   const search = useRef<HTMLInputElement>(null);
   const toast = useToast();
+  const [detail, setDetail] = useState<Detail | null>(null);
+  const [busy, setBusy] = useState(false);
+  const setCommands = useContext(ScreenCommands);
 
   const load = useCallback(async () => {
     const params = new URLSearchParams(viewQuery(view));
@@ -116,7 +121,76 @@ export function ActivityScreen() {
     return () => clearInterval(t);
   }, [load]);
 
-  // Clavier : j/↓ et k/↑ pour naviguer, / pour chercher. Ignoré pendant la saisie.
+  const reloadDetail = useCallback(async () => {
+    if (!selected) return setDetail(null);
+    const r = await api<Detail>("GET", `/api/decisions/${selected}`);
+    setDetail(r.status === 200 ? r.data : null);
+  }, [selected]);
+  useEffect(() => {
+    setDetail(null);
+    void reloadDetail();
+  }, [reloadDetail]);
+
+  /** Catégories du Profil, dans l'ordre de l'arbre : les 9 premières répondent aux touches 1 à 9. */
+  const categories = useMemo(
+    () => (detail ? Object.entries(detail.categoryPaths).map(([id, path]) => ({ id, path })) : []),
+    [detail],
+  );
+
+  /** « Ranger ailleurs » : déplace l'email, mémorise la correction ; « Annuler » rétablit tout. */
+  const correct = useCallback(
+    async (categoryId: string | null) => {
+      if (!detail || busy) return;
+      const id = detail.id;
+      setBusy(true);
+      const r = await api<{ error?: string }>("POST", `/api/decisions/${id}/correct`, { categoryId });
+      setBusy(false);
+      await Promise.all([load(), reloadDetail()]);
+      if (r.status !== 200) return toast.show({ text: `Impossible de ranger : ${r.data.error}` });
+      const name = categoryId ? (detail.categoryPaths[categoryId] ?? categoryId) : "la boîte de réception";
+      toast.show({
+        text: `Rangé dans ${name}. mail-sorter s'en souviendra pour les prochains tris.`,
+        action: {
+          label: "Annuler",
+          run: () =>
+            void api<{ error?: string }>("POST", `/api/decisions/${id}/correct/undo`).then(async (u) => {
+              await Promise.all([load(), reloadDetail()]);
+              toast.show({
+                text: u.status === 200 ? "Correction annulée." : `Annulation impossible : ${u.data.error}`,
+              });
+            }),
+        },
+      });
+    },
+    [detail, busy, load, reloadDetail, toast],
+  );
+  const suggestion = detail ? Object.entries(detail.scores).sort((a, b) => b[1] - a[1])[0]?.[0] : undefined;
+
+  // Palette ⌘K : « Ranger dans … » pour l'email choisi.
+  useEffect(() => {
+    setCommands(
+      detail
+        ? [
+            ...categories.map((c) => ({
+              id: `correct-${c.id}`,
+              label: `Ranger dans ${c.path}`,
+              hint: "Email choisi",
+              run: () => void correct(c.id),
+            })),
+            {
+              id: "correct-stay",
+              label: "Laisser dans la boîte de réception",
+              hint: "Email choisi",
+              run: () => void correct(null),
+            },
+          ]
+        : [],
+    );
+    return () => setCommands([]);
+  }, [detail, categories, correct, setCommands]);
+
+  // Clavier : j/↓ et k/↑ pour naviguer, / pour chercher, 1 à 9 pour ranger, 0 pour laisser en place,
+  // Entrée pour accepter la suggestion d'un email à vérifier. Ignoré pendant la saisie.
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
@@ -132,11 +206,27 @@ export function ActivityScreen() {
       } else if (e.key === "/") {
         e.preventDefault();
         search.current?.focus();
+      } else if (/^[1-9]$/.test(e.key) && categories[Number(e.key) - 1]) {
+        e.preventDefault();
+        void correct(categories[Number(e.key) - 1]?.id ?? null);
+      } else if (e.key === "0") {
+        e.preventDefault();
+        void correct(null);
+      } else if (
+        e.key === "Enter" &&
+        // Sur un bouton ou un lien, Entrée garde son rôle (sauf sur une ligne de la liste).
+        (!t.closest("button, a") || t.closest(".decision-row")) &&
+        detail &&
+        destinationOf(detail).tone === "review" &&
+        suggestion
+      ) {
+        e.preventDefault();
+        void correct(suggestion);
       }
     };
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
-  }, [rows, selected]);
+  }, [rows, selected, categories, correct, detail, suggestion]);
 
   // La ligne choisie reste visible quand on navigue au clavier.
   useEffect(() => {
@@ -264,10 +354,23 @@ export function ActivityScreen() {
               })}
             </ul>
             <p className="kbd-help muted">
-              <kbd>j</kbd> <kbd>k</kbd> naviguer · <kbd>/</kbd> rechercher · <kbd>⌘K</kbd> tout le reste
+              <kbd>j</kbd> <kbd>k</kbd> naviguer · <kbd>1</kbd>–<kbd>9</kbd> ranger · <kbd>0</kbd> laisser en
+              place · <kbd>↵</kbd> accepter la suggestion · <kbd>/</kbd> rechercher · <kbd>⌘K</kbd> tout
             </p>
           </section>
-          {selected && <DecisionPanel key={selected} id={selected} onChanged={load} onToast={toast.show} />}
+          {selected && (
+            <DecisionPanel
+              key={selected}
+              d={detail}
+              categories={categories}
+              suggestion={suggestion}
+              busy={busy}
+              onCorrect={correct}
+              onReload={reloadDetail}
+              onChanged={load}
+              onToast={toast.show}
+            />
+          )}
         </div>
       )}
       {toast.view}
@@ -276,31 +379,37 @@ export function ActivityScreen() {
 }
 
 function DecisionPanel({
-  id,
+  d,
+  categories,
+  suggestion,
+  busy,
+  onCorrect,
+  onReload,
   onChanged,
   onToast,
 }: {
-  id: number;
+  d: Detail | null;
+  categories: { id: string; path: string }[];
+  suggestion: string | undefined;
+  busy: boolean;
+  onCorrect: (categoryId: string | null) => Promise<void>;
+  onReload: () => Promise<void>;
   onChanged: () => Promise<void>;
   onToast: (t: { text: string }) => void;
 }) {
-  const [d, setD] = useState<Detail | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [undone, setUndone] = useState(false);
-  const reload = useCallback(async () => setD((await api<Detail>("GET", `/api/decisions/${id}`)).data), [id]);
-  useEffect(() => {
-    void reload();
-  }, [reload]);
   const scores = useMemo(() => (d ? Object.entries(d.scores).sort((a, b) => b[1] - a[1]) : []), [d]);
   if (!d) return <aside className="decision-panel" aria-label="Détail de la décision" />;
   async function undo() {
-    const r = await api<{ ok?: boolean; error?: string }>("POST", `/api/decisions/${id}/undo`);
+    if (!d) return;
+    const r = await api<{ ok?: boolean; error?: string }>("POST", `/api/decisions/${d.id}/undo`);
     setConfirm(false);
     if (r.status === 200) {
       setUndone(true);
       onToast({ text: "Rangement annulé : l'email est revenu dans son dossier d'origine." });
     } else onToast({ text: `Échec de l'annulation : ${r.data.error}` });
-    await reload();
+    await onReload();
     await onChanged();
   }
   const dest = destinationOf(d);
@@ -321,6 +430,42 @@ function DecisionPanel({
           <strong>{dest.label}</strong>
         )}
       </p>
+
+      {d.correctedAt && <p className="tag ok corrected">Corrigé par vous</p>}
+
+      {d.status !== "undone" && d.status !== "moved_by_user" && categories.length > 0 && (
+        <section className="move-to" aria-label="Ranger ailleurs">
+          <h3>{dest.tone === "review" ? "Où le ranger ?" : "Pas au bon endroit ?"}</h3>
+          <div className="move-buttons">
+            {categories.map((c, i) => {
+              const current = d.retained[0]?.id === c.id && d.action?.kind === "move";
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  className={c.id === suggestion && dest.tone === "review" ? "" : "secondary"}
+                  aria-pressed={current}
+                  disabled={busy || current}
+                  title={c.path}
+                  onClick={() => void onCorrect(c.id)}
+                >
+                  {i < 9 && <kbd>{i + 1}</kbd>}
+                  {c.path.split(" > ").at(-1)}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              className="secondary"
+              disabled={busy || (d.action?.kind === "stay" && dest.tone !== "review")}
+              onClick={() => void onCorrect(null)}
+            >
+              <kbd>0</kbd>
+              Laisser dans la boîte
+            </button>
+          </div>
+        </section>
+      )}
 
       {d.justification && (
         <>

@@ -39,6 +39,7 @@ import { testImapConnection } from "./mailboxes/imap-connection";
 import { MailboxService } from "./mailboxes/mailbox-service";
 import { isStep, Onboarding } from "./onboarding";
 import { BackfillService } from "./passages/backfill-service";
+import { CorrectionService } from "./passages/correction-service";
 import { PassageService, profileProviders } from "./passages/passage-service";
 import { ProfileService } from "./profiles/profile-service";
 import { ProfileTransfer } from "./profiles/profile-transfer";
@@ -270,6 +271,7 @@ export function createServer({
     budgetBlock: (ids) => costs.blockedBy(ids),
   });
   const backfills = new BackfillService(db, passages, now);
+  const corrections = new CorrectionService(db, passages, profiles, now ?? Date.now);
   /** Budget atteint pour un Fournisseur du Profil actif de la Boîte : le créneau est sauté. */
   const mailboxBudgetBlock = (mailboxId: number) => {
     const profileId = mailboxes.get(mailboxId)?.profile?.id;
@@ -567,6 +569,30 @@ export function createServer({
     const decision = journal.get(id);
     if (!decision) return c.json({ error: "Décision introuvable." }, 404);
     const q = await viaQueue(decision.mailbox.id, () => passages.undo(id));
+    if (!q.ok) return c.json({ error: q.error }, 409);
+    return q.value.ok ? c.json({ ok: true }) : c.json({ error: q.value.error }, q.value.status);
+  });
+  // « Ranger ailleurs » depuis l'Activité, et son annulation.
+  app.post("/api/decisions/:id/correct", async (c) => {
+    const id = Number(c.req.param("id"));
+    const decision = journal.get(id);
+    if (!decision) return c.json({ error: "Décision introuvable." }, 404);
+    const body = (await c.req.json().catch(() => ({}))) as { categoryId?: unknown };
+    if (body.categoryId !== null && typeof body.categoryId !== "string")
+      return c.json(
+        { error: "« categoryId » attendu (identifiant de Catégorie, ou null pour rester)." },
+        400,
+      );
+    const categoryId = body.categoryId;
+    const q = await viaQueue(decision.mailbox.id, () => corrections.correct(id, categoryId));
+    if (!q.ok) return c.json({ error: q.error }, 409);
+    return q.value.ok ? c.json({ ok: true }) : c.json({ error: q.value.error }, q.value.status);
+  });
+  app.post("/api/decisions/:id/correct/undo", async (c) => {
+    const id = Number(c.req.param("id"));
+    const decision = journal.get(id);
+    if (!decision) return c.json({ error: "Décision introuvable." }, 404);
+    const q = await viaQueue(decision.mailbox.id, () => corrections.undo(id));
     if (!q.ok) return c.json({ error: q.error }, 409);
     return q.value.ok ? c.json({ ok: true }) : c.json({ error: q.value.error }, q.value.status);
   });

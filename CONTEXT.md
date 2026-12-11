@@ -55,7 +55,7 @@ Un état figé d'un Profil de décision, créé à chaque modification ; Compara
 _À éviter_ : révision, historique
 
 **Exemple épinglé** :
-Un email étiqueté d'un Jeu de données que le Profil montre au modèle comme modèle de réponse ; il est exclu de l'évaluation de ce Profil.
+Un email étiqueté (d'un Jeu de données, ou issu d'une Correction) que le Profil montre au modèle comme modèle de réponse ; il est exclu de l'évaluation de ce Profil.
 _À éviter_ : few-shot, échantillon
 
 **Catégorie** :
@@ -77,6 +77,14 @@ _À éviter_ : opération
 **Annulation** :
 Le retour d'un email dans son dossier d'origine, demandé par l'administrateur après une Action ; l'email n'est plus jamais traité automatiquement.
 _À éviter_ : undo, rollback
+
+**Correction** :
+Le rangement d'un email dans une autre Catégorie, décidé par l'utilisateur depuis l'Activité (« Ranger ailleurs ») : l'email est déplacé et devient un Exemple épinglé du Profil. Elle s'annule comme elle se fait.
+_À éviter_ : reclassement, override
+
+**À vérifier** :
+Un email laissé en place parce qu'aucune Catégorie n'atteint le seuil : celui dont l'avis de l'utilisateur améliore le plus le tri.
+_À éviter_ : incertain, en attente
 
 **Mode simulation** :
 État d'une Boîte où les décisions sont journalisées sans qu'aucune Action ne soit exécutée.

@@ -245,3 +245,6 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | « À vérifier » = laissé en place faute de certitude (score sous le seuil) | C'est exactement l'email sur lequel l'avis de l'utilisateur améliore le tri. |
 | Détail des coûts déplacé dans Fournisseurs, résumé du mois dans l'Activité | Les coûts se lisent à côté des prix et budgets qui les expliquent ; l'accueil garde l'essentiel. |
 | Filtres avancés du Journal retirés de l'interface (gardés dans l'API) | Les vues et la recherche couvrent l'usage courant d'un public non technique. |
+| Correction : dossier calculé par la Stratégie de la Version courante, email relu avant tout déplacement | Corriger = « ce que le tri aurait dû faire » ; jamais de déplacement à l'aveugle d'un email déplacé entre-temps. |
+| Une correction devient un Exemple épinglé (au plus 20 par Profil) et crée une Version | Le tri apprend des corrections sans prompt illimité ; l'historique des Versions reste exact. |
+| L'Annulation d'une correction rétablit l'état d'avant la première correction | Un seul geste pour revenir au point de départ, même après plusieurs corrections. |
