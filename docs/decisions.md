@@ -253,3 +253,5 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | Serveur IMAP déduit de l'adresse pour les fournisseurs courants (liste fixe dans l'interface) | L'utilisateur saisit adresse et mot de passe ; une liste locale n'envoie l'adresse nulle part (pas d'autoconfiguration réseau). |
 | Enregistrer une Boîte exige un test de connexion réussi dans l'interface | Une Boîte enregistrée fonctionne ; le certificat est épinglé au passage. |
 | Réglages en sections à adresse propre, un bouton Enregistrer par section (pas d'enregistrement automatique) | Liens partageables et retour arrière ; un réglage aux effets réels (fuseau, rétention) se valide explicitement. |
+| Premier lancement dans l'ordre Boîte → modèle de langage → règles → aperçu → activation | On part de ce que l'utilisateur connaît (son adresse email) ; l'aperçu sur ses vrais emails précède toute activation. |
+| Aperçu sans aucune écriture (ni déplacement, ni décision), au plus 20 emails | Juger le tri avant d'activer, sans polluer l'Activité ; le coût des appels reste borné et annoncé. |

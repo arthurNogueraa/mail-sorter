@@ -1780,3 +1780,175 @@ button.danger-link {
     white-space: nowrap;
   }
 }
+
+/* ───── Premiers pas ───── */
+.onboarding {
+  display: grid;
+  gap: 20px;
+  max-width: 1040px;
+}
+.onboarding .page-head progress.thin {
+  margin-top: 10px;
+}
+.onboarding-body {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+.stepper {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  position: sticky;
+  top: 16px;
+}
+.stepper li {
+  display: grid;
+  grid-template-columns: 26px 1fr;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+}
+.stepper li > button {
+  grid-column: 2;
+  justify-self: start;
+}
+.stepper li[aria-current="step"] {
+  background: var(--accent-soft);
+}
+.stepper .bullet {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 0.78rem;
+  font-weight: 600;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  background: var(--panel);
+}
+.stepper li[aria-current="step"] .bullet {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.stepper li.done .bullet {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--ok) 15%, transparent);
+  color: var(--ok);
+}
+.stepper .what button.link {
+  color: var(--ink);
+}
+.stepper li.done .what button.link {
+  color: var(--muted);
+}
+.onboarding-step {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.step-intro h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+.step-intro p {
+  margin: 4px 0 0;
+  max-width: 640px;
+}
+.template-cards {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 8px;
+}
+.template-cards legend {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.template-card {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-weight: 400;
+  cursor: pointer;
+}
+.template-card:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.template-card input {
+  margin-top: 3px;
+}
+.preview {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  display: grid;
+  gap: 6px;
+}
+.preview h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 0.95rem;
+}
+.preview-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.preview-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  padding: 8px 12px;
+}
+.preview-list li + li {
+  border-top: 1px solid var(--line);
+}
+.preview-list .subject {
+  display: grid;
+  min-width: 0;
+}
+.preview-list .dest {
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+.preview-list .dest.stay {
+  color: var(--muted);
+}
+.preview-list .dest.failed {
+  color: var(--err);
+}
+.preview-list .why-line {
+  grid-column: 1 / -1;
+}
+.done-card {
+  border-left: 3px solid var(--ok);
+}
+@media (max-width: 860px) {
+  .onboarding-body {
+    grid-template-columns: 1fr;
+  }
+  .stepper {
+    position: static;
+  }
+}
+.brand-mark {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--accent);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--accent) 40%, transparent);
+}

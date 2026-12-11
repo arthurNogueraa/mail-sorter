@@ -22,7 +22,15 @@ describe("assistant de premier lancement", () => {
   test("progression déduite des données ; une étape sautée peut être reprise", async () => {
     app = await startSignedInApp();
     let o = (await app.call("GET", "/api/onboarding")).json;
-    expect(o).toMatchObject({ complete: false, dismissed: false, current: "provider" });
+    // L'ordre part de ce que l'utilisateur connaît : sa Boîte d'abord, puis le modèle de langage.
+    expect(o).toMatchObject({ complete: false, dismissed: false, current: "mailbox" });
+    expect(o.steps.map((s: { id: string }) => s.id)).toEqual([
+      "account",
+      "mailbox",
+      "provider",
+      "profile",
+      "activation",
+    ]);
     expect(statuses(o)).toEqual({
       account: "done",
       provider: "todo",
@@ -31,11 +39,11 @@ describe("assistant de premier lancement", () => {
       activation: "todo",
     });
 
-    o = (await app.call("POST", "/api/onboarding/skip", { step: "provider" })).json;
-    expect(o.current).toBe("mailbox");
-    expect(statuses(o).provider).toBe("skipped");
-    o = (await app.call("POST", "/api/onboarding/resume", { step: "provider" })).json;
+    o = (await app.call("POST", "/api/onboarding/skip", { step: "mailbox" })).json;
     expect(o.current).toBe("provider");
+    expect(statuses(o).mailbox).toBe("skipped");
+    o = (await app.call("POST", "/api/onboarding/resume", { step: "mailbox" })).json;
+    expect(o.current).toBe("mailbox");
     expect((await app.call("POST", "/api/onboarding/skip", { step: "inconnue" })).status).toBe(400);
 
     await app.call("POST", "/api/providers", {

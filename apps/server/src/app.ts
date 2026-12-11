@@ -41,6 +41,7 @@ import { isStep, Onboarding } from "./onboarding";
 import { BackfillService } from "./passages/backfill-service";
 import { CorrectionService } from "./passages/correction-service";
 import { PassageService, profileProviders } from "./passages/passage-service";
+import { PreviewService } from "./passages/preview-service";
 import { ProfileService } from "./profiles/profile-service";
 import { ProfileTransfer } from "./profiles/profile-transfer";
 import type { ProviderClient, ProviderConnection } from "./providers/provider-client";
@@ -272,6 +273,7 @@ export function createServer({
   });
   const backfills = new BackfillService(db, passages, now);
   const corrections = new CorrectionService(db, passages, profiles, now ?? Date.now);
+  const previews = new PreviewService(db, passages, profiles, providers);
   /** Budget atteint pour un Fournisseur du Profil actif de la Boîte : le créneau est sauté. */
   const mailboxBudgetBlock = (mailboxId: number) => {
     const profileId = mailboxes.get(mailboxId)?.profile?.id;
@@ -571,6 +573,13 @@ export function createServer({
     const q = await viaQueue(decision.mailbox.id, () => passages.undo(id));
     if (!q.ok) return c.json({ error: q.error }, 409);
     return q.value.ok ? c.json({ ok: true }) : c.json({ error: q.value.error }, q.value.status);
+  });
+  // Aperçu du tri sur les derniers emails, sans rien déplacer ni enregistrer (premier lancement).
+  app.post("/api/mailboxes/:id/preview", async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { profileId?: unknown; limit?: unknown };
+    if (typeof body.profileId !== "number") return c.json({ error: "« profileId » attendu." }, 400);
+    const r = await previews.preview(Number(c.req.param("id")), body.profileId, Number(body.limit ?? 10));
+    return r.ok ? c.json({ folder: r.folder, items: r.items }) : c.json({ error: r.error }, r.status);
   });
   // « Ranger ailleurs » depuis l'Activité, et son annulation.
   app.post("/api/decisions/:id/correct", async (c) => {

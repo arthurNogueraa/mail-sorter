@@ -1,12 +1,16 @@
 import type { Database } from "bun:sqlite";
 import type { Settings } from "./settings";
 
+/**
+ * Étapes dans l'ordre de ce que l'utilisateur connaît : son compte email d'abord, puis le modèle de langage,
+ * les règles de tri, et enfin l'aperçu sur ses derniers emails avant l'activation en Mode simulation.
+ */
 export const ONBOARDING_STEPS = [
-  { id: "account", label: "Compte administrateur" },
-  { id: "provider", label: "Fournisseur" },
+  { id: "account", label: "Compte" },
   { id: "mailbox", label: "Boîte" },
-  { id: "profile", label: "Profil" },
-  { id: "activation", label: "Activation en Mode simulation" },
+  { id: "provider", label: "Modèle de langage" },
+  { id: "profile", label: "Règles de tri" },
+  { id: "activation", label: "Aperçu et activation" },
 ] as const;
 export type StepId = (typeof ONBOARDING_STEPS)[number]["id"];
 export type OnboardingView = {

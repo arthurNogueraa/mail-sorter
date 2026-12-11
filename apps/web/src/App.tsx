@@ -91,10 +91,11 @@ function Setup({ onDone }: { onDone: () => void }) {
   return (
     <main className="center">
       <form className="card" onSubmit={submit}>
+        <span className="brand-mark" aria-hidden="true" />
         <h1>Bienvenue dans mail-sorter</h1>
         <p className="muted">
-          Saisissez le code de configuration affiché dans les logs du serveur, puis choisissez le mot de passe
-          administrateur.
+          Créez le compte qui protège l'accès à l'application. Le code de configuration s'affiche au démarrage
+          du serveur, dans le terminal ou les journaux Docker (<code>docker compose logs</code>).
         </p>
         <label>
           Code de configuration

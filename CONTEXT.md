@@ -86,6 +86,10 @@ _À éviter_ : reclassement, override
 Un email laissé en place parce qu'aucune Catégorie n'atteint le seuil : celui dont l'avis de l'utilisateur améliore le plus le tri.
 _À éviter_ : incertain, en attente
 
+**Aperçu** :
+Le classement, par un Profil, des derniers emails d'une Boîte avant son activation : rien n'est déplacé ni enregistré, seuls les appels au modèle ont lieu.
+_À éviter_ : prévisualisation, test à blanc
+
 **Mode simulation** :
 État d'une Boîte où les décisions sont journalisées sans qu'aucune Action ne soit exécutée.
 _À éviter_ : dry-run, test

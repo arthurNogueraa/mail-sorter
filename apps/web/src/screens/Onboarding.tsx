@@ -18,6 +18,25 @@ type MailboxLite = { id: number; name: string; active: boolean; profile: { id: n
 
 const STATUS = { done: "fait", skipped: "passé", todo: "à faire" } as const;
 
+const INTRO: Partial<Record<StepId, { title: string; text: string }>> = {
+  mailbox: {
+    title: "Votre boîte email",
+    text: "Indiquez l'adresse et le mot de passe du compte à trier. mail-sorter s'y connecte en IMAP, comme un logiciel de messagerie.",
+  },
+  provider: {
+    title: "Le modèle de langage",
+    text: "Un modèle de langage lit chaque nouvel email et choisit sa Catégorie. OpenRouter donne accès à de nombreux modèles avec une seule clé ; un modèle local (Ollama, LM Studio) fonctionne aussi.",
+  },
+  profile: {
+    title: "Vos règles de tri",
+    text: "Partez d'un modèle de règles : vous pourrez renommer, ajouter ou retirer des Catégories ensuite.",
+  },
+  activation: {
+    title: "Aperçu, puis activation",
+    text: "Voyez comment vos derniers emails seraient rangés, puis activez le tri en Mode simulation : rien n'est déplacé tant que vous ne l'avez pas décidé.",
+  },
+};
+
 /** Assistant de premier lancement : guide jusqu'à une première Boîte triée en Mode simulation. */
 export function OnboardingScreen({ onChange }: { onChange: () => void }) {
   const [state, setState] = useState<OnboardingState | null>(null);
@@ -54,82 +73,108 @@ export function OnboardingScreen({ onChange }: { onChange: () => void }) {
     }
     await load();
   }
+  const done = state.steps.filter((s) => s.status === "done").length;
+  const intro = shown ? INTRO[shown] : undefined;
 
   return (
-    <>
-      <h1>Premiers pas</h1>
-      <ol className="steps" aria-label="Étapes">
-        {state.steps.map((s) => (
-          <li key={s.id} aria-current={s.id === shown ? "step" : undefined} className={s.status}>
-            <button
-              type="button"
-              className="link"
-              onClick={() => setShown(s.id)}
-              disabled={s.id === "account"}
-            >
-              {s.label}
-            </button>{" "}
-            <span className="muted small">({STATUS[s.status]})</span>
-            {s.status === "skipped" && (
-              <button
-                type="button"
-                className="secondary small"
-                aria-label={`Reprendre l'étape ${s.label}`}
-                onClick={() => post("/api/onboarding/resume", { step: s.id })}
-              >
-                Reprendre
-              </button>
-            )}
-          </li>
-        ))}
-      </ol>
-      {message && <p role="status">{message}</p>}
-      {state.complete ? (
-        <section className="card wide" aria-label="Terminé">
-          <h2>C'est prêt</h2>
-          <p>
-            Votre Boîte est triée en Mode simulation : les décisions apparaissent dans le journal sans
-            qu'aucun email ne soit déplacé. Quittez le Mode simulation depuis l'écran Boîtes quand elles vous
-            conviennent.
+    <div className="onboarding">
+      <header className="page-head">
+        <div>
+          <h1>Premiers pas</h1>
+          <p className="muted">
+            Quelques étapes pour que vos emails se rangent tout seuls. Rien n'est déplacé avant que vous
+            l'ayez décidé.
           </p>
-          <div className="row">
-            <a href="#/journal">Voir le journal</a>
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => post("/api/onboarding/dismiss").then(() => (window.location.hash = "#/"))}
-            >
-              Fermer l'assistant
-            </button>
-          </div>
-        </section>
-      ) : (
-        <>
-          {shown === "provider" && <ProviderForm provider={null} onDone={afterProvider} />}
-          {shown === "mailbox" && <MailboxForm mailbox={null} onDone={load} />}
-          {shown === "profile" && <ProfileStep onDone={load} />}
-          {shown === "activation" && <ActivationStep onDone={load} />}
-          <div className="row">
-            {shown && shown !== "account" && state.steps.find((s) => s.id === shown)?.status === "todo" && (
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => post("/api/onboarding/skip", { step: shown })}
-              >
-                Passer cette étape
-              </button>
-            )}
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => post("/api/onboarding/dismiss").then(() => (window.location.hash = "#/"))}
-            >
-              Terminer plus tard
-            </button>
-          </div>
-        </>
-      )}
-    </>
+          <progress className="thin" max={state.steps.length} value={done} aria-label="Avancement" />
+        </div>
+      </header>
+      <div className="onboarding-body">
+        <ol className="stepper" aria-label="Étapes">
+          {state.steps.map((s, i) => (
+            <li key={s.id} aria-current={s.id === shown ? "step" : undefined} className={s.status}>
+              <span className="bullet" aria-hidden="true">
+                {s.status === "done" ? "✓" : i + 1}
+              </span>
+              <span className="what">
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => setShown(s.id)}
+                  disabled={s.id === "account"}
+                >
+                  {s.label}
+                </button>{" "}
+                <span className="muted small">({STATUS[s.status]})</span>
+              </span>
+              {s.status === "skipped" && (
+                <button
+                  type="button"
+                  className="secondary small"
+                  aria-label={`Reprendre l'étape ${s.label}`}
+                  onClick={() => post("/api/onboarding/resume", { step: s.id })}
+                >
+                  Reprendre
+                </button>
+              )}
+            </li>
+          ))}
+        </ol>
+        <div className="onboarding-step">
+          {message && <p role="status">{message}</p>}
+          {state.complete ? (
+            <section className="card wide done-card" aria-label="Terminé">
+              <h2>C'est prêt</h2>
+              <p>
+                Votre Boîte est triée en Mode simulation : les décisions apparaissent dans l'Activité sans
+                qu'aucun email ne soit déplacé. Corrigez ce qui ne va pas, puis quittez le Mode simulation
+                depuis l'écran Boîtes quand le tri vous convient.
+              </p>
+              <div className="row">
+                <button
+                  type="button"
+                  onClick={() => post("/api/onboarding/dismiss").then(() => (window.location.hash = "#/"))}
+                >
+                  Voir l'Activité
+                </button>
+              </div>
+            </section>
+          ) : (
+            <>
+              {intro && (
+                <div className="step-intro">
+                  <h2>{intro.title}</h2>
+                  <p className="muted">{intro.text}</p>
+                </div>
+              )}
+              {shown === "provider" && <ProviderForm provider={null} onDone={afterProvider} />}
+              {shown === "mailbox" && <MailboxForm mailbox={null} onDone={load} />}
+              {shown === "profile" && <ProfileStep onDone={load} />}
+              {shown === "activation" && <ActivationStep onDone={load} />}
+              <div className="row">
+                {shown &&
+                  shown !== "account" &&
+                  state.steps.find((s) => s.id === shown)?.status === "todo" && (
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => post("/api/onboarding/skip", { step: shown })}
+                    >
+                      Passer cette étape
+                    </button>
+                  )}
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => post("/api/onboarding/dismiss").then(() => (window.location.hash = "#/"))}
+                >
+                  Terminer plus tard
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -173,11 +218,10 @@ function ProfileStep({ onDone }: { onDone: () => void }) {
   }
   return (
     <form className="card wide" aria-label="Profil à partir d'un modèle" onSubmit={submit}>
-      <h2>Profil</h2>
-      <fieldset>
-        <legend>Modèle de Profil</legend>
+      <fieldset className="template-cards">
+        <legend>Modèle de règles</legend>
         {templates.map((t, i) => (
-          <label key={t.id} className="check">
+          <label key={t.id} className="template-card">
             <input type="radio" name="template" value={t.id} defaultChecked={i === 0} />
             <span>
               <strong>{t.name}</strong> : {t.description}
@@ -222,58 +266,146 @@ function ProfileStep({ onDone }: { onDone: () => void }) {
   );
 }
 
+type PreviewItem = {
+  subject: string;
+  from: string;
+  date: string;
+  categories: string[];
+  action: { kind: "move"; folder: string[] } | { kind: "stay"; reason: string } | null;
+  justification: string;
+  error: string | null;
+};
+
+const PREVIEW_SIZE = 10;
+
 function ActivationStep({ onDone }: { onDone: () => void }) {
   const [mailboxes, setMailboxes] = useState<MailboxLite[]>([]);
   const [profiles, setProfiles] = useState<{ id: number; name: string }[]>([]);
+  const [mailboxId, setMailboxId] = useState<number | null>(null);
+  const [profileId, setProfileId] = useState<number | null>(null);
+  const [preview, setPreview] = useState<PreviewItem[] | null>(null);
+  const [previewing, setPreviewing] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    void api<MailboxLite[]>("GET", "/api/mailboxes").then((r) => setMailboxes(r.data));
-    void api<{ id: number; name: string }[]>("GET", "/api/profiles").then((r) => setProfiles(r.data));
+    void api<MailboxLite[]>("GET", "/api/mailboxes").then((r) => {
+      setMailboxes(r.data);
+      setMailboxId(r.data[0]?.id ?? null);
+    });
+    void api<{ id: number; name: string }[]>("GET", "/api/profiles").then((r) => {
+      setProfiles(r.data);
+      setProfileId(r.data.at(-1)?.id ?? null);
+    });
   }, []);
   if (mailboxes.length === 0 || profiles.length === 0) {
-    return <p className="muted">Il faut une Boîte et un Profil pour activer le tri.</p>;
+    return <p className="muted">Il faut une Boîte et des règles de tri pour activer le tri.</p>;
   }
 
-  async function submit(e: FormEvent<HTMLFormElement>) {
+  async function runPreview() {
+    if (!mailboxId || !profileId) return;
+    setPreviewing(true);
+    setError("");
+    const r = await api<{ items: PreviewItem[]; error?: string }>(
+      "POST",
+      `/api/mailboxes/${mailboxId}/preview`,
+      {
+        profileId,
+        limit: PREVIEW_SIZE,
+      },
+    );
+    setPreviewing(false);
+    if (r.status !== 200) return setError(r.data.error ?? "Aperçu impossible.");
+    setPreview(r.data.items);
+  }
+  async function activate(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const f = new FormData(e.currentTarget);
-    const id = Number(f.get("mailbox"));
+    if (!mailboxId || !profileId) return;
     setBusy(true);
     // Toujours en Mode simulation d'abord : rien n'est déplacé tant que l'admin n'a pas vu les décisions.
-    await api("PATCH", `/api/mailboxes/${id}`, { profileId: Number(f.get("profile")), simulation: true });
-    const r = await api<{ error?: string }>("POST", `/api/mailboxes/${id}/activate`);
+    await api("PATCH", `/api/mailboxes/${mailboxId}`, { profileId, simulation: true });
+    const r = await api<{ error?: string }>("POST", `/api/mailboxes/${mailboxId}/activate`);
     setBusy(false);
     if (r.status !== 200) return setError(r.data.error ?? "Activation impossible.");
     onDone();
   }
   return (
-    <form className="card wide" aria-label="Activation" onSubmit={submit}>
-      <h2>Activation en Mode simulation</h2>
-      <p className="muted">
-        Seuls les emails qui arriveront à partir de maintenant seront examinés. L'historique se traite plus
-        tard, avec un Rattrapage.
+    <form className="card wide" aria-label="Activation" onSubmit={activate}>
+      <div className="grid2">
+        <label>
+          Boîte
+          <select
+            name="mailbox"
+            value={mailboxId ?? ""}
+            onChange={(e) => setMailboxId(Number(e.target.value))}
+          >
+            {mailboxes.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Règles de tri
+          <select
+            name="profile"
+            value={profileId ?? ""}
+            onChange={(e) => {
+              setProfileId(Number(e.target.value));
+              setPreview(null);
+            }}
+          >
+            {profiles.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <section className="preview" aria-label="Aperçu">
+        <div className="row between">
+          <h3>Aperçu sur vos {PREVIEW_SIZE} derniers emails</h3>
+          <button type="button" className="secondary" onClick={runPreview} disabled={previewing}>
+            {previewing ? "Analyse en cours…" : preview ? "Relancer l'aperçu" : "Voir l'aperçu"}
+          </button>
+        </div>
+        <p className="muted small">
+          Rien n'est déplacé ni enregistré. Chaque email analysé est un appel au modèle, compté dans les
+          coûts.
+        </p>
+        {preview?.length === 0 && (
+          <p className="muted">La boîte de réception est vide : rien à prévisualiser.</p>
+        )}
+        {preview && preview.length > 0 && (
+          <ul className="preview-list">
+            {preview.map((p) => (
+              <li key={`${p.date}|${p.from}|${p.subject}`}>
+                <span className="subject">
+                  <strong>{p.subject || "(sans sujet)"}</strong>
+                  <span className="muted small">{p.from}</span>
+                </span>
+                <span className={`dest ${p.error ? "failed" : p.action?.kind === "stay" ? "stay" : "move"}`}>
+                  {p.error
+                    ? "Échec"
+                    : p.action?.kind === "move"
+                      ? `→ ${p.action.folder.join("/")}`
+                      : p.action?.kind === "stay" && p.action.reason === "uncertain"
+                        ? "À vérifier"
+                        : "Reste en vue"}
+                </span>
+                <span className="muted small why-line">{p.error ?? p.justification}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <p className="muted small">
+        L'activation examine les emails qui arrivent à partir de maintenant. L'historique se traite plus tard,
+        avec un Rattrapage depuis l'écran Boîtes.
       </p>
-      <label>
-        Boîte
-        <select name="mailbox">
-          {mailboxes.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Profil
-        <select name="profile">
-          {profiles.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-      </label>
       {error && (
         <p className="error" role="alert">
           {error}
