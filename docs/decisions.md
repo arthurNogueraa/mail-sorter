@@ -86,3 +86,14 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | Du plus récent au plus ancien | Le plus utile est trié en premier, même si l'admin annule en route. |
 | Lots = tâches de la file de la Boîte ; un lot en file cède sa place à un Passage planifié | Une seule connexion IMAP par Boîte, et le tri courant n'est jamais retardé par l'historique. |
 | Estimation en jetons, coût en euros reporté au ticket 17 | Les tarifs des modèles n'existent pas encore dans l'application. Les jetons donnent déjà un ordre de grandeur. |
+
+## Coûts et budgets (ticket 17)
+
+| Choix | Raison |
+|---|---|
+| Comptage dans le client fourni par `ProviderService`, avec imputation Boîte et Profil | Un seul point de passage pour tous les appels, comme pour le limiteur de débit. |
+| Coût annoncé par le Fournisseur, sinon jetons × table de prix, sinon **inconnu** (jamais 0) | Le coût réel d'OpenRouter est exact. Un coût manquant doit se voir, pas passer pour gratuit. |
+| Dollars, sans conversion | C'est la monnaie de facturation des Fournisseurs. Une conversion ajouterait une source de change et une marge d'erreur. |
+| Suspension à 100 % calculée à chaque Passage (dépense du mois ≥ budget), sans état stocké | Pas d'état à resynchroniser : la reprise au mois suivant ou après une hausse du budget est automatique. |
+| Créneau sauté et tracé plutôt que tâche en échec quand le budget est atteint | Le journal des tâches reste lisible. Ce n'est pas une panne. |
+| Appels gardés 400 jours | Pas de donnée personnelle. Permet de comparer avec le même mois de l'année précédente. |

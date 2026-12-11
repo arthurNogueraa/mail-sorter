@@ -23,10 +23,49 @@ type Dashboard = {
   }[];
 };
 
+type CostLine = { key: string; label: string; cost: number; calls: number };
+type Costs = {
+  total: number;
+  unpricedCalls: number;
+  byMailbox: CostLine[];
+  byProfile: CostLine[];
+  byProvider: CostLine[];
+};
+const dollars = (n: number) =>
+  `${n.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 4 })} $`;
+
+function CostTable({ title, lines }: { title: string; lines: CostLine[] }) {
+  if (lines.length === 0) return null;
+  return (
+    <table aria-label={title}>
+      <thead>
+        <tr>
+          <th>{title}</th>
+          <th>Appels</th>
+          <th>Coût</th>
+        </tr>
+      </thead>
+      <tbody>
+        {lines.map((l) => (
+          <tr key={l.key}>
+            <td>{l.label}</td>
+            <td>{l.calls}</td>
+            <td>{dollars(l.cost)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 export function DashboardScreen() {
   const [data, setData] = useState<Dashboard | null>(null);
+  const [costs, setCosts] = useState<Costs | null>(null);
   useEffect(() => {
-    const load = () => void api<Dashboard>("GET", "/api/dashboard").then((r) => setData(r.data));
+    const load = () => {
+      void api<Dashboard>("GET", "/api/dashboard").then((r) => setData(r.data));
+      void api<Costs>("GET", "/api/costs").then((r) => setCosts(r.data));
+    };
     load();
     // Le tri tourne en arrière-plan : rafraîchissement régulier.
     const timer = setInterval(load, 30_000);
@@ -48,6 +87,21 @@ export function DashboardScreen() {
           </span>
         </div>
       </section>
+      {costs && (
+        <section className="card wide" aria-label="Coûts du mois">
+          <h2>Coût du mois : {dollars(costs.total)}</h2>
+          {costs.unpricedCalls > 0 && (
+            <p className="muted small">
+              {costs.unpricedCalls} appel(s) sans prix : renseignez les prix des modèles dans Fournisseurs.
+            </p>
+          )}
+          <div className="cards">
+            <CostTable title="Par Fournisseur" lines={costs.byProvider} />
+            <CostTable title="Par Boîte" lines={costs.byMailbox} />
+            <CostTable title="Par Profil" lines={costs.byProfile} />
+          </div>
+        </section>
+      )}
       {data.mailboxes.length === 0 && (
         <p className="muted">
           Aucune Boîte pour l'instant. <a href="#/boites">Ajouter une Boîte</a>

@@ -16,6 +16,7 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import { AttemptLimiter } from "./auth/attempt-limiter";
 import { AuthService, SESSION_TTL_MS } from "./auth/auth-service";
+import { CostService } from "./costs/cost-service";
 import { decideEmail } from "./decision/decision-engine";
 import { parseEml } from "./decision/parse-eml";
 import { JournalService } from "./journal/journal-service";
@@ -23,7 +24,7 @@ import { DEFAULT_RETENTION_DAYS } from "./journal/maintenance";
 import { testImapConnection } from "./mailboxes/imap-connection";
 import { MailboxService } from "./mailboxes/mailbox-service";
 import { BackfillService } from "./passages/backfill-service";
-import { PassageService } from "./passages/passage-service";
+import { PassageService, profileProviders } from "./passages/passage-service";
 import { ProfileService } from "./profiles/profile-service";
 import type { ProviderClient, ProviderConnection } from "./providers/provider-client";
 import { ProviderService } from "./providers/provider-service";
@@ -160,13 +161,29 @@ export function createServer({ version, dataDir, db, vault, providerClientFor, n
     }
     return c.json({ error: "Mot de passe trop court (12 caractères minimum)." }, 400);
   });
-  const providers = new ProviderService(db, vault, providerClientFor);
+  const timezone = () => settings.get("general.timezone", "Europe/Paris");
+  const costs = new CostService(db, now ?? Date.now, timezone);
+  const providers = new ProviderService(db, vault, providerClientFor, costs);
   const mailboxes = new MailboxService(db, vault);
   const profiles = new ProfileService(db, providers, now);
-  const passages = new PassageService({ db, vault, mailboxes, profiles, providers, now });
+  const passages = new PassageService({
+    db,
+    vault,
+    mailboxes,
+    profiles,
+    providers,
+    now,
+    budgetBlock: (ids) => costs.blockedBy(ids),
+  });
   const backfills = new BackfillService(db, passages, now);
-  const timezone = () => settings.get("general.timezone", "Europe/Paris");
+  /** Budget atteint pour un Fournisseur du Profil actif de la Boîte : le créneau est sauté. */
+  const mailboxBudgetBlock = (mailboxId: number) => {
+    const profileId = mailboxes.get(mailboxId)?.profile?.id;
+    const profile = profileId ? profiles.get(profileId) : null;
+    return profile ? costs.blockedBy(profileProviders(profile.version.content)) : null;
+  };
   const scheduler = new Scheduler({
+    blockedReason: mailboxBudgetBlock,
     runBackfillBatch: (id) => backfills.runBatch(id),
     db,
     now,
@@ -178,7 +195,7 @@ export function createServer({ version, dataDir, db, vault, providerClientFor, n
       return r.summary;
     },
   });
-  const journal = new JournalService(db, mailboxes, now ?? Date.now, timezone);
+  const journal = new JournalService(db, mailboxes, now ?? Date.now, timezone, costs);
   mailboxes.nextRunFor = (schedule, lastSlotAt) => {
     try {
       return (
@@ -282,6 +299,7 @@ export function createServer({ version, dataDir, db, vault, providerClientFor, n
           })
           .nullable()
           .optional(),
+        monthlyBudget: z.number().min(0).max(1_000_000).nullable().optional(),
       })
       .safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "Modification invalide", issues: parsed.error.issues }, 400);
@@ -447,6 +465,29 @@ export function createServer({ version, dataDir, db, vault, providerClientFor, n
     return q.value.ok ? c.json({ ok: true }) : c.json({ error: q.value.error }, q.value.status);
   });
   app.get("/api/dashboard", (c) => c.json(journal.dashboard()));
+  app.get("/api/costs", (c) => {
+    const from = c.req.query("from");
+    const to = c.req.query("to");
+    return c.json(costs.report(from || undefined, to || undefined));
+  });
+  app.get("/api/providers/:id/prices", (c) => c.json(costs.prices(Number(c.req.param("id")))));
+  const priceInput = z.object({
+    model: z.string().min(1).max(200),
+    price: z
+      .object({
+        inputPerMillion: z.number().min(0).max(10_000),
+        outputPerMillion: z.number().min(0).max(10_000),
+      })
+      .nullable(),
+  });
+  app.post("/api/providers/:id/prices", async (c) => {
+    const id = Number(c.req.param("id"));
+    if (!providers.get(id)) return c.json({ error: "Fournisseur introuvable" }, 404);
+    const parsed = priceInput.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "Prix invalide", issues: parsed.error.issues }, 400);
+    costs.setPrice(id, parsed.data.model, parsed.data.price);
+    return c.json(costs.prices(id));
+  });
   app.get("/api/mailboxes/:id/decisions", (c) => c.json(passages.journal(Number(c.req.param("id")))));
   app.get("/api/mailboxes/:id", (c) => {
     const m = mailboxes.get(Number(c.req.param("id")));

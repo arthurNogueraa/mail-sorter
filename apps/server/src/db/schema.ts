@@ -1,5 +1,13 @@
 // Schéma Drizzle : source des migrations SQL (bun run db:generate).
-import { type AnySQLiteColumn, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import {
+  type AnySQLiteColumn,
+  index,
+  integer,
+  primaryKey,
+  real,
+  sqliteTable,
+  text,
+} from "drizzle-orm/sqlite-core";
 
 /** Réglages de l'application faits dans l'UI (clé / valeur JSON). */
 export const settings = sqliteTable("settings", {
@@ -28,6 +36,8 @@ export const providers = sqliteTable("providers", {
   baseUrl: text("base_url"),
   createdAt: text("created_at").notNull(),
   /** Limites de débit (null = valeurs par défaut selon l'adresse). */
+  /** Budget mensuel en dollars (null = pas de budget). */
+  monthlyBudget: real("monthly_budget"),
   ratePerMinute: integer("rate_per_minute"),
   rateConcurrency: integer("rate_concurrency"),
 });
@@ -232,3 +242,36 @@ export const backfills = sqliteTable("backfills", {
   nextBatchAt: text("next_batch_at"),
   finishedAt: text("finished_at"),
 });
+
+/** Prix d'un modèle (dollars par million de jetons), modifiable dans l'application. */
+export const modelPrices = sqliteTable(
+  "model_prices",
+  {
+    providerId: integer("provider_id")
+      .notNull()
+      .references(() => providers.id, { onDelete: "cascade" }),
+    model: text("model").notNull(),
+    inputPerMillion: real("input_per_million").notNull(),
+    outputPerMillion: real("output_per_million").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.providerId, t.model] })],
+);
+
+/** Un appel de décision au modèle et son coût (null = inconnu, faute de prix). */
+export const modelCalls = sqliteTable(
+  "model_calls",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    providerId: integer("provider_id")
+      .notNull()
+      .references(() => providers.id, { onDelete: "cascade" }),
+    model: text("model").notNull(),
+    mailboxId: integer("mailbox_id").references(() => mailboxes.id, { onDelete: "set null" }),
+    profileId: integer("profile_id").references(() => profiles.id, { onDelete: "set null" }),
+    inputTokens: integer("input_tokens").notNull(),
+    outputTokens: integer("output_tokens").notNull(),
+    cost: real("cost"),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [index("model_calls_created_at").on(t.createdAt)],
+);

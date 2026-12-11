@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import type { DecisionRequest, ModelListing } from "@mail-sorter/core";
+import type { DecisionRequest, ModelListing, Usage } from "@mail-sorter/core";
 import OpenAI from "openai";
 import { z } from "zod";
 
@@ -21,7 +21,7 @@ export interface ProviderClient {
 
 /** `transient` : surcharge ou réseau (réessayer plus tard, sans compter d'essai) ; sinon erreur définitive. */
 export type RawDecision =
-  | { ok: true; raw: unknown; latencyMs: number }
+  | { ok: true; raw: unknown; latencyMs: number; usage?: Usage }
   | { ok: false; error: string; transient: boolean; retryAfterMs?: number };
 
 function isTransient(e: unknown): boolean {
@@ -44,11 +44,14 @@ function retryAfterMs(e: unknown): number | undefined {
   return Number.isNaN(at) ? undefined : Math.max(0, at - Date.now());
 }
 
-async function rawCall(baseUrl: string | undefined, call: () => Promise<unknown>): Promise<RawDecision> {
+async function rawCall(
+  baseUrl: string | undefined,
+  call: () => Promise<{ raw: unknown; usage?: Usage }>,
+): Promise<RawDecision> {
   const start = performance.now();
   try {
-    const raw = await call();
-    return { ok: true, raw, latencyMs: Math.round(performance.now() - start) };
+    const { raw, usage } = await call();
+    return { ok: true, raw, latencyMs: Math.round(performance.now() - start), ...(usage ? { usage } : {}) };
   } catch (e) {
     const after = retryAfterMs(e);
     return {
@@ -142,11 +145,22 @@ class OpenAiCompatibleClient implements ProviderClient {
           },
         },
       });
+      // OpenRouter ajoute le coût réel de l'appel dans `usage.cost` (en dollars).
+      const u = res.usage as (typeof res.usage & { cost?: number }) | undefined;
+      const usage: Usage | undefined = u
+        ? {
+            inputTokens: u.prompt_tokens ?? 0,
+            outputTokens: u.completion_tokens ?? 0,
+            reportedCost: u.cost ?? null,
+          }
+        : undefined;
+      let raw: unknown = null;
       try {
-        return JSON.parse(res.choices[0]?.message.content ?? "");
+        raw = JSON.parse(res.choices[0]?.message.content ?? "");
       } catch {
-        return null;
+        raw = null;
       }
+      return { raw, usage };
     });
   }
   testStructuredOutput(model: string): Promise<CallResult> {
@@ -203,7 +217,10 @@ class AnthropicClient implements ProviderClient {
         tool_choice: { type: "tool", name: "decision" },
       });
       const block = res.content.find((b) => b.type === "tool_use");
-      return block && "input" in block ? block.input : null;
+      return {
+        raw: block && "input" in block ? block.input : null,
+        usage: { inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens },
+      };
     });
   }
   /** Tous les modèles Claude sont des modèles de décision (classement « decision ») : un appel suffit. */

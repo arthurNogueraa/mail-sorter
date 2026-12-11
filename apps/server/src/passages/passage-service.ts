@@ -67,7 +67,17 @@ type Deps = {
   profiles: ProfileService;
   providers: ProviderService;
   now?: () => number;
+  /** Raison de suspension si un Fournisseur du Profil a atteint son budget mensuel. */
+  budgetBlock?: (providerIds: number[]) => string | null;
 };
+
+/** Fournisseurs utilisés par un Profil : modèle principal et modèle de repli. */
+export function profileProviders(content: {
+  providerId: number;
+  fallback?: { providerId: number } | null;
+}): number[] {
+  return [content.providerId, ...(content.fallback ? [content.fallback.providerId] : [])];
+}
 
 export class PassageService {
   private readonly now: () => number;
@@ -183,6 +193,8 @@ export class PassageService {
     if (!m.active) return { ok: false, status: 409, error: "La Boîte n'est pas activée." };
     const profile = m.profile_id ? this.deps.profiles.get(m.profile_id) : null;
     if (!profile) return { ok: false, status: 409, error: "Aucun Profil actif pour cette Boîte." };
+    const blocked = this.deps.budgetBlock?.(profileProviders(profile.version.content));
+    if (blocked) return { ok: false, status: 409, error: blocked };
 
     const opened = await this.open(m);
     if (!opened.ok) {
@@ -381,7 +393,7 @@ export class PassageService {
     const r = await decideEmail({
       profile: content,
       email,
-      clientFor: (pid) => this.deps.providers.clientFor(pid),
+      clientFor: (pid) => this.deps.providers.clientFor(pid, { mailboxId, profileId: profile.id }),
     });
     if (!r.ok && r.transient) {
       ctx.summary.deferred = true;

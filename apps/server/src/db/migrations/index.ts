@@ -13,6 +13,7 @@ import m9 from "./0009_actions.sql" with { type: "text" };
 import m10 from "./0010_journal.sql" with { type: "text" };
 import m11 from "./0011_resilience.sql" with { type: "text" };
 import m12 from "./0012_backfills.sql" with { type: "text" };
+import m13 from "./0013_costs.sql" with { type: "text" };
 
 export const migrations: Migration[] = [
   { id: "0000_init_settings", sql: m0 },
@@ -28,4 +29,5 @@ export const migrations: Migration[] = [
   { id: "0010_journal", sql: m10 },
   { id: "0011_resilience", sql: m11 },
   { id: "0012_backfills", sql: m12 },
+  { id: "0013_costs", sql: m13 },
 ];

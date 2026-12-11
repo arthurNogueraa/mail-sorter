@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { classifyModel, type ModelVerdict } from "@mail-sorter/core";
+import type { Attribution, Budget, CostService } from "../costs/cost-service";
 import type { SecretDescription, SecretVault } from "../secrets/secret-vault";
 import {
   type CallResult,
@@ -17,6 +18,8 @@ export type ProviderPatch = {
   apiKey?: string;
   /** null = revenir aux valeurs par défaut. */
   limits?: RateLimits | null;
+  /** Budget mensuel en dollars ; null = pas de budget. */
+  monthlyBudget?: number | null;
 };
 /** Vue publique d'un Fournisseur : jamais de clé en clair. */
 export type ProviderView = {
@@ -27,6 +30,8 @@ export type ProviderView = {
   apiKey: SecretDescription;
   /** Limites de débit effectives ; `custom` = réglées à la main. */
   limits: RateLimits & { custom: boolean };
+  /** Budget du mois en cours (dépense calculée depuis le 1er, dans le fuseau réglé). */
+  budget: Budget;
 };
 export type ModelOption = { id: string; selectable: boolean; verdict: "decision" | "needs-test" };
 
@@ -56,6 +61,7 @@ export class ProviderService {
     private readonly db: Database,
     private readonly vault: SecretVault,
     private readonly makeClient: (conn: ProviderConnection) => ProviderClient = createProviderClient,
+    private readonly costs?: CostService,
   ) {}
 
   private row(id: number): Row | null {
@@ -74,14 +80,18 @@ export class ProviderService {
       baseUrl: r.base_url,
       apiKey: this.vault.describe(keyRef(r.id)),
       limits: limitsOf(r),
+      budget: this.costs?.budget(r.id) ?? { monthly: null, spent: 0, state: "ok" },
     };
   }
 
-  /** Client SDK d'un Fournisseur enregistré (la clé reste interne au serveur). */
-  clientFor(id: number): ProviderClient {
+  /**
+   * Client SDK d'un Fournisseur enregistré (la clé reste interne au serveur). Chaque appel de décision
+   * est compté (jetons et coût), imputé à la Boîte et au Profil donnés.
+   */
+  clientFor(id: number, who: Attribution = {}): ProviderClient {
     const r = this.row(id);
     if (!r) throw new Error(`Fournisseur ${id} introuvable.`);
-    return this.client(r);
+    return this.client(r, who);
   }
 
   /** Un limiteur par Fournisseur, partagé par toutes les tâches de l'application (Passages, essais, Banc d'essai). */
@@ -98,7 +108,7 @@ export class ProviderService {
     return l;
   }
 
-  private client(r: Row): ProviderClient {
+  private client(r: Row, who: Attribution = {}): ProviderClient {
     const inner = this.makeClient({
       kind: r.kind,
       baseUrl: r.base_url ?? undefined,
@@ -110,7 +120,11 @@ export class ProviderService {
       listModels: () => inner.listModels(),
       testCall: (model) => limiter.run(() => inner.testCall(model)),
       testStructuredOutput: (model) => limiter.run(() => inner.testStructuredOutput(model)),
-      decide: (model, request) => limiter.run(() => inner.decide(model, request)),
+      decide: async (model, request) => {
+        const result = await limiter.run(() => inner.decide(model, request));
+        if (result.ok && result.usage) this.costs?.record(r.id, model, result.usage, who);
+        return result;
+      },
     };
   }
 
@@ -151,6 +165,9 @@ export class ProviderService {
         id,
       ]);
       if (patch.apiKey) this.vault.put(keyRef(id), patch.apiKey, "api-key");
+      if (patch.monthlyBudget !== undefined) {
+        this.db.run("UPDATE providers SET monthly_budget = ? WHERE id = ?", [patch.monthlyBudget, id]);
+      }
       if (patch.limits !== undefined) {
         this.db.run("UPDATE providers SET rate_per_minute = ?, rate_concurrency = ? WHERE id = ?", [
           patch.limits?.perMinute ?? null,

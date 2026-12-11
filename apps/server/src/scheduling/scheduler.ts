@@ -21,6 +21,8 @@ type Options = {
   timezone?: () => string;
   /** Nombre maximal de Boîtes traitées en parallèle. */
   maxParallel?: number;
+  /** Raison pour laquelle une Boîte ne doit pas tourner (budget atteint…) : le créneau est sauté et tracé. */
+  blockedReason?: (mailboxId: number) => string | null;
 };
 
 const PAUSE_KEY = "scheduler.pause";
@@ -149,6 +151,12 @@ export class Scheduler {
         this.insertJob(b.id, kind, "skipped");
         continue;
       }
+      const blocked = this.opts.blockedReason?.(b.id);
+      if (blocked) {
+        const jobId = this.insertJob(b.id, kind, "skipped");
+        this.db.run("UPDATE jobs SET error = ?, finished_at = ? WHERE id = ?", [blocked, this.iso(), jobId]);
+        continue;
+      }
       this.queue.push({
         jobId: this.insertJob(b.id, kind, "queued"),
         mailboxId: b.id,
@@ -173,7 +181,7 @@ export class Scheduler {
       )
       .all(this.iso(now), this.iso(now));
     for (const b of due) {
-      if (this.busy(b.mailbox_id)) continue;
+      if (this.busy(b.mailbox_id) || this.opts.blockedReason?.(b.mailbox_id)) continue;
       this.queue.push({
         jobId: this.insertJob(b.mailbox_id, "backfill", "queued"),
         mailboxId: b.mailbox_id,

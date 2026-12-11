@@ -7,6 +7,8 @@ export async function startFakeLlm(opts: {
   apiKey: string;
   models: unknown[];
   reply: string;
+  /** Coût annoncé dans `usage.cost`, comme OpenRouter (en dollars). */
+  usageCost?: number;
 }): Promise<FakeLlmE2E> {
   const server = createServer((req, res) => {
     let raw = "";
@@ -29,7 +31,12 @@ export async function startFakeLlm(opts: {
           created: 0,
           model: body.model,
           choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: opts.reply } }],
-          usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+          usage: {
+            prompt_tokens: 1,
+            completion_tokens: 1,
+            total_tokens: 2,
+            ...(opts.usageCost === undefined ? {} : { cost: opts.usageCost }),
+          },
         });
       }
       send(404, {});

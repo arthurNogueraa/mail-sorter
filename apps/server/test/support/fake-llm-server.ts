@@ -27,6 +27,8 @@ export type FakeLlmOptions = {
   toolInput?: unknown;
   /** Délai de réponse (ms), pour observer les appels simultanés. */
   delayMs?: number;
+  /** Coût annoncé dans `usage.cost` (comme OpenRouter), en dollars. */
+  usageCost?: number;
 };
 
 export function startFakeLlm(opts: FakeLlmOptions = {}): FakeLlm {
@@ -87,7 +89,12 @@ export function startFakeLlm(opts: FakeLlmOptions = {}): FakeLlm {
             },
           },
         ],
-        usage: { prompt_tokens: 5, completion_tokens: 1, total_tokens: 6 },
+        usage: {
+          prompt_tokens: 5,
+          completion_tokens: 1,
+          total_tokens: 6,
+          ...(opts.usageCost === undefined ? {} : { cost: opts.usageCost }),
+        },
       });
     }
     if (url.pathname.endsWith("/messages")) {

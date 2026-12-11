@@ -1,5 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { api } from "../api";
+import { PricesEditor } from "./Prices";
 
 type Provider = {
   id: number;
@@ -8,6 +9,7 @@ type Provider = {
   baseUrl: string | null;
   apiKey: { status: string; masked: string };
   limits: { perMinute: number; concurrency: number; custom: boolean };
+  budget: { monthly: number | null; spent: number; state: "ok" | "warning" | "exceeded" };
 };
 type ModelOption = { id: string; verdict: "decision" | "needs-test"; selectable: boolean };
 type CallResult = { ok: true; latencyMs: number } | { ok: false; error: string };
@@ -59,11 +61,14 @@ function ProviderForm({ provider, onDone }: { provider: Provider | null; onDone:
     const perMinute = Number(f.get("perMinute") || 0);
     const concurrency = Number(f.get("concurrency") || 0);
     const limits = perMinute && concurrency ? { perMinute, concurrency } : null;
+    const budgetRaw = String(f.get("monthlyBudget") ?? "").trim();
+    const monthlyBudget = budgetRaw === "" ? null : Number(budgetRaw);
     const r = provider
       ? await api<{ error?: string }>("PATCH", `/api/providers/${provider.id}`, {
           name: f.get("name"),
           baseUrl,
           limits,
+          monthlyBudget,
           ...(apiKey ? { apiKey } : {}),
         })
       : await api<{ error?: string }>("POST", "/api/providers", {
@@ -124,6 +129,17 @@ function ProviderForm({ provider, onDone }: { provider: Provider | null; onDone:
               min={1}
               defaultValue={provider.limits.custom ? provider.limits.perMinute : ""}
               placeholder={`défaut : ${provider.limits.perMinute}`}
+            />
+          </label>
+          <label>
+            Budget mensuel ($)
+            <input
+              name="monthlyBudget"
+              type="number"
+              min={0}
+              step="any"
+              defaultValue={provider.budget.monthly ?? ""}
+              placeholder="aucun"
             />
           </label>
           <label>
@@ -215,6 +231,14 @@ function ProviderCard({
         {provider.baseUrl ?? "adresse par défaut"} · clé <code>{provider.apiKey.masked || "absente"}</code>
         {provider.apiKey.status === "needs-reentry" && <strong className="error"> à ressaisir</strong>}
       </p>
+      <p aria-label="Budget">
+        Ce mois : {provider.budget.spent.toFixed(2)} $
+        {provider.budget.monthly !== null && <> sur un budget de {provider.budget.monthly.toFixed(2)} $</>}
+        {provider.budget.state === "warning" && <strong className="error"> · 80 % du budget atteint</strong>}
+        {provider.budget.state === "exceeded" && (
+          <strong className="error"> · budget atteint, Passages suspendus</strong>
+        )}
+      </p>
       <h3>Modèles de décision</h3>
       {models === null ? (
         <p className="muted">Chargement des modèles…</p>
@@ -250,6 +274,7 @@ function ProviderCard({
           ))}
         </ul>
       )}
+      <PricesEditor providerId={provider.id} models={(models ?? []).map((m) => m.id)} />
       {message && <p role="status">{message}</p>}
     </section>
   );

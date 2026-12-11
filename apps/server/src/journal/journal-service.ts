@@ -1,6 +1,8 @@
 import type { Database } from "bun:sqlite";
 import { buildDecisionRequest, nextSlot, type ProfileContent } from "@mail-sorter/core";
+import type { CostService } from "../costs/cost-service";
 import type { MailboxService } from "../mailboxes/mailbox-service";
+import { profileProviders } from "../passages/passage-service";
 
 export type JournalFilters = {
   mailboxId?: number;
@@ -69,6 +71,7 @@ export class JournalService {
     private readonly mailboxes: MailboxService,
     private readonly now: () => number,
     private readonly timezone: () => string,
+    private readonly costs?: CostService,
   ) {}
 
   list(f: JournalFilters): ReturnType<typeof view>[] {
@@ -132,6 +135,16 @@ export class JournalService {
     return (midnight ?? new Date(this.now())).toISOString();
   }
 
+  /** Contenu de la dernière Version d'un Profil (pour connaître ses Fournisseurs). */
+  private profileContent(profileId: number): ProfileContent | null {
+    const v = this.db
+      .query<{ content: string }, [number]>(
+        "SELECT content FROM profile_versions WHERE profile_id = ? ORDER BY number DESC LIMIT 1",
+      )
+      .get(profileId);
+    return v ? (JSON.parse(v.content) as ProfileContent) : null;
+  }
+
   dashboard() {
     const since = this.startOfToday();
     const counts = Object.fromEntries(
@@ -162,6 +175,8 @@ export class JournalService {
       if (m.state.status === "paused") alerts.push(`En pause : ${m.state.reason}`);
       const failed = failedToday.get(m.id) ?? 0;
       if (failed) alerts.push(`${failed} décision${failed > 1 ? "s" : ""} en échec aujourd'hui`);
+      const profileContent = m.profile ? this.profileContent(m.profile.id) : null;
+      if (profileContent && this.costs) alerts.push(...this.costs.alerts(profileProviders(profileContent)));
       return {
         id: m.id,
         name: m.name,
@@ -183,6 +198,7 @@ export class JournalService {
         failed: counts.failed ?? 0,
       },
       latest: this.list({ from: since, limit: 5 }),
+      costs: { month: this.costs?.monthTotal() ?? 0 },
     };
   }
 }

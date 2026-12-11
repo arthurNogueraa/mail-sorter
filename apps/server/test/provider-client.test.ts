@@ -156,3 +156,31 @@ describe("classement des erreurs du Fournisseur", () => {
     expect(r.ok === false && r.transient).toBe(true);
   });
 });
+
+describe("consommation remontée par les SDK", () => {
+  const request = {
+    system: "s",
+    user: "u",
+    temperature: 0,
+    schema: { type: "object", properties: {}, required: [], additionalProperties: false },
+  } as unknown as Parameters<ReturnType<typeof createProviderClient>["decide"]>[1];
+
+  test("OpenAI-compatible : jetons et coût annoncé (OpenRouter)", async () => {
+    fake = startFakeLlm({ reply: "{}", usageCost: 0.0015 });
+    const r = await createProviderClient({
+      kind: "openai-compatible",
+      baseUrl: `${fake.url}/v1`,
+      apiKey: "k",
+    }).decide("m", request);
+    expect(r.ok && r.usage).toEqual({ inputTokens: 5, outputTokens: 1, reportedCost: 0.0015 });
+  });
+
+  test("Anthropic : jetons d'entrée et de sortie", async () => {
+    fake = startFakeLlm({ toolInput: {} });
+    const r = await createProviderClient({ kind: "anthropic", baseUrl: fake.url, apiKey: "k" }).decide(
+      "m",
+      request,
+    );
+    expect(r.ok && r.usage).toEqual({ inputTokens: 50, outputTokens: 20 });
+  });
+});
