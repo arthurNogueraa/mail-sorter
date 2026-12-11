@@ -10,6 +10,26 @@ export type CategoryDef = {
   parentId: string | null;
   /** Seuil propre à la Catégorie ; sinon le seuil global du Profil. */
   threshold?: number;
+  /** Gabarit de chemin propre, ou « rester en place » ; absent = hérité de l'ancêtre le plus proche. */
+  target?: CategoryTarget;
+};
+
+export type CategoryTarget = { kind: "template"; template: string } | { kind: "stay" };
+
+/** Stratégie de rangement : transforme les Catégories retenues en Action. */
+export type SortingStrategy = {
+  /** Gabarit utilisé quand aucune Catégorie de la branche n'en définit. */
+  defaultTemplate: string;
+  /** Dossier où vont les emails sans Catégorie retenue ; null = ils restent en place. */
+  fallbackFolder: string | null;
+  /** Alias de domaines : domaine enregistré → domaine affiché (ex. edf.com → edf.fr). */
+  domainAliases: Record<string, string>;
+};
+
+export const DEFAULT_STRATEGY: SortingStrategy = {
+  defaultTemplate: "{categorie}/{domaine}",
+  fallbackFolder: null,
+  domainAliases: {},
 };
 
 export type ModelRef = { providerId: number; model: string };
@@ -23,7 +43,11 @@ export type ProfileContent = ModelRef & {
   masking: boolean;
   threshold: number;
   categories: CategoryDef[];
+  strategy: SortingStrategy;
 };
+
+/** Variables utilisables dans un Gabarit de chemin. */
+export const KNOWN_VARIABLES = ["categorie", "domaine", "expediteur", "annee", "mois"] as const;
 
 export function categoryPath(categories: CategoryDef[], id: string): string {
   const byId = new Map(categories.map((c) => [c.id, c]));
@@ -54,6 +78,21 @@ export function validateProfile(p: ProfileContent): string[] {
   if (p.temperature !== null && (p.temperature < 0 || p.temperature > 2))
     errors.push("Température hors de 0–2.");
   if (p.input.bodyMaxChars < 100) errors.push("Le corps doit garder au moins 100 caractères.");
+  const checkTemplate = (template: string, where: string) => {
+    if (!template.trim()) return errors.push(`Gabarit de chemin vide (${where}).`);
+    for (const [, name] of template.matchAll(/\{(\w+)\}/g)) {
+      if (!(KNOWN_VARIABLES as readonly string[]).includes(name ?? "")) {
+        errors.push(
+          `Variable inconnue {${name}} (${where}). Variables possibles : ${KNOWN_VARIABLES.map((v) => `{${v}}`).join(", ")}.`,
+        );
+      }
+    }
+  };
+  for (const c of p.categories) {
+    if (c.target?.kind === "template") checkTemplate(c.target.template, `Catégorie « ${c.name} »`);
+  }
+  checkTemplate(p.strategy.defaultTemplate, "gabarit par défaut");
+  if (p.strategy.fallbackFolder !== null) checkTemplate(p.strategy.fallbackFolder, "dossier de repli");
   return errors;
 }
 
@@ -83,8 +122,21 @@ export const profileContentSchema = modelRef.extend({
       description: z.string(),
       parentId: z.string().nullable(),
       threshold: z.number().optional(),
+      target: z
+        .discriminatedUnion("kind", [
+          z.object({ kind: z.literal("template"), template: z.string() }),
+          z.object({ kind: z.literal("stay") }),
+        ])
+        .optional(),
     }),
   ),
+  strategy: z
+    .object({
+      defaultTemplate: z.string(),
+      fallbackFolder: z.string().nullable(),
+      domainAliases: z.record(z.string(), z.string()),
+    })
+    .default(DEFAULT_STRATEGY),
 });
 
 /** Contrôle complet : forme puis règles. Renvoie le contenu typé ou la liste des problèmes. */

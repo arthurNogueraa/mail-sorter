@@ -1,5 +1,5 @@
 import { DEFAULT_INPUT_SETTINGS } from "../src/email-input";
-import type { ProfileContent } from "../src/profile";
+import { DEFAULT_STRATEGY, type ProfileContent } from "../src/profile";
 
 /** Arbre de démonstration : Important, Pro > (Factures, Clients), Newsletters. L'ordre est la priorité. */
 export const PROFILE: ProfileContent = {
@@ -11,6 +11,7 @@ export const PROFILE: ProfileContent = {
   instructions: "Les emails de l'URSSAF vont toujours dans Pro.",
   masking: false,
   threshold: 0.6,
+  strategy: DEFAULT_STRATEGY,
   categories: [
     {
       id: "important",

@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { DEFAULT_INPUT_SETTINGS, type EmailMessage, type ProfileContent } from "@mail-sorter/core";
+import {
+  DEFAULT_INPUT_SETTINGS,
+  DEFAULT_STRATEGY,
+  type EmailMessage,
+  type ProfileContent,
+} from "@mail-sorter/core";
 import { decideEmail } from "../src/decision/decision-engine";
 import { createProviderClient } from "../src/providers/provider-client";
 import { type FakeLlm, startFakeLlm } from "./support/fake-llm-server";
@@ -23,6 +28,7 @@ const PROFILE: ProfileContent = {
   instructions: "",
   masking: false,
   threshold: 0.6,
+  strategy: DEFAULT_STRATEGY,
   categories: [
     { id: "pro", name: "Pro", description: "Travail.", parentId: null },
     { id: "pro_factures", name: "Factures", description: "Factures.", parentId: "pro" },

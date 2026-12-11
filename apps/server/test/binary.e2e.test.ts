@@ -351,6 +351,7 @@ test("classify : classe un .eml (HTML, accents) avec un Profil et affiche Catég
     const out = await new Response(proc.stdout).text();
     expect(code).toBe(0);
     expect(out).toContain("Retenues : Pro > Factures");
+    expect(out).toContain("Action : déplacer vers Pro/Factures/edf.fr");
     expect(out).toContain("Facture EDF de décembre.");
     expect(out).toMatch(/Pro > Factures\s+0\.93/);
 

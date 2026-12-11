@@ -4,3 +4,4 @@ export * from "./email-input";
 export * from "./masking";
 export * from "./model-classification";
 export * from "./profile";
+export * from "./sorting-strategy";

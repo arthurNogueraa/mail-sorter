@@ -6,7 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] Le dossier de destination est créé s'il n'existe pas (création idempotente)
+- [ ] Le dossier de destination est créé s'il n'existe pas (création idempotente) ; les segments de l'Action sont joints avec le séparateur de la Boîte, qui est remplacé par `_` à l'intérieur d'un segment (ex. `edf.fr` → `edf_fr` sur un serveur à `.`)
 - [ ] Déplacement par MOVE, avec repli COPY + UID EXPUNGE si MOVE est absent et UIDPLUS présent
 - [ ] Un email qui n'est plus dans le Dossier surveillé au moment de l'Action est ignoré et journalisé « déplacé par l'utilisateur »
 - [ ] En quittant le Mode simulation, l'UI propose d'appliquer tout ou partie des décisions simulées encore valables

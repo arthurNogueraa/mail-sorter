@@ -1,7 +1,7 @@
 // Outil de dev : `mail-sorter classify --profile <id> --eml <fichier>`.
 import type { Database } from "bun:sqlite";
 import { readFileSync } from "node:fs";
-import { categoryPath } from "@mail-sorter/core";
+import { categoryPath, computeAction } from "@mail-sorter/core";
 import type { ProfileService } from "../profiles/profile-service";
 import type { ProviderService } from "../providers/provider-service";
 import { decideEmail } from "./decision-engine";
@@ -31,6 +31,12 @@ export async function runClassifyCli(
     `Retenues : ${r.retained.length ? r.retained.map(path).join(", ") : "aucune (l'email resterait en place)"}`,
   );
   console.log(`Justification : ${r.justification}`);
+  const action = computeAction(content, r.retained, email, null);
+  console.log(
+    action.kind === "move"
+      ? `Action : déplacer vers ${action.folder.join("/")}`
+      : `Action : rester en place (${action.reason === "category" ? "Catégorie « rester en place »" : "aucune Catégorie retenue"})`,
+  );
   console.log("Scores :");
   for (const c of content.categories)
     console.log(`  ${path(c.id).padEnd(32)} ${(r.scores[c.id] ?? 0).toFixed(2)}`);

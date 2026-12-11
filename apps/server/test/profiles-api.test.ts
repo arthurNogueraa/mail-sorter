@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { DEFAULT_INPUT_SETTINGS } from "@mail-sorter/core";
+import { DEFAULT_INPUT_SETTINGS, DEFAULT_STRATEGY } from "@mail-sorter/core";
 import { type FakeLlm, startFakeLlm } from "./support/fake-llm-server";
 import { startSignedInApp, type startTestApp } from "./support/test-app";
 
@@ -38,6 +38,7 @@ async function setup() {
     instructions: "",
     masking: false,
     threshold: 0.6,
+    strategy: DEFAULT_STRATEGY,
     categories: [
       { id: "pro", name: "Pro", description: "Travail.", parentId: null },
       { id: "pro_factures", name: "Factures", description: "Factures.", parentId: "pro" },
