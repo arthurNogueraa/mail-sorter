@@ -15,10 +15,14 @@ function compileOnce() {
   if (compiled) return;
   // Dossier courant temporaire : Bun 1.4 y laisse un fichier .bun-build par compilation.
   const cwd = mkdtempSync(join(tmpdir(), "mail-sorter-pw-build-"));
-  const r = spawnSync("bun", ["build", "--compile", join(root, "apps/server/src/main.ts"), "--outfile", binary], {
-    cwd,
-    encoding: "utf8",
-  });
+  const r = spawnSync(
+    "bun",
+    ["build", "--compile", join(root, "apps/server/src/main.ts"), "--outfile", binary],
+    {
+      cwd,
+      encoding: "utf8",
+    },
+  );
   rmSync(cwd, { recursive: true, force: true });
   if (r.status !== 0) throw new Error(`compilation échouée : ${r.stderr}`);
   compiled = true;

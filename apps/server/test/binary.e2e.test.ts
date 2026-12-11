@@ -20,9 +20,12 @@ const binary = join(workDir, process.platform === "win32" ? "mail-sorter.exe" : 
 
 beforeAll(() => {
   // Dossier courant temporaire : Bun 1.4 y laisse un fichier .bun-build par compilation (supprimé avec workDir).
-  const build = Bun.spawnSync(["bun", "build", "--compile", join(serverDir, "src/main.ts"), "--outfile", binary], {
-    cwd: workDir,
-  });
+  const build = Bun.spawnSync(
+    ["bun", "build", "--compile", join(serverDir, "src/main.ts"), "--outfile", binary],
+    {
+      cwd: workDir,
+    },
+  );
   if (build.exitCode !== 0) throw new Error(`compilation échouée :\n${build.stderr.toString()}`);
 }, 60_000);
 
