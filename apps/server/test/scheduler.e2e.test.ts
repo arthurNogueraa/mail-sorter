@@ -125,11 +125,19 @@ test.skipIf(!HAS_DOCKER)(
       let decided = 0;
       for (let i = 0; i < 60 && decided === 0; i++) {
         await Bun.sleep(250);
+        // Le serveur verrouille la base au démarrage (copie et migrations) : un verrou pris = on réessaie.
         const ro = new Database(join(dataDir, "mail-sorter.sqlite"), { readonly: true });
-        decided =
-          ro.query<{ n: number }, []>("SELECT COUNT(*) AS n FROM decisions WHERE subject = 'Planifié'").get()
-            ?.n ?? 0;
-        ro.close();
+        try {
+          ro.exec("PRAGMA busy_timeout = 2000");
+          decided =
+            ro
+              .query<{ n: number }, []>("SELECT COUNT(*) AS n FROM decisions WHERE subject = 'Planifié'")
+              .get()?.n ?? 0;
+        } catch (error) {
+          if (!String(error).includes("locked") && !String(error).includes("no such table")) throw error;
+        } finally {
+          ro.close();
+        }
       }
       expect(decided).toBe(1);
       proc.kill("SIGTERM");
