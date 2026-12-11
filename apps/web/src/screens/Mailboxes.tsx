@@ -1,6 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { buildFolderTree, type FlatFolder, type FolderNode } from "../folder-tree";
+import { BackfillPanel } from "./Backfill";
 
 type Mailbox = {
   id: number;
@@ -430,6 +431,7 @@ function MailboxCard({
           <span className="tag">en pause : {mailbox.state.reason}</span>
         )}
       </p>
+      <BackfillPanel mailboxId={mailbox.id} active={mailbox.active} />
       {message && <p role="status">{message}</p>}
     </section>
   );

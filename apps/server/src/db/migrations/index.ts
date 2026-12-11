@@ -12,6 +12,7 @@ import m8 from "./0008_scheduling.sql" with { type: "text" };
 import m9 from "./0009_actions.sql" with { type: "text" };
 import m10 from "./0010_journal.sql" with { type: "text" };
 import m11 from "./0011_resilience.sql" with { type: "text" };
+import m12 from "./0012_backfills.sql" with { type: "text" };
 
 export const migrations: Migration[] = [
   { id: "0000_init_settings", sql: m0 },
@@ -26,4 +27,5 @@ export const migrations: Migration[] = [
   { id: "0009_actions", sql: m9 },
   { id: "0010_journal", sql: m10 },
   { id: "0011_resilience", sql: m11 },
+  { id: "0012_backfills", sql: m12 },
 ];

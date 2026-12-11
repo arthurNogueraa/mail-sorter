@@ -2,7 +2,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createApp } from "../../src/app";
+import { createServer } from "../../src/app";
 import { issueSetupCode } from "../../src/auth/auth-service";
 import { openDatabase } from "../../src/db/database";
 import { migrations } from "../../src/db/migrations";
@@ -17,9 +17,10 @@ export function startTestApp() {
     const { db } = openDatabase(dataDir, { appVersion: "1.2.3", migrations });
     const { vault } = openSecretVault({ db, keyStore: new FileKeyStore(dataDir) });
     setupCode = issueSetupCode(db);
-    return { db, app: createApp({ version: "1.2.3", dataDir, db, vault, now: () => clock }) };
+    const server = createServer({ version: "1.2.3", dataDir, db, vault, now: () => clock });
+    return { db, app: server.app, scheduler: server.scheduler };
   };
-  let { db, app } = boot();
+  let { db, app, scheduler } = boot();
   let cookie: string | undefined;
   /** Appel HTTP ; garde le cookie de session comme un navigateur (sauf `anonymous`). */
   const call = async (
@@ -49,6 +50,8 @@ export function startTestApp() {
     dataDir,
     call,
     PASSWORD,
+    /** Planificateur de l'application (les tests appellent `tick()` eux-mêmes). */
+    scheduler: () => scheduler,
     /** Base de l'application (préparation de données de test uniquement). */
     db: () => db,
     get setupCode() {
@@ -70,7 +73,7 @@ export function startTestApp() {
     /** Redémarre l'application sur le même répertoire de données (ex. après perte de la clé). */
     restart() {
       db.close();
-      ({ db, app } = boot());
+      ({ db, app, scheduler } = boot());
     },
     close() {
       db.close();

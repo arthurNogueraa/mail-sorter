@@ -47,15 +47,18 @@ function setup(boxes = 1) {
   }
   let clock = T0;
   const runner = fakeRunner();
+  const batches = fakeRunner();
   const scheduler = new Scheduler({
     db,
     runPassage: runner.run,
+    runBackfillBatch: batches.run,
     now: () => clock,
     timezone: () => "Europe/Paris",
   });
   return {
     db,
     runner,
+    batches,
     scheduler,
     advance: (ms: number) => {
       clock += ms;
@@ -178,5 +181,27 @@ describe("planificateur (horloge simulée)", () => {
     s.advance(16 * MIN);
     s.scheduler.tick();
     expect(s.runner.calls).toEqual([2]);
+  });
+
+  test("Rattrapage : un lot par tick quand il est dû ; le Passage planifié de la Boîte passe avant", async () => {
+    const s = setup();
+    s.db.run(
+      `INSERT INTO backfills (id, mailbox_id, since, status, items, total, created_at, next_batch_at)
+       VALUES (7, 1, '2026-01-01', 'running', '[]', 0, 'x', ?)`,
+      [new Date(T0 + 10 * MIN).toISOString()],
+    );
+    s.scheduler.tick();
+    expect(s.batches.calls).toEqual([]);
+    s.advance(15 * MIN);
+    s.scheduler.tick();
+    expect(s.runner.calls).toEqual([1]);
+    expect(s.batches.calls).toEqual([]);
+    s.runner.finishAll();
+    await s.scheduler.idle();
+    s.scheduler.tick();
+    expect(s.batches.calls).toEqual([7]);
+    s.batches.finishAll();
+    await s.scheduler.idle();
+    expect(s.statuses().map((j) => j.kind)).toEqual(["scheduled", "backfill"]);
   });
 });

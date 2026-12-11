@@ -83,7 +83,7 @@ export const jobs = sqliteTable("jobs", {
   mailboxId: integer("mailbox_id")
     .notNull()
     .references(() => mailboxes.id, { onDelete: "cascade" }),
-  kind: text("kind", { enum: ["scheduled", "reprise", "manual"] }).notNull(),
+  kind: text("kind", { enum: ["scheduled", "reprise", "manual", "backfill"] }).notNull(),
   status: text("status", {
     enum: ["queued", "running", "done", "failed", "skipped", "interrupted"],
   }).notNull(),
@@ -210,3 +210,25 @@ export const profileVersions = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.profileId, t.number] })],
 );
+
+/** Rattrapage de l'historique : liste figée des emails à traiter et progression (reprise après arrêt). */
+export const backfills = sqliteTable("backfills", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  mailboxId: integer("mailbox_id")
+    .notNull()
+    .references(() => mailboxes.id, { onDelete: "cascade" }),
+  /** Début de la période (AAAA-MM-JJ) ; la fin est l'activation de la Boîte. */
+  since: text("since").notNull(),
+  status: text("status", { enum: ["running", "paused", "cancelled", "done"] }).notNull(),
+  batchSize: integer("batch_size").notNull().default(50),
+  pauseSeconds: integer("pause_seconds").notNull().default(30),
+  /** JSON : [{ folder, uidValidity, uid }], du plus récent au plus ancien. */
+  items: text("items").notNull(),
+  total: integer("total").notNull(),
+  position: integer("position").notNull().default(0),
+  decided: integer("decided").notNull().default(0),
+  failed: integer("failed").notNull().default(0),
+  createdAt: text("created_at").notNull(),
+  nextBatchAt: text("next_batch_at"),
+  finishedAt: text("finished_at"),
+});

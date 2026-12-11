@@ -31,7 +31,7 @@ export type PassageSummary = {
 /** Premier essai + 3 réessais. */
 const MAX_ATTEMPTS = 4;
 
-type PassageContext = {
+export type PassageContext = {
   client: import("imapflow").ImapFlow;
   mailboxId: number;
   content: NonNullable<ReturnType<ProfileService["get"]>>["version"]["content"];
@@ -45,7 +45,7 @@ export type PassageResult =
   | { ok: true; summary: PassageSummary }
   | { ok: false; status: 404 | 409 | 502; error: string };
 
-type MailboxRow = {
+export type MailboxRow = {
   id: number;
   host: string;
   port: number;
@@ -162,6 +162,21 @@ export class PassageService {
    * Passage sans consommer l'email : il sera repris après l'attente.
    */
   async run(id: number): Promise<PassageResult> {
+    return this.withSession(id, async (ctx, m) => {
+      await this.retryFailed(ctx);
+      if (!ctx.summary.deferred)
+        await this.examineNew(ctx, JSON.parse(m.watched_folders) as string[], m.passage_limit);
+    });
+  }
+
+  /**
+   * Ouvre une session IMAP sur une Boîte prête (active, non en pause, avec un Profil) et y exécute `work`.
+   * Gère les erreurs de connexion (pause ou attente) et la remise à zéro des échecs passagers.
+   */
+  async withSession(
+    id: number,
+    work: (ctx: PassageContext, m: MailboxRow) => Promise<void>,
+  ): Promise<PassageResult> {
     const m = this.row(id);
     if (!m) return { ok: false, status: 404, error: "Boîte introuvable." };
     if (m.paused_reason) return { ok: false, status: 409, error: `Boîte en pause : ${m.paused_reason}` };
@@ -198,11 +213,9 @@ export class PassageService {
     try {
       // Hors simulation, les Actions sont appliquées : il faut le séparateur de dossiers de la Boîte.
       ctx.delimiter = m.simulation ? null : await folderDelimiter(client);
-      await this.retryFailed(ctx);
-      if (!ctx.summary.deferred)
-        await this.examineNew(ctx, JSON.parse(m.watched_folders) as string[], m.passage_limit);
+      await work(ctx, m);
     } catch (e) {
-      // Coupure IMAP en cours de Passage : erreur passagère.
+      // Coupure IMAP en cours de session : erreur passagère.
       this.recordTransient(id, `Connexion IMAP interrompue : ${(e as Error).message}`);
       ctx.summary.deferred = true;
     } finally {
@@ -210,6 +223,17 @@ export class PassageService {
     }
     if (!ctx.summary.deferred) this.clearTransient(id);
     return { ok: true, summary: ctx.summary };
+  }
+
+  /** Classe un email d'un dossier déjà verrouillé (Rattrapage) ; ignoré s'il est déjà dans le registre. */
+  async classify(ctx: PassageContext, folder: string, uid: number, uidValidity: string): Promise<void> {
+    ctx.summary.examined++;
+    await this.handle(ctx, folder, uid, uidValidity, null);
+  }
+
+  /** Simulation active pour la Boîte ? */
+  isSimulation(id: number): boolean {
+    return Boolean(this.row(id)?.simulation);
   }
 
   /** Réessai des emails en échec définitif (au plus 3 réessais, puis abandon). */

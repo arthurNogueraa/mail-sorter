@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { nextSlot } from "@mail-sorter/core";
 import { Settings } from "../settings";
 
-type JobKind = "scheduled" | "reprise" | "manual";
+type JobKind = "scheduled" | "reprise" | "manual" | "backfill";
 export type SchedulerStatus = {
   paused: boolean;
   pausedUntil: string | null;
@@ -14,6 +14,8 @@ type Options = {
   db: Database;
   /** Exécute un Passage complet sur une Boîte (une connexion IMAP). */
   runPassage: (mailboxId: number) => Promise<unknown>;
+  /** Traite le prochain lot d'un Rattrapage (même file, même connexion que les Passages). */
+  runBackfillBatch?: (backfillId: number) => Promise<unknown>;
   now?: () => number;
   /** Fuseau d'évaluation des expressions cron. */
   timezone?: () => string;
@@ -33,7 +35,12 @@ export class Scheduler {
   private readonly timezone: () => string;
   private readonly maxParallel: number;
   private readonly settings: Settings;
-  private readonly queue: { jobId: number; mailboxId: number }[] = [];
+  private readonly queue: {
+    jobId: number;
+    mailboxId: number;
+    kind: JobKind;
+    run: (mailboxId: number) => Promise<unknown>;
+  }[] = [];
   private readonly running = new Map<number, Promise<void>>();
   private startup = false;
 
@@ -126,13 +133,54 @@ export class Scheduler {
       if (!next || next.getTime() > now) continue;
       // Un seul Passage pour tous les créneaux tombés depuis le dernier : jamais de rattrapage créneau par créneau.
       this.db.run("UPDATE mailboxes SET last_slot_at = ? WHERE id = ?", [this.iso(now), b.id]);
+      // Un lot de Rattrapage encore en file cède sa place : les Passages planifiés passent en priorité.
+      const queuedBatch = this.queue.findIndex((q) => q.mailboxId === b.id && q.kind === "backfill");
+      if (queuedBatch !== -1) {
+        const [batch] = this.queue.splice(queuedBatch, 1);
+        if (batch) {
+          this.db.run("UPDATE jobs SET status = 'skipped', finished_at = ?, error = ? WHERE id = ?", [
+            this.iso(),
+            "Cédé à un Passage planifié.",
+            batch.jobId,
+          ]);
+        }
+      }
       if (this.busy(b.id)) {
         this.insertJob(b.id, kind, "skipped");
         continue;
       }
-      this.queue.push({ jobId: this.insertJob(b.id, kind, "queued"), mailboxId: b.id });
+      this.queue.push({
+        jobId: this.insertJob(b.id, kind, "queued"),
+        mailboxId: b.id,
+        kind,
+        run: this.opts.runPassage,
+      });
     }
+    this.queueBackfills(now);
     this.pump();
+  }
+
+  /** Lots de Rattrapage dus, après les Passages planifiés (une Boîte occupée attend le tick suivant). */
+  private queueBackfills(now: number): void {
+    const runBatch = this.opts.runBackfillBatch;
+    if (!runBatch) return;
+    const due = this.db
+      .query<{ id: number; mailbox_id: number }, [string, string]>(
+        `SELECT b.id, b.mailbox_id FROM backfills b JOIN mailboxes m ON m.id = b.mailbox_id
+         WHERE b.status = 'running' AND (b.next_batch_at IS NULL OR b.next_batch_at <= ?)
+           AND m.active = 1 AND m.paused_reason IS NULL AND (m.backoff_until IS NULL OR m.backoff_until <= ?)
+         ORDER BY b.id`,
+      )
+      .all(this.iso(now), this.iso(now));
+    for (const b of due) {
+      if (this.busy(b.mailbox_id)) continue;
+      this.queue.push({
+        jobId: this.insertJob(b.mailbox_id, "backfill", "queued"),
+        mailboxId: b.mailbox_id,
+        kind: "backfill",
+        run: () => runBatch(b.id),
+      });
+    }
   }
 
   private pump(): void {
@@ -141,7 +189,7 @@ export class Scheduler {
       if (index === -1) return;
       const [job] = this.queue.splice(index, 1);
       if (!job) return;
-      this.execute(job.jobId, job.mailboxId);
+      this.execute(job.jobId, job.mailboxId, job.run);
     }
   }
 

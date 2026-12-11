@@ -76,3 +76,13 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | Limiteur en mémoire par Fournisseur (fenêtre glissante + sémaphore), appliqué dans `ProviderService` | Un seul point de passage pour toutes les tâches. Il n'y a qu'un processus, donc pas besoin d'un état partagé en base. |
 | Fournisseur « local » détecté par l'adresse (localhost, `.local`, nom sans point, plages privées) : 1 appel simultané | Un modèle local sert un appel à la fois. Les valeurs restent réglables dans l'application. |
 | Écran « À surveiller » qui regroupe Boîtes en pause et emails en échec | Un seul endroit pour ce qui demande une action de l'admin. |
+
+## Rattrapage (ticket 16)
+
+| Choix | Raison |
+|---|---|
+| Liste des emails figée au lancement (dossier, UIDVALIDITY, UID) et position enregistrée après chaque email | La reprise après un arrêt est exacte. Une UIDVALIDITY changée fait sauter les emails concernés au lieu de traiter d'autres emails. |
+| `SEARCH SINCE` limité aux UID antérieurs au point de départ | Le Rattrapage et les Passages ne se recouvrent pas. `SEARCH SINCE` est une recherche IMAP de base, fiable partout (contrairement à `SEARCH HEADER`). |
+| Du plus récent au plus ancien | Le plus utile est trié en premier, même si l'admin annule en route. |
+| Lots = tâches de la file de la Boîte ; un lot en file cède sa place à un Passage planifié | Une seule connexion IMAP par Boîte, et le tri courant n'est jamais retardé par l'historique. |
+| Estimation en jetons, coût en euros reporté au ticket 17 | Les tarifs des modèles n'existent pas encore dans l'application. Les jetons donnent déjà un ordre de grandeur. |

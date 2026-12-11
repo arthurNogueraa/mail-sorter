@@ -105,7 +105,14 @@ export async function startGreenMail(): Promise<GreenMail | null> {
   return gm;
 }
 
-export type TestEmail = { subject: string; from?: string; messageId?: string; text?: string };
+export type TestEmail = {
+  subject: string;
+  from?: string;
+  messageId?: string;
+  text?: string;
+  /** Date de réception sur le serveur (date interne IMAP), pour simuler un historique. */
+  receivedAt?: Date;
+};
 
 /** Ouvre une session IMAP de test (sans vérification de certificat) pour préparer ou inspecter une boîte. */
 export async function withImap<T>(
@@ -153,7 +160,7 @@ export async function appendEmails(
   emails: TestEmail[],
 ): Promise<void> {
   await withImap(gm, account, async (c) => {
-    for (const e of emails) await c.append(folder, rawEmail(e, account.user));
+    for (const e of emails) await c.append(folder, rawEmail(e, account.user), [], e.receivedAt);
   });
 }
 

@@ -22,6 +22,7 @@ import { JournalService } from "./journal/journal-service";
 import { DEFAULT_RETENTION_DAYS } from "./journal/maintenance";
 import { testImapConnection } from "./mailboxes/imap-connection";
 import { MailboxService } from "./mailboxes/mailbox-service";
+import { BackfillService } from "./passages/backfill-service";
 import { PassageService } from "./passages/passage-service";
 import { ProfileService } from "./profiles/profile-service";
 import type { ProviderClient, ProviderConnection } from "./providers/provider-client";
@@ -163,8 +164,10 @@ export function createServer({ version, dataDir, db, vault, providerClientFor, n
   const mailboxes = new MailboxService(db, vault);
   const profiles = new ProfileService(db, providers, now);
   const passages = new PassageService({ db, vault, mailboxes, profiles, providers, now });
+  const backfills = new BackfillService(db, passages, now);
   const timezone = () => settings.get("general.timezone", "Europe/Paris");
   const scheduler = new Scheduler({
+    runBackfillBatch: (id) => backfills.runBatch(id),
     db,
     now,
     timezone,
@@ -356,6 +359,35 @@ export function createServer({ version, dataDir, db, vault, providerClientFor, n
     });
     return r.ok ? { ok: true as const, value: out as T } : { ok: false as const, error: r.error };
   };
+  const backfillInput = z.object({
+    since: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date attendue au format AAAA-MM-JJ"),
+    batchSize: z.number().int().min(1).max(500).optional(),
+    pauseSeconds: z.number().int().min(0).max(3600).optional(),
+  });
+  // L'estimation et le lancement ouvrent une connexion IMAP : ils passent par la file de la Boîte.
+  app.post("/api/mailboxes/:id/backfill/estimate", async (c) => {
+    const id = Number(c.req.param("id"));
+    const parsed = backfillInput.pick({ since: true }).safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "Période invalide", issues: parsed.error.issues }, 400);
+    const q = await viaQueue(id, () => backfills.estimate(id, parsed.data.since));
+    if (!q.ok) return c.json({ error: q.error }, 409);
+    return q.value.ok ? c.json(q.value.estimate) : c.json({ error: q.value.error }, q.value.status);
+  });
+  app.post("/api/mailboxes/:id/backfill", async (c) => {
+    const id = Number(c.req.param("id"));
+    const parsed = backfillInput.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "Rattrapage invalide", issues: parsed.error.issues }, 400);
+    const q = await viaQueue(id, () => backfills.create(id, parsed.data));
+    if (!q.ok) return c.json({ error: q.error }, 409);
+    return q.value.ok ? c.json(q.value.backfill, 201) : c.json({ error: q.value.error }, q.value.status);
+  });
+  app.get("/api/mailboxes/:id/backfill", (c) => c.json(backfills.latest(Number(c.req.param("id")))));
+  for (const action of ["pause", "resume", "cancel"] as const) {
+    app.post(`/api/backfills/:id/${action}`, (c) => {
+      const b = backfills[action](Number(c.req.param("id")));
+      return b ? c.json(b) : c.json({ error: "Rattrapage introuvable." }, 404);
+    });
+  }
   app.post("/api/mailboxes/:id/resume", (c) => {
     const id = Number(c.req.param("id"));
     passages.resume(id);
