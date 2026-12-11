@@ -57,6 +57,79 @@ export const mailboxes = sqliteTable("mailboxes", {
   createdAt: text("created_at").notNull(),
   /** Profil de décision actif (sa Version courante s'applique aux nouveaux emails). */
   profileId: integer("profile_id").references((): AnySQLiteColumn => profiles.id, { onDelete: "set null" }),
+  /** Activée : un point de départ est fixé, les Passages peuvent tourner. */
+  active: integer("active", { mode: "boolean" }).notNull().default(false),
+  /** Mode simulation : les décisions sont journalisées sans Action. */
+  simulation: integer("simulation", { mode: "boolean" }).notNull().default(true),
+  /** Nombre maximal d'emails traités par Passage. */
+  passageLimit: integer("passage_limit").notNull().default(50),
+});
+
+/** Point de départ de chaque Dossier surveillé : prochain UID à examiner, pour une UIDVALIDITY donnée. */
+export const folderCursors = sqliteTable(
+  "folder_cursors",
+  {
+    mailboxId: integer("mailbox_id")
+      .notNull()
+      .references(() => mailboxes.id, { onDelete: "cascade" }),
+    folder: text("folder").notNull(),
+    uidValidity: text("uid_validity").notNull(),
+    nextUid: integer("next_uid").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.mailboxId, t.folder] })],
+);
+
+/** Registre « déjà traité » : un email (clé Message-ID ou empreinte) n'est jamais retraité. */
+export const processedEmails = sqliteTable(
+  "processed_emails",
+  {
+    mailboxId: integer("mailbox_id")
+      .notNull()
+      .references(() => mailboxes.id, { onDelete: "cascade" }),
+    emailKey: text("email_key").notNull(),
+    folder: text("folder").notNull(),
+    uid: integer("uid").notNull(),
+    uidValidity: text("uid_validity").notNull(),
+    status: text("status", { enum: ["decided", "failed"] }).notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.mailboxId, t.emailKey] })],
+);
+
+/** Journal des décisions. */
+export const decisions = sqliteTable("decisions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  mailboxId: integer("mailbox_id")
+    .notNull()
+    .references(() => mailboxes.id, { onDelete: "cascade" }),
+  folder: text("folder").notNull(),
+  uid: integer("uid").notNull(),
+  emailKey: text("email_key").notNull(),
+  subject: text("subject").notNull(),
+  fromText: text("from_text").notNull(),
+  receivedAt: text("received_at").notNull(),
+  profileId: integer("profile_id").notNull(),
+  profileVersion: integer("profile_version").notNull(),
+  status: text("status", { enum: ["simulated", "failed"] }).notNull(),
+  retained: text("retained").notNull().default("[]"),
+  scores: text("scores").notNull().default("{}"),
+  justification: text("justification").notNull().default(""),
+  action: text("action"),
+  model: text("model"),
+  error: text("error"),
+  durationMs: integer("duration_ms").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+/** Événements d'une Boîte (ex. UIDVALIDITY changée). */
+export const mailboxEvents = sqliteTable("mailbox_events", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  mailboxId: integer("mailbox_id")
+    .notNull()
+    .references(() => mailboxes.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),
+  detail: text("detail").notNull(),
+  createdAt: text("created_at").notNull(),
 });
 
 /** Compte administrateur unique (Docker). Le secret TOTP est dans `secrets` (ref `admin:totp`). */

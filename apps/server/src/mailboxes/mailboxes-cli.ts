@@ -1,8 +1,45 @@
 // Outil de dev : `mail-sorter mailboxes …`. N'affiche jamais un mot de passe.
 import type { MailboxesAction } from "../launch-args";
+import type { PassageService } from "../passages/passage-service";
 import type { MailboxService } from "./mailbox-service";
 
-export async function runMailboxesCli(service: MailboxService, action: MailboxesAction): Promise<number> {
+export async function runMailboxesCli(
+  service: MailboxService,
+  action: MailboxesAction,
+  passages?: PassageService,
+): Promise<number> {
+  if ((action.name === "activate" || action.name === "passage") && passages) {
+    if (action.name === "activate") {
+      const r = await passages.activate(action.mailboxId);
+      if (!r.ok) return fail(r.error);
+      console.log(
+        `Boîte ${action.mailboxId} activée : seuls les emails arrivés à partir de maintenant seront examinés` +
+          (r.simulation ? " (Mode simulation : rien ne sera déplacé)." : "."),
+      );
+      return 0;
+    }
+    const r = await passages.run(action.mailboxId);
+    if (!r.ok) return fail(r.error);
+    const s = r.summary;
+    console.log(
+      `Passage terminé : ${s.examined} examiné(s), ${s.decided} classé(s), ${s.skipped} déjà traité(s), ` +
+        `${s.failed} en échec, ${s.remaining} en attente du prochain Passage.`,
+    );
+    if (s.uidValidityResets.length)
+      console.log(`Point de départ réinitialisé (UIDVALIDITY) : ${s.uidValidityResets.join(", ")}`);
+    for (const d of (
+      passages.journal(action.mailboxId, Math.max(1, s.decided + s.failed)) as JournalEntry[]
+    ).reverse()) {
+      const where =
+        d.status === "failed"
+          ? `échec : ${d.error}`
+          : `${d.retained.map((x) => x.path).join(", ") || "aucune Catégorie"} → ${
+              d.action?.kind === "move" ? (d.action.folder ?? []).join("/") : "rester en place"
+            }`;
+      console.log(`  « ${d.subject} » : ${where}`);
+    }
+    return 0;
+  }
   if (action.name === "list") {
     const all = service.list();
     if (all.length === 0) console.log("Aucune Boîte.");
@@ -26,5 +63,18 @@ export async function runMailboxesCli(service: MailboxService, action: Mailboxes
   }
   console.error(`Échec (${r.kind}) : ${r.error}`);
   if (r.kind === "untrusted-certificate") console.error(`Empreinte à épingler : ${r.fingerprint}`);
+  return 1;
+}
+
+type JournalEntry = {
+  subject: string;
+  status: string;
+  error: string | null;
+  retained: { path: string }[];
+  action: { kind: string; folder?: string[] } | null;
+};
+
+function fail(message: string): number {
+  console.error(`Échec : ${message}`);
   return 1;
 }

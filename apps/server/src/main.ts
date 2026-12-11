@@ -10,6 +10,7 @@ import { runClassifyCli } from "./decision/classify-cli";
 import { parseLaunchArgs } from "./launch-args";
 import { MailboxService } from "./mailboxes/mailbox-service";
 import { runMailboxesCli } from "./mailboxes/mailboxes-cli";
+import { PassageService } from "./passages/passage-service";
 import { ProfileService } from "./profiles/profile-service";
 import { ProviderService } from "./providers/provider-service";
 import { runProvidersCli } from "./providers/providers-cli";
@@ -82,7 +83,16 @@ if (args.kind === "classify") {
   process.exit(code);
 }
 if (args.kind === "mailboxes") {
-  const code = await runMailboxesCli(new MailboxService(opened.db, vault), args.action);
+  const mailboxService = new MailboxService(opened.db, vault);
+  const providerService = new ProviderService(opened.db, vault);
+  const passageService = new PassageService({
+    db: opened.db,
+    vault,
+    mailboxes: mailboxService,
+    providers: providerService,
+    profiles: new ProfileService(opened.db, providerService),
+  });
+  const code = await runMailboxesCli(mailboxService, args.action, passageService);
   opened.db.close();
   process.exit(code);
 }

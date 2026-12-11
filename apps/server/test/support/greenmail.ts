@@ -4,6 +4,11 @@ import { connect as tlsConnect } from "node:tls";
 
 export type GreenMail = { host: string; imapPort: number; imapsPort: number; stop(): void };
 export const GREENMAIL_USER = { user: "alice@exemple.test", password: "mot-de-passe-alice" };
+/** Comptes supplémentaires, un par test, pour isoler les boîtes. */
+export const GREENMAIL_ACCOUNTS = ["bob", "carol", "dave", "erin", "frank", "grace"].map((u) => ({
+  user: `${u}@exemple.test`,
+  password: `mot-de-passe-${u}`,
+}));
 
 function dockerAvailable(): boolean {
   try {
@@ -47,7 +52,9 @@ export async function startGreenMail(): Promise<GreenMail | null> {
     "-Dgreenmail.hostname=0.0.0.0",
     "-Dgreenmail.tls.keystore.file=/home/greenmail/greenmail.p12",
     "-Dgreenmail.tls.keystore.password=changeit",
-    `-Dgreenmail.users=${GREENMAIL_USER.user.split("@")[0]}:${GREENMAIL_USER.password}@${GREENMAIL_USER.user.split("@")[1]}`,
+    `-Dgreenmail.users=${[GREENMAIL_USER, ...GREENMAIL_ACCOUNTS]
+      .map((a) => `${a.user.split("@")[0]}:${a.password}@${a.user.split("@")[1]}`)
+      .join(",")}`,
     "-Dgreenmail.users.login=email",
   ].join(" ");
   const run = Bun.spawnSync([
@@ -83,4 +90,55 @@ export async function startGreenMail(): Promise<GreenMail | null> {
   await waitForImapBanner(gm.imapPort);
   await waitForImapBanner(gm.imapsPort, true);
   return gm;
+}
+
+export type TestEmail = { subject: string; from?: string; messageId?: string; text?: string };
+
+/** Ouvre une session IMAP de test (sans vérification de certificat) pour préparer ou inspecter une boîte. */
+export async function withImap<T>(
+  gm: GreenMail,
+  account: { user: string; password: string },
+  fn: (client: import("imapflow").ImapFlow) => Promise<T>,
+): Promise<T> {
+  const { ImapFlow } = await import("imapflow");
+  const client = new ImapFlow({
+    host: gm.host,
+    port: gm.imapPort,
+    secure: false,
+    auth: { user: account.user, pass: account.password },
+    logger: false,
+  });
+  await client.connect();
+  try {
+    return await fn(client);
+  } finally {
+    // Certaines opérations (suppression de dossier) font fermer la connexion par GreenMail.
+    await client.logout().catch(() => client.close());
+  }
+}
+
+export function rawEmail(e: TestEmail, to: string): string {
+  return [
+    `From: ${e.from ?? "EDF <factures@edf.fr>"}`,
+    `To: ${to}`,
+    `Subject: ${e.subject}`,
+    `Date: ${new Date("2026-12-10T08:30:00Z").toUTCString()}`,
+    ...(e.messageId ? [`Message-ID: <${e.messageId}>`] : []),
+    "MIME-Version: 1.0",
+    "Content-Type: text/plain; charset=utf-8",
+    "",
+    e.text ?? "Votre facture est disponible.",
+    "",
+  ].join("\r\n");
+}
+
+export async function appendEmails(
+  gm: GreenMail,
+  account: { user: string; password: string },
+  folder: string,
+  emails: TestEmail[],
+): Promise<void> {
+  await withImap(gm, account, async (c) => {
+    for (const e of emails) await c.append(folder, rawEmail(e, account.user));
+  });
 }

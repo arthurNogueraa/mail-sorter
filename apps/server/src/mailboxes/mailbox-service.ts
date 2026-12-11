@@ -13,14 +13,25 @@ export type MailboxInput = {
   watchedFolders?: string[];
   rootFolder?: string | null;
   profileId?: number | null;
+  passageLimit?: number;
+  simulation?: boolean;
 };
 export type MailboxState = { status: "active" } | { status: "paused"; reason: string };
 /** Vue publique d'une Boîte : jamais de mot de passe en clair. */
 export type MailboxView = Omit<
   MailboxInput,
-  "password" | "watchedFolders" | "rootFolder" | "pinnedFingerprint" | "profileId"
+  | "password"
+  | "watchedFolders"
+  | "rootFolder"
+  | "pinnedFingerprint"
+  | "profileId"
+  | "passageLimit"
+  | "simulation"
 > & {
   id: number;
+  active: boolean;
+  simulation: boolean;
+  passageLimit: number;
   profile: { id: number; name: string } | null;
   pinnedFingerprint: string | null;
   watchedFolders: string[];
@@ -40,9 +51,12 @@ type Row = {
   watched_folders: string;
   root_folder: string | null;
   profile_id: number | null;
+  active: number;
+  simulation: number;
+  passage_limit: number;
 };
 const COLUMNS =
-  "id, name, host, port, security, username, pinned_fingerprint, watched_folders, root_folder, profile_id";
+  "id, name, host, port, security, username, pinned_fingerprint, watched_folders, root_folder, profile_id, active, simulation, passage_limit";
 export const passwordRef = (id: number) => `mailbox:${id}:password`;
 
 export class MailboxService {
@@ -71,6 +85,9 @@ export class MailboxService {
       pinnedFingerprint: r.pinned_fingerprint,
       watchedFolders: JSON.parse(r.watched_folders) as string[],
       rootFolder: r.root_folder,
+      active: Boolean(r.active),
+      simulation: Boolean(r.simulation),
+      passageLimit: r.passage_limit,
       profile: r.profile_id
         ? this.db
             .query<{ id: number; name: string }, [number]>("SELECT id, name FROM profiles WHERE id = ?")
@@ -123,7 +140,8 @@ export class MailboxService {
     this.db.transaction(() => {
       this.db.run(
         `UPDATE mailboxes SET name = ?, host = ?, port = ?, security = ?, username = ?,
-           pinned_fingerprint = ?, watched_folders = ?, root_folder = ?, profile_id = ? WHERE id = ?`,
+           pinned_fingerprint = ?, watched_folders = ?, root_folder = ?, profile_id = ?, passage_limit = ?,
+           simulation = ? WHERE id = ?`,
         [
           patch.name ?? r.name,
           patch.host ?? r.host,
@@ -134,6 +152,8 @@ export class MailboxService {
           patch.watchedFolders ? JSON.stringify(patch.watchedFolders) : r.watched_folders,
           patch.rootFolder === undefined ? r.root_folder : patch.rootFolder,
           patch.profileId === undefined ? r.profile_id : patch.profileId,
+          patch.passageLimit ?? r.passage_limit,
+          patch.simulation === undefined ? r.simulation : patch.simulation ? 1 : 0,
           id,
         ],
       );

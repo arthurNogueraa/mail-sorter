@@ -16,6 +16,7 @@ import { decideEmail } from "./decision/decision-engine";
 import { parseEml } from "./decision/parse-eml";
 import { testImapConnection } from "./mailboxes/imap-connection";
 import { MailboxService } from "./mailboxes/mailbox-service";
+import { PassageService } from "./passages/passage-service";
 import { ProfileService } from "./profiles/profile-service";
 import type { ProviderClient, ProviderConnection } from "./providers/provider-client";
 import { ProviderService } from "./providers/provider-service";
@@ -51,6 +52,8 @@ const mailboxInput = z.object({
   watchedFolders: z.array(z.string().min(1)).min(1).optional(),
   rootFolder: z.string().nullish(),
   profileId: z.number().int().positive().nullish(),
+  passageLimit: z.number().int().min(1).max(500).optional(),
+  simulation: z.boolean().optional(),
 });
 
 export function createApp({ version, dataDir, db, vault, providerClientFor, now }: AppOptions): Hono {
@@ -137,6 +140,7 @@ export function createApp({ version, dataDir, db, vault, providerClientFor, now 
   const providers = new ProviderService(db, vault, providerClientFor);
   const mailboxes = new MailboxService(db, vault);
   const profiles = new ProfileService(db, providers, now);
+  const passages = new PassageService({ db, vault, mailboxes, profiles, providers, now });
 
   app.get("/api/health", (c) =>
     c.json({ status: "ok", version, platform: process.platform, arch: process.arch, dataDir }),
@@ -226,6 +230,15 @@ export function createApp({ version, dataDir, db, vault, providerClientFor, now 
     const result = await mailboxes.test(Number(c.req.param("id")));
     return result ? c.json(result) : c.json({ error: "Boîte introuvable" }, 404);
   });
+  app.post("/api/mailboxes/:id/activate", async (c) => {
+    const r = await passages.activate(Number(c.req.param("id")));
+    return r.ok ? c.json({ simulation: r.simulation }) : c.json({ error: r.error }, r.status);
+  });
+  app.post("/api/mailboxes/:id/passages", async (c) => {
+    const r = await passages.run(Number(c.req.param("id")));
+    return r.ok ? c.json(r.summary) : c.json({ error: r.error }, r.status);
+  });
+  app.get("/api/mailboxes/:id/decisions", (c) => c.json(passages.journal(Number(c.req.param("id")))));
   app.get("/api/mailboxes/:id", (c) => {
     const m = mailboxes.get(Number(c.req.param("id")));
     return m ? c.json(m) : c.json({ error: "Boîte introuvable" }, 404);

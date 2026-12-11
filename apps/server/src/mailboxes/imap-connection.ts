@@ -82,7 +82,14 @@ function probeStartTls(host: string, port: number): Promise<boolean | "unreachab
   });
 }
 
-export async function testImapConnection(s: ImapSettings): Promise<ImapTestResult> {
+export type ImapFailure = Exclude<ImapTestResult, { ok: true }>;
+
+/**
+ * Ouvre une session IMAP sûre : TLS obligatoire, STARTTLS exigé si demandé, certificat non reconnu
+ * accepté seulement s'il est épinglé (empreinte vérifiée pendant la poignée de main, avant les identifiants).
+ */
+export async function openImap(s: ImapSettings): Promise<{ ok: true; client: ImapFlow } | ImapFailure> {
+  let tls: Record<string, unknown> = { rejectUnauthorized: true };
   if (s.security === "starttls") {
     const offered = await probeStartTls(s.host, s.port);
     if (offered === "unreachable") {
@@ -96,36 +103,28 @@ export async function testImapConnection(s: ImapSettings): Promise<ImapTestResul
           "Le serveur ne propose pas STARTTLS : connexion refusée pour ne pas envoyer le mot de passe en clair.",
       };
     }
-    return connectAndList(s, { rejectUnauthorized: true });
+  } else {
+    const probe = await probeCertificate(s.host, s.port);
+    if ("unreachable" in probe) {
+      return { ok: false, kind: "unreachable", error: `Serveur IMAP injoignable (${s.host}:${s.port}).` };
+    }
+    if (!probe.authorized && probe.fingerprint !== s.pinnedFingerprint) {
+      return {
+        ok: false,
+        kind: "untrusted-certificate",
+        fingerprint: probe.fingerprint,
+        error: `Certificat non reconnu (${probe.reason ?? "inconnu"}). Vérifiez l'empreinte puis épinglez-la pour lui faire confiance.`,
+      };
+    }
+    const pin = probe.authorized ? undefined : s.pinnedFingerprint;
+    if (pin) {
+      tls = {
+        ca: [probe.pem],
+        checkServerIdentity: (_host: string, cert: PeerCertificate) =>
+          cert.fingerprint256 === pin ? undefined : new Error("empreinte du certificat différente"),
+      };
+    }
   }
-  const probe = await probeCertificate(s.host, s.port);
-  if ("unreachable" in probe) {
-    return { ok: false, kind: "unreachable", error: `Serveur IMAP injoignable (${s.host}:${s.port}).` };
-  }
-  if (!probe.authorized && probe.fingerprint !== s.pinnedFingerprint) {
-    return {
-      ok: false,
-      kind: "untrusted-certificate",
-      fingerprint: probe.fingerprint,
-      error: `Certificat non reconnu (${probe.reason ?? "inconnu"}). Vérifiez l'empreinte puis épinglez-la pour lui faire confiance.`,
-    };
-  }
-  // Certificat épinglé : seule cette empreinte est acceptée, vérifiée pendant la poignée de main TLS,
-  // donc avant tout envoi d'identifiants.
-  const pin = probe.authorized ? undefined : s.pinnedFingerprint;
-  return connectAndList(
-    s,
-    pin
-      ? {
-          ca: [probe.pem],
-          checkServerIdentity: (_host: string, cert: PeerCertificate) =>
-            cert.fingerprint256 === pin ? undefined : new Error("empreinte du certificat différente"),
-        }
-      : { rejectUnauthorized: true },
-  );
-}
-
-async function connectAndList(s: ImapSettings, tls: Record<string, unknown>): Promise<ImapTestResult> {
   const client = new ImapFlow({
     host: s.host,
     port: s.port,
@@ -138,6 +137,25 @@ async function connectAndList(s: ImapSettings, tls: Record<string, unknown>): Pr
   client.on("error", () => {});
   try {
     await client.connect();
+    return { ok: true, client };
+  } catch (e) {
+    client.close();
+    const err = e as { authenticationFailed?: boolean; message?: string };
+    if (err.authenticationFailed)
+      return { ok: false, kind: "auth", error: "Identifiants refusés par le serveur IMAP." };
+    return {
+      ok: false,
+      kind: "unreachable",
+      error: `Connexion IMAP impossible : ${err.message ?? String(e)}`,
+    };
+  }
+}
+
+export async function testImapConnection(s: ImapSettings): Promise<ImapTestResult> {
+  const opened = await openImap(s);
+  if (!opened.ok) return opened;
+  const { client } = opened;
+  try {
     const capabilities = [...client.capabilities.keys()].map((c) => c.toUpperCase()).sort();
     const folders = (await client.list()).map((f) => ({
       path: f.path,
@@ -149,13 +167,6 @@ async function connectAndList(s: ImapSettings, tls: Record<string, unknown>): Pr
     return { ok: true, capabilities, folders };
   } catch (e) {
     client.close();
-    const err = e as { authenticationFailed?: boolean; message?: string };
-    if (err.authenticationFailed)
-      return { ok: false, kind: "auth", error: "Identifiants refusés par le serveur IMAP." };
-    return {
-      ok: false,
-      kind: "unreachable",
-      error: `Connexion IMAP impossible : ${err.message ?? String(e)}`,
-    };
+    return { ok: false, kind: "unreachable", error: `Connexion IMAP impossible : ${(e as Error).message}` };
   }
 }

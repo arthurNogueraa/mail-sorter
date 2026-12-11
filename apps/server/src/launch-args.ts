@@ -13,7 +13,7 @@ export type ProvidersAction =
   | { name: "models"; providerId: number }
   | { name: "test"; providerId: number; model: string };
 
-export type MailboxesAction = { name: "list" } | { name: "test"; mailboxId: number };
+export type MailboxesAction = { name: "list" } | { name: "test" | "activate" | "passage"; mailboxId: number };
 
 export const HELP_TEXT = `mail-sorter : tri d'emails IMAP piloté par un modèle de langage
 
@@ -22,7 +22,7 @@ Usage :
   mail-sorter restore-before-upgrade --data-dir <dossier>
   mail-sorter reset-admin --data-dir <dossier>
   mail-sorter providers list|models <id>|test <id> <modèle> --data-dir <dossier>
-  mail-sorter mailboxes list|test <id> --data-dir <dossier>
+  mail-sorter mailboxes list|test <id>|activate <id>|passage <id> --data-dir <dossier>
   mail-sorter classify --profile <id> --eml <fichier.eml> --data-dir <dossier>
 
   --data-dir <dossier>    Répertoire des données (base SQLite, clé, copies). Obligatoire.
@@ -33,7 +33,7 @@ Usage :
   reset-admin             Mot de passe oublié : réinitialise le compte admin et sa 2FA, affiche un nouveau
                           code de configuration. Boîtes, Fournisseurs et Profils sont conservés.
   providers               Outil de dev : lister les Fournisseurs, leurs modèles de décision, tester un appel.
-  mailboxes               Outil de dev : lister les Boîtes, tester une connexion IMAP.
+  mailboxes               Outil de dev : lister, tester, activer une Boîte, lancer un Passage.
   classify                Outil de dev : classe un fichier .eml avec la Version courante d'un Profil.
   --help                  Affiche cette aide.
 
@@ -68,10 +68,14 @@ export function parseLaunchArgs(argv: string[]): LaunchArgs {
     const [name, id] = positionals(argv.slice(1));
     const mailboxId = Number(id);
     if (name === "list") return { kind: "mailboxes", dataDir, action: { name: "list" } };
-    if (name === "test" && Number.isInteger(mailboxId) && mailboxId > 0) {
-      return { kind: "mailboxes", dataDir, action: { name: "test", mailboxId } };
+    if (
+      (name === "test" || name === "activate" || name === "passage") &&
+      Number.isInteger(mailboxId) &&
+      mailboxId > 0
+    ) {
+      return { kind: "mailboxes", dataDir, action: { name, mailboxId } };
     }
-    return { kind: "error", message: "usage : mailboxes list | test <id>" };
+    return { kind: "error", message: "usage : mailboxes list | test <id> | activate <id> | passage <id>" };
   }
   const rawPort = flagValue(argv, "--port") ?? "4810";
   const port = Number(rawPort);

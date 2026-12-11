@@ -73,6 +73,16 @@ describe("arguments de lancement", () => {
       action: { name: "test", mailboxId: 2 },
     });
     expect(parseLaunchArgs(["mailboxes", "test", "--data-dir", "/d"]).kind).toBe("error");
+    expect(parseLaunchArgs(["mailboxes", "activate", "3", "--data-dir", "/d"])).toEqual({
+      kind: "mailboxes",
+      dataDir: "/d",
+      action: { name: "activate", mailboxId: 3 },
+    });
+    expect(parseLaunchArgs(["mailboxes", "passage", "3", "--data-dir", "/d"])).toEqual({
+      kind: "mailboxes",
+      dataDir: "/d",
+      action: { name: "passage", mailboxId: 3 },
+    });
   });
 
   test("la sous-commande reset-admin exige --data-dir", () => {
