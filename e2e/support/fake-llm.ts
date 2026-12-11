@@ -1,0 +1,41 @@
+// Faux serveur LLM (API OpenAI-compatible) pour les parcours navigateur, en node:http.
+import { createServer } from "node:http";
+
+export type FakeLlmE2E = { url: string; stop(): Promise<void> };
+
+export async function startFakeLlm(opts: {
+  apiKey: string;
+  models: unknown[];
+  reply: string;
+}): Promise<FakeLlmE2E> {
+  const server = createServer((req, res) => {
+    let raw = "";
+    req.on("data", (c) => {
+      raw += c;
+    });
+    req.on("end", () => {
+      const send = (status: number, body: unknown) => {
+        res.writeHead(status, { "content-type": "application/json" });
+        res.end(JSON.stringify(body));
+      };
+      if (!req.headers.authorization?.includes(opts.apiKey))
+        return send(401, { error: { message: "Invalid API key" } });
+      if (req.url?.endsWith("/models")) return send(200, { object: "list", data: opts.models });
+      if (req.url?.endsWith("/chat/completions")) {
+        const body = JSON.parse(raw || "{}") as { model?: string };
+        return send(200, {
+          id: "c1",
+          object: "chat.completion",
+          created: 0,
+          model: body.model,
+          choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: opts.reply } }],
+          usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+        });
+      }
+      send(404, {});
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const { port } = server.address() as { port: number };
+  return { url: `http://127.0.0.1:${port}`, stop: () => new Promise((r) => server.close(() => r())) };
+}

@@ -1,5 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { type AuthStatus, api } from "./api";
+import { Mailboxes } from "./screens/Mailboxes";
+import { Providers } from "./screens/Providers";
 
 type ErrorBody = { error?: string; totpRequired?: boolean };
 
@@ -114,7 +116,25 @@ function Login({ onDone }: { onDone: () => void }) {
   );
 }
 
+const SCREENS = [
+  { hash: "#/", label: "Tableau de bord" },
+  { hash: "#/boites", label: "Boîtes" },
+  { hash: "#/fournisseurs", label: "Fournisseurs" },
+  { hash: "#/securite", label: "Sécurité" },
+] as const;
+
+function useHash(): string {
+  const [hash, setHash] = useState(window.location.hash || "#/");
+  useEffect(() => {
+    const on = () => setHash(window.location.hash || "#/");
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  return hash;
+}
+
 function Home({ status, onChange }: { status: AuthStatus; onChange: () => void }) {
+  const hash = useHash();
   async function logout() {
     await api("POST", "/api/auth/logout");
     onChange();
@@ -127,13 +147,29 @@ function Home({ status, onChange }: { status: AuthStatus; onChange: () => void }
           Se déconnecter
         </button>
       </header>
-      <main className="content">
-        <h1>Tableau de bord</h1>
-        <p className="muted">
-          Les écrans Boîtes, Fournisseurs et Profils arrivent dans les prochains tickets.
-        </p>
-        <Security status={status} onChange={onChange} />
-      </main>
+      <div className="layout">
+        <nav className="sidebar" aria-label="Navigation principale">
+          {SCREENS.map((s) => (
+            <a key={s.hash} href={s.hash} aria-current={hash === s.hash ? "page" : undefined}>
+              {s.label}
+            </a>
+          ))}
+        </nav>
+        <main className="content">
+          {hash === "#/fournisseurs" ? (
+            <Providers />
+          ) : hash === "#/boites" ? (
+            <Mailboxes />
+          ) : hash === "#/securite" ? (
+            <Security status={status} onChange={onChange} />
+          ) : (
+            <>
+              <h1>Tableau de bord</h1>
+              <p className="muted">Le suivi des Boîtes et des décisions arrive dans les prochains tickets.</p>
+            </>
+          )}
+        </main>
+      </div>
     </div>
   );
 }
@@ -174,7 +210,7 @@ function Security({ status, onChange }: { status: AuthStatus; onChange: () => vo
 
   return (
     <section className="card wide">
-      <h2>Sécurité</h2>
+      <h1>Sécurité</h1>
       <h3>Double authentification (TOTP)</h3>
       {status.totpEnabled ? (
         <form onSubmit={disable} className="row">

@@ -143,3 +143,133 @@ code {
   padding: 2px 6px;
   border-radius: 4px;
 }
+.layout {
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  min-height: calc(100vh - 50px);
+}
+.sidebar {
+  border-right: 1px solid var(--line);
+  padding: 16px 8px;
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  background: var(--panel);
+}
+.sidebar a {
+  color: var(--ink);
+  text-decoration: none;
+  padding: 8px 12px;
+  border-radius: 6px;
+}
+.sidebar a[aria-current="page"] {
+  background: var(--bg);
+  font-weight: 600;
+}
+.row.between {
+  justify-content: space-between;
+}
+select {
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--ink);
+}
+button.secondary {
+  background: transparent;
+  color: var(--accent);
+}
+button.danger {
+  background: var(--err);
+  border-color: var(--err);
+}
+button.small {
+  padding: 3px 10px;
+  font-size: 0.85rem;
+}
+.models {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.models li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.tag {
+  font-size: 0.78rem;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.tag.ok {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.card.wide {
+  margin-bottom: 4px;
+}
+.card.wide h2 {
+  margin: 0;
+}
+@media (max-width: 720px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+  .sidebar {
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+    grid-auto-flow: column;
+    overflow-x: auto;
+  }
+}
+.grid2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+@media (max-width: 720px) {
+  .grid2 {
+    grid-template-columns: 1fr;
+  }
+}
+.alert {
+  border: 1px solid var(--warn-ink);
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin: 8px 0;
+}
+.alert p {
+  margin: 4px 0;
+}
+.tree,
+.tree ul {
+  list-style: none;
+  margin: 0;
+  padding-left: 18px;
+}
+.tree {
+  padding-left: 0;
+}
+.card.wide {
+  display: grid;
+  gap: 10px;
+}
+.tree-box {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 14px 12px;
+}
+.tree-box legend {
+  font-weight: 600;
+  padding: 0 6px;
+}

@@ -12,7 +12,7 @@ export type ImapSettings = {
   /** Empreinte SHA-256 d'un certificat non reconnu que l'admin a choisi de faire confiance. */
   pinnedFingerprint?: string | null;
 };
-export type ImapFolder = { path: string; name: string; specialUse?: string };
+export type ImapFolder = { path: string; name: string; delimiter: string; specialUse?: string };
 export type ImapTestResult =
   | { ok: true; capabilities: string[]; folders: ImapFolder[] }
   | { ok: false; kind: "untrusted-certificate"; fingerprint: string; error: string }
@@ -142,6 +142,7 @@ async function connectAndList(s: ImapSettings, tls: Record<string, unknown>): Pr
     const folders = (await client.list()).map((f) => ({
       path: f.path,
       name: f.name,
+      delimiter: f.delimiter ?? "/",
       ...(f.specialUse ? { specialUse: f.specialUse } : {}),
     }));
     await client.logout();

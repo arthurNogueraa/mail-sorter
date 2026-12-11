@@ -66,6 +66,9 @@ describe.skipIf(!HAS_DOCKER)("connexion IMAP (GreenMail)", () => {
     if (result.ok) {
       expect(result.capabilities).toContain("IMAP4REV1");
       expect(result.folders.map((f) => f.path)).toEqual(expect.arrayContaining(["INBOX", "Été à trier"]));
+      expect(result.folders.every((f) => typeof f.delimiter === "string" && f.delimiter.length === 1)).toBe(
+        true,
+      );
     }
   }, 30_000);
 
