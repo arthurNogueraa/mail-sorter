@@ -1,0 +1,38 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "files": {
+    "includes": ["**", "!**/node_modules", "!**/dist", "!**/target", "!.scratch", "!**/*.md", "!docs"]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "lineWidth": 110
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended"
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["packages/core/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "hono": "Le domaine (core) ne dépend d'aucune couche HTTP.",
+                  "node:http": "Le domaine (core) ne dépend d'aucune couche HTTP.",
+                  "node:https": "Le domaine (core) ne dépend d'aucune couche HTTP.",
+                  "react": "Le domaine (core) ne dépend pas de l'UI."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+// Test d'intégration : compile le vrai binaire et le pilote comme un utilisateur.
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const serverDir = join(import.meta.dir, "..");
+const workDir = mkdtempSync(join(tmpdir(), "mail-sorter-e2e-"));
+const binary = join(workDir, process.platform === "win32" ? "mail-sorter.exe" : "mail-sorter");
+
+beforeAll(() => {
+  const build = Bun.spawnSync(["bun", "build", "--compile", "./src/main.ts", "--outfile", binary], {
+    cwd: serverDir,
+  });
+  if (build.exitCode !== 0) throw new Error(`compilation échouée :\n${build.stderr.toString()}`);
+}, 60_000);
+
+afterAll(() => rmSync(workDir, { recursive: true, force: true }));
+
+function freePort(): number {
+  const probe = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
+  const { port } = probe;
+  probe.stop(true);
+  return port;
+}
+
+async function waitForHealth(url: string): Promise<Response> {
+  for (let i = 0; i < 100; i++) {
+    try {
+      return await fetch(url);
+    } catch {
+      await Bun.sleep(50);
+    }
+  }
+  throw new Error(`le binaire ne répond pas sur ${url}`);
+}
+
+test("démarre, répond sur /api/health, crée le répertoire de données et s'arrête proprement sur SIGTERM", async () => {
+  const dataDir = join(workDir, "donnees");
+  const port = freePort();
+  const proc = Bun.spawn([binary, "--data-dir", dataDir, "--port", String(port)], {
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const res = await waitForHealth(`http://127.0.0.1:${port}/api/health`);
+  const body = (await res.json()) as { status: string; dataDir: string; platform: string };
+  expect(body.status).toBe("ok");
+  expect(body.dataDir).toBe(dataDir);
+  expect(body.platform).toBe(process.platform);
+  expect(existsSync(dataDir)).toBe(true);
+  proc.kill("SIGTERM");
+  expect(await proc.exited).toBe(0);
+}, 20_000);
+
+test("refuse de démarrer sans --data-dir, avec un message et un code d'erreur", () => {
+  const run = Bun.spawnSync([binary]);
+  expect(run.exitCode).not.toBe(0);
+  expect(run.stderr.toString()).toContain("--data-dir");
+});
+
+test("--help documente les arguments et sort avec le code 0", () => {
+  const run = Bun.spawnSync([binary, "--help"]);
+  expect(run.exitCode).toBe(0);
+  expect(run.stdout.toString()).toContain("--data-dir");
+});

@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Vérifie l'image Docker : build, démarrage avec /data en volume, /api/health, arrêt propre (code 0).
+set -euo pipefail
+IMAGE="mail-sorter:verify"
+NAME="mail-sorter-verify-$$"
+PORT="${PORT:-48110}"
+cleanup() { docker rm -f "$NAME" >/dev/null 2>&1 || true; docker volume rm -f "$NAME-data" >/dev/null 2>&1 || true; }
+trap cleanup EXIT
+
+docker build -q -t "$IMAGE" . >/dev/null
+docker run -d --name "$NAME" -p "127.0.0.1:$PORT:4810" -v "$NAME-data:/data" "$IMAGE" >/dev/null
+
+body=""
+for _ in $(seq 1 50); do
+  body=$(curl -fs "http://127.0.0.1:$PORT/api/health" || true)
+  [ -n "$body" ] && break
+  sleep 0.2
+done
+echo "health : $body"
+echo "$body" | grep -q '"status":"ok"' || { echo "ÉCHEC : /api/health ne répond pas"; docker logs "$NAME"; exit 1; }
+echo "$body" | grep -q '"dataDir":"/data"' || { echo "ÉCHEC : dataDir attendu /data"; exit 1; }
+echo "$body" | grep -q '"platform":"linux"' || { echo "ÉCHEC : plateforme attendue linux"; exit 1; }
+
+docker stop -t 10 "$NAME" >/dev/null
+code=$(docker inspect "$NAME" --format '{{.State.ExitCode}}')
+[ "$code" = "0" ] || { echo "ÉCHEC : code de sortie $code au lieu de 0"; docker logs "$NAME"; exit 1; }
+echo "OK : image Docker vérifiée (arrêt propre, code 0)"

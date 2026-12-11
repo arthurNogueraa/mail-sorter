@@ -1,0 +1,13 @@
+{
+  "name": "@mail-sorter/server",
+  "private": true,
+  "type": "module",
+  "version": "0.0.0",
+  "scripts": {
+    "compile": "bun build --compile --minify ./src/main.ts --outfile dist/mail-sorter"
+  },
+  "dependencies": {
+    "@mail-sorter/core": "workspace:*",
+    "hono": "^5.0.1"
+  }
+}
