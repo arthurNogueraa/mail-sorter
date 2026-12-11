@@ -3,7 +3,9 @@
   "productName": "mail-sorter",
   "version": "0.1.0",
   "identifier": "app.mail-sorter.desktop",
-  "build": { "frontendDist": "../ui" },
+  "build": {
+    "frontendDist": "../ui"
+  },
   "app": {
     "windows": [
       {
@@ -33,6 +35,16 @@
     ],
     "category": "Productivity",
     "shortDescription": "Tri d'emails IMAP piloté par un modèle de langage",
-    "copyright": "AGPL-3.0"
+    "copyright": "AGPL-3.0",
+    "createUpdaterArtifacts": false
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDg5M0NDQzIwRTgwOTZBQjYKUldTMmFnbm9JTXc4aVpkUURtRnB1WWo0TzZ1ZW9zMjRtaWpMUkpHaW15NHBlaFdBTE1Wajl3M3EK",
+      "endpoints": ["https://github.com/VOTRE-COMPTE/mail-sorter/releases/latest/download/latest.json"],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

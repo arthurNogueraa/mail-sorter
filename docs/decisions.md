@@ -205,3 +205,13 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | Port publié sur 127.0.0.1 par défaut ; accès distant seulement via un reverse proxy HTTPS | Jamais d'interface d'administration exposée en clair sur le réseau par erreur. |
 | Windows arm64 expérimental | Ne pas bloquer une Release sur la plateforme la moins mûre de la chaîne. |
 | Signature macOS prête mais désactivée | Elle dépend d'un compte Apple payant. L'activer ne demande qu'une variable et des secrets. |
+
+## Mises à jour (ticket 28)
+
+| Choix | Raison |
+|---|---|
+| Vérification quotidienne auprès de l'API GitHub, sans donnée envoyée, désactivable | Informer sans pister. Une requête par jour, sans identifiant d'installation. |
+| Dépôt d'origine inscrit à la Release (constante de build) | Le binaire sait d'où il vient sans réglage. Une version de développement ne fait aucune requête. |
+| Paquets de mise à jour signés par une clé dédiée, générée hors du dépôt ; manifeste limité aux paquets signés | Une mise à jour ne peut venir que du projet. Un paquet non signé n'est jamais proposé. |
+| Arrêt propre du serveur avant l'installation, migration au redémarrage | Pas de Passage interrompu ni de base ouverte pendant le remplacement de l'app. Copie de sécurité avant migration. |
+| Compilations depuis un dossier temporaire | Contourne un fichier temporaire que Bun 1.4.5 laisse à chaque `--compile` (23 Go accumulés). |

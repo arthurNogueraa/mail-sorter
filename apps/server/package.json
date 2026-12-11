@@ -4,7 +4,7 @@
   "type": "module",
   "version": "0.0.0",
   "scripts": {
-    "compile": "bun build --compile --minify ./src/main.ts --outfile dist/mail-sorter",
+    "compile": "bun build --compile --minify ./src/main.ts --outfile dist/mail-sorter && rm -f .*.bun-build",
     "db:generate": "drizzle-kit generate --name=${npm_config_name:-migration} && bun run scripts-embed-migrations.ts"
   },
   "dependencies": {

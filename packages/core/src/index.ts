@@ -14,4 +14,5 @@ export * from "./profile";
 export * from "./profile-export";
 export * from "./profile-templates";
 export * from "./schedule";
+export * from "./semver";
 export * from "./sorting-strategy";

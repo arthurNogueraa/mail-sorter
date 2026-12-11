@@ -9,7 +9,10 @@ case "$TRIPLE" in *windows*) EXT=".exe" ;; esac
 SIDECAR="$ROOT/apps/desktop/src-tauri/binaries/mail-sorter-$TRIPLE$EXT"
 
 echo "Binaire serveur pour ${TRIPLE}…"
-(cd "$ROOT/apps/server" && bun build --compile ./src/main.ts --outfile "$SIDECAR")
+# Dossier courant temporaire : Bun 1.4 y laisse un fichier .bun-build par compilation.
+BUILD_TMP="$(mktemp -d)"
+(cd "$BUILD_TMP" && bun build --compile "$ROOT/apps/server/src/main.ts" --outfile "$SIDECAR")
+rm -rf "$BUILD_TMP"
 
 echo "Paquet Tauri…"
 cd "$ROOT/apps/desktop/src-tauri"

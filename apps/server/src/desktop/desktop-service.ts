@@ -102,6 +102,8 @@ export class DesktopService {
         : null,
       autostart: this.autostartPref().enabled,
       trayHintShown: this.d.settings.get("desktop.trayHintShown", false),
+      /** La coquille ne cherche les mises à jour que si l'utilisateur ne l'a pas désactivé. */
+      updatesEnabled: this.d.settings.get("updates.enabled", true),
     };
   }
 

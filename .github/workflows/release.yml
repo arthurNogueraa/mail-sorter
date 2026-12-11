@@ -130,7 +130,7 @@ jobs:
           tool: tauri-cli
       - run: bun install --frozen-lockfile
       - name: Version
-        run: bun scripts/set-version.ts "${{ needs.checks.outputs.version }}"
+        run: bun scripts/set-version.ts "${{ needs.checks.outputs.version }}" "$GITHUB_REPOSITORY"
       - name: Binaire serveur (sidecar)
         run: |
           bun build --compile ./apps/server/src/main.ts \
@@ -153,13 +153,32 @@ jobs:
           APPLE_ID: ${{ matrix.macos && vars.MACOS_SIGNING == 'true' && secrets.APPLE_ID || '' }}
           APPLE_PASSWORD: ${{ matrix.macos && vars.MACOS_SIGNING == 'true' && secrets.APPLE_PASSWORD || '' }}
           APPLE_TEAM_ID: ${{ matrix.macos && vars.MACOS_SIGNING == 'true' && secrets.APPLE_TEAM_ID || '' }}
-        run: cargo tauri build --target "${{ matrix.target }}" --bundles "${{ matrix.bundles }}"
+          # Clé de signature des mises à jour (générée hors du dépôt, voir docs/mises-a-jour.md). Sans elle, les
+          # paquets sont publiés mais l'app installée ne pourra pas se mettre à jour d'elle-même.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          updater=()
+          if [ -n "${TAURI_SIGNING_PRIVATE_KEY}" ]; then
+            updater=(--config '{"bundle":{"createUpdaterArtifacts":true}}')
+          else
+            echo "::warning::TAURI_SIGNING_PRIVATE_KEY absent : pas d'artefacts de mise à jour signés."
+          fi
+          cargo tauri build --target "${{ matrix.target }}" --bundles "${{ matrix.bundles }}" "${updater[@]}"
 
       - name: Fichiers à publier
         id: files
         run: |
           dir="apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle"
-          find "$dir" -maxdepth 2 -type f \( -name '*.dmg' -o -name '*-setup.exe' -o -name '*.AppImage' -o -name '*.deb' \) > files.txt
+          # Archive de mise à jour macOS : même nom pour les deux architectures, on y ajoute l'architecture.
+          if [ -f "$dir/macos/mail-sorter.app.tar.gz" ]; then
+            case "${{ matrix.target }}" in aarch64-*) arch=aarch64 ;; *) arch=x64 ;; esac
+            base="mail-sorter_${{ needs.checks.outputs.version }}_${arch}.app.tar.gz"
+            mv "$dir/macos/mail-sorter.app.tar.gz" "$dir/macos/$base"
+            mv "$dir/macos/mail-sorter.app.tar.gz.sig" "$dir/macos/$base.sig"
+          fi
+          find "$dir" -maxdepth 2 -type f \( -name '*.dmg' -o -name '*-setup.exe' -o -name '*.AppImage' -o -name '*.deb' \
+            -o -name '*.app.tar.gz' -o -name '*.sig' \) > files.txt
           cat files.txt
           test -s files.txt
       - uses: actions/attest-build-provenance@v2
@@ -184,7 +203,7 @@ jobs:
         with:
           bun-version: ${{ env.BUN_VERSION }}
       - name: Version
-        run: bun scripts/set-version.ts "${{ needs.checks.outputs.version }}"
+        run: bun scripts/set-version.ts "${{ needs.checks.outputs.version }}" "$GITHUB_REPOSITORY"
       - id: image
         name: Nom de l'image (minuscules)
         run: echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/mail-sorter" >> "$GITHUB_OUTPUT"
@@ -242,13 +261,22 @@ jobs:
     needs: [desktop, docker, compose]
     runs-on: ubuntu-24.04
     steps:
-      - name: Sommes de contrôle et publication
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Manifeste de mise à jour, sommes de contrôle et publication
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          mkdir assets && cd assets
-          gh release download "$GITHUB_REF_NAME"
-          sha256sum -- * > SHA256SUMS.txt
-          gh release upload "$GITHUB_REF_NAME" SHA256SUMS.txt --clobber
+          mkdir assets
+          gh release download "$GITHUB_REF_NAME" --dir assets
+          # Manifeste lu par l'app installée ; seulement si des paquets signés existent.
+          if ls assets/*.sig >/dev/null 2>&1; then
+            bun scripts/latest-json.ts assets "${GITHUB_REF_NAME#v}" "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" > assets/latest.json
+            gh release upload "$GITHUB_REF_NAME" assets/latest.json --clobber
+          fi
+          (cd assets && sha256sum -- * > SHA256SUMS.txt)
+          gh release upload "$GITHUB_REF_NAME" assets/SHA256SUMS.txt --clobber
           gh release edit "$GITHUB_REF_NAME" --draft=false

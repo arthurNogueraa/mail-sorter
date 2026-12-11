@@ -23,6 +23,7 @@ import { AlertService } from "./alerts/alert-service";
 import { AttemptLimiter } from "./auth/attempt-limiter";
 import { AuthService, SESSION_TTL_MS } from "./auth/auth-service";
 import { createBackup, MIN_PASSPHRASE, restoreBackup } from "./backup/backup";
+import { RELEASE_REPOSITORY } from "./build-info";
 import { CostService } from "./costs/cost-service";
 import { ComparisonService } from "./datasets/comparison-service";
 import { DatasetImporter } from "./datasets/dataset-import";
@@ -46,6 +47,7 @@ import { ProviderService } from "./providers/provider-service";
 import { Scheduler } from "./scheduling/scheduler";
 import type { SecretVault } from "./secrets/secret-vault";
 import { Settings } from "./settings";
+import { UpdateService } from "./updates/update-service";
 
 export type AppOptions = {
   version: string;
@@ -61,6 +63,8 @@ export type AppOptions = {
    * `onShutdown` est appelé quand la coquille demande l'arrêt.
    */
   desktop?: { token: string; onShutdown: () => void };
+  /** Source des nouvelles versions (tests) ; par défaut, le dépôt de la Release et l'API GitHub. */
+  releases?: { repository: string | null; apiBase?: string };
 };
 
 export const SESSION_COOKIE = "ms_session";
@@ -109,6 +113,7 @@ export function createServer({
   now,
   logger: givenLogger,
   desktop,
+  releases,
 }: AppOptions): {
   app: Hono;
   scheduler: Scheduler;
@@ -693,6 +698,23 @@ export function createServer({
     logger.info("Clé maîtresse renouvelée");
     return c.json({ ok: true });
   });
+  const updates = new UpdateService({
+    settings,
+    version,
+    repository: releases ? releases.repository : RELEASE_REPOSITORY,
+    apiBase: releases?.apiBase ?? "https://api.github.com",
+    now: now ?? Date.now,
+    logger,
+  });
+  app.get("/api/updates", (c) => c.json(updates.view()));
+  app.post("/api/updates/check", async (c) => c.json(await updates.check(true)));
+  app.get("/api/settings/updates", (c) => c.json({ enabled: updates.enabled() }));
+  app.put("/api/settings/updates", async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { enabled?: unknown };
+    if (typeof body.enabled !== "boolean")
+      return c.json({ error: "« enabled » attendu (vrai ou faux)." }, 400);
+    return c.json(updates.setEnabled(body.enabled));
+  });
   app.get("/api/alerts", (c) => c.json(alerts.current()));
   app.get("/api/settings/alerts", (c) => c.json(alerts.settingsView()));
   const alertSettingsInput = z.object({
@@ -1116,6 +1138,7 @@ export function createServer({
       if (purgedDecisions) logger.info("Journal purgé", { purgedDecisions });
       await alerts.notify();
       await alerts.dailySummary();
+      await updates.check();
     } catch (e) {
       logger.error("Tâche de fond en échec", { reason: (e as Error).message });
     } finally {

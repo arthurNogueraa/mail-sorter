@@ -11,6 +11,7 @@ import { Profiles } from "./screens/Profiles";
 import { Providers } from "./screens/Providers";
 import { SettingsScreen } from "./screens/Settings";
 import { SurveillanceScreen } from "./screens/Surveillance";
+import { UpdateBanner } from "./screens/Updates";
 
 type ErrorBody = { error?: string; totpRequired?: boolean };
 
@@ -245,6 +246,7 @@ function Home({ status, onChange }: { status: AuthStatus; onChange: () => void }
         </nav>
         <main className="content">
           {status.desktop && <AutostartProposal refreshKey={hash} />}
+          <UpdateBanner desktop={Boolean(status.desktop)} />
           {alerts.length > 0 && hash !== "#/surveillance" && (
             <div
               className={`banner ${alerts.some((a) => a.severity === "error") ? "error" : ""}`}

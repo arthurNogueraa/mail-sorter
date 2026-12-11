@@ -9,7 +9,9 @@ import { migrations } from "../../src/db/migrations";
 import { FileKeyStore } from "../../src/secrets/file-key-store";
 import { openSecretVault } from "../../src/secrets/secret-vault";
 
-export function startTestApp(opts: { desktopToken?: string } = {}) {
+export function startTestApp(
+  opts: { desktopToken?: string; releases?: { repository: string | null; apiBase?: string } } = {},
+) {
   const dataDir = mkdtempSync(join(tmpdir(), "mail-sorter-api-"));
   let clock = Date.parse("2026-12-11T10:00:00Z");
   let shutdown = false;
@@ -24,6 +26,7 @@ export function startTestApp(opts: { desktopToken?: string } = {}) {
       db,
       vault,
       now: () => clock,
+      releases: opts.releases ?? { repository: null },
       ...(opts.desktopToken
         ? {
             desktop: {
@@ -128,8 +131,8 @@ export function startTestApp(opts: { desktopToken?: string } = {}) {
 }
 
 /** Application avec le compte admin déjà créé et une session ouverte. */
-export async function startSignedInApp() {
-  const app = startTestApp();
+export async function startSignedInApp(opts: Parameters<typeof startTestApp>[0] = {}) {
+  const app = startTestApp(opts);
   const r = await app.signIn();
   if (r.status !== 201) throw new Error(`connexion de test impossible : ${r.text}`);
   return app;

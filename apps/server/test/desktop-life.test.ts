@@ -31,7 +31,12 @@ describe("vie en arrière-plan de l'app installée", () => {
   test("état du menu de l'icône : dernier tri, emails rangés aujourd'hui, alerte, Pause globale", async () => {
     app = await desktopApp();
     let tray = (await app.call("GET", "/api/desktop/tray")).json;
-    expect(tray).toMatchObject({ summary: "Aucun tri pour l'instant", alert: false, paused: false });
+    expect(tray).toMatchObject({
+      summary: "Aucun tri pour l'instant",
+      alert: false,
+      paused: false,
+      updatesEnabled: true,
+    });
 
     const { json: m } = await app.call("POST", "/api/mailboxes", {
       name: "Pro",

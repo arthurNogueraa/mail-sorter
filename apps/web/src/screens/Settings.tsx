@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import { api } from "../api";
 import { AutostartSetting } from "./Autostart";
 import { BackupSection } from "./Backup";
+import { UpdatesSetting } from "./Updates";
 
 type General = {
   timezone: string;
@@ -154,6 +155,7 @@ export function SettingsScreen({
         </div>
       </form>
       {desktop && <AutostartSetting />}
+      <UpdatesSetting />
       <BackupSection totp={totp} desktop={desktop} onRestored={onRestored} />
     </>
   );

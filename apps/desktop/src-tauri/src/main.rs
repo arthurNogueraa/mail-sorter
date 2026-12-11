@@ -17,11 +17,15 @@ use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
+use tauri_plugin_updater::{Update, UpdaterExt};
 
 /// Délai laissé au serveur pour finir un Passage et fermer SQLite avant l'arrêt forcé.
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(12);
 /// Fréquence de mise à jour du menu de l'icône et de relève des notifications.
 const POLL_EVERY: Duration = Duration::from_secs(15);
+/// Recherche d'une nouvelle version de l'app : peu après le lancement, puis toutes les 6 h.
+const UPDATE_FIRST: Duration = Duration::from_secs(60);
+const UPDATE_EVERY: Duration = Duration::from_secs(6 * 3600);
 const TRAY_ICON: &[u8] = include_bytes!("../icons/tray.png");
 const TRAY_ALERT_ICON: &[u8] = include_bytes!("../icons/tray-alert.png");
 
@@ -31,6 +35,10 @@ struct Server {
     token: String,
     exited: Arc<AtomicBool>,
     tray_hint_shown: AtomicBool,
+    updates_enabled: AtomicBool,
+    /// Mise à jour trouvée et vérifiée, en attente du clic « Installer ».
+    pending_update: Mutex<Option<Update>>,
+    update_item: Mutex<Option<MenuItem<tauri::Wry>>>,
 }
 
 /// Port libre choisi par le système sur l'interface locale.
@@ -90,6 +98,17 @@ fn notify(app: &AppHandle, title: &str, body: &str) {
 /// Construit l'icône et son menu ; la boucle de mise à jour tourne dans un fil à part.
 fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let status = MenuItem::with_id(app, "status", "Démarrage…", false, None::<&str>)?;
+    let update_item = MenuItem::with_id(
+        app,
+        "install_update",
+        "Application à jour",
+        false,
+        None::<&str>,
+    )?;
+    *app.state::<Server>()
+        .update_item
+        .lock()
+        .expect("verrou du menu") = Some(update_item.clone());
     let pause = Submenu::with_items(
         app,
         "Pause globale",
@@ -110,6 +129,7 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             &MenuItem::with_id(app, "run", "Trier maintenant", true, None::<&str>)?,
             &pause,
             &PredefinedMenuItem::separator(app)?,
+            &update_item,
             &MenuItem::with_id(app, "open", "Ouvrir mail-sorter", true, None::<&str>)?,
             &MenuItem::with_id(app, "quit", "Quitter", true, None::<&str>)?,
         ],
@@ -136,6 +156,7 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                 }
                 "resume" => post("/api/scheduler/resume", None),
                 "open" => show_window(app),
+                "install_update" => install_update(app.clone()),
                 "quit" => app.exit(0),
                 _ => {}
             }
@@ -181,6 +202,10 @@ fn poll(app: &AppHandle, status: &MenuItem<tauri::Wry>, tray: &tauri::tray::Tray
                 state["trayHintShown"].as_bool().unwrap_or(false),
                 Ordering::SeqCst,
             );
+            server.updates_enabled.store(
+                state["updatesEnabled"].as_bool().unwrap_or(true),
+                Ordering::SeqCst,
+            );
             // Le choix est fait dans l'interface ; la coquille l'applique au système.
             let wanted = state["autostart"].as_bool().unwrap_or(false);
             let launcher = app.autolaunch();
@@ -212,11 +237,106 @@ fn poll(app: &AppHandle, status: &MenuItem<tauri::Wry>, tray: &tauri::tray::Tray
     }
 }
 
+/// Cherche une nouvelle version (signature vérifiée par la clé publique du projet, `tauri.conf.json`).
+fn check_for_update(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let server = app.state::<Server>();
+        if !server.updates_enabled.load(Ordering::SeqCst) {
+            return;
+        }
+        let Ok(updater) = app.updater() else { return };
+        // Version de développement ou pas encore de Release : l'échec est silencieux.
+        let Ok(Some(update)) = updater.check().await else {
+            return;
+        };
+        let version = update.version.clone();
+        let already_known = server
+            .pending_update
+            .lock()
+            .expect("verrou de la mise à jour")
+            .as_ref()
+            .is_some_and(|u| u.version == version);
+        if let Some(item) = server.update_item.lock().expect("verrou du menu").as_ref() {
+            let _ = item.set_text(format!("Installer la version {version}"));
+            let _ = item.set_enabled(true);
+        }
+        *server
+            .pending_update
+            .lock()
+            .expect("verrou de la mise à jour") = Some(update);
+        if !already_known {
+            notify(
+                &app,
+                &format!("mail-sorter {version} est disponible"),
+                "Installez-la depuis le menu de l'icône de mail-sorter.",
+            );
+        }
+    });
+}
+
+/// Arrête proprement le serveur (Passage terminé, base fermée), installe la mise à jour, puis relance l'app.
+fn install_update(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let server = app.state::<Server>();
+        let Some(update) = server
+            .pending_update
+            .lock()
+            .expect("verrou de la mise à jour")
+            .take()
+        else {
+            return;
+        };
+        if let Some(item) = server.update_item.lock().expect("verrou du menu").as_ref() {
+            let _ = item.set_text("Installation de la mise à jour…");
+            let _ = item.set_enabled(false);
+        }
+        stop_server(&server);
+        // La base est migrée au prochain démarrage du serveur, avec copie de sécurité préalable.
+        match update.download_and_install(|_, _| {}, || {}).await {
+            Ok(()) => app.restart(),
+            Err(e) => {
+                notify(
+                    &app,
+                    "Mise à jour impossible",
+                    &format!("{e}. Relancez mail-sorter."),
+                );
+                app.exit(1);
+            }
+        }
+    });
+}
+
+/// Arrêt propre du serveur, puis forcé après délai.
+fn stop_server(server: &Server) {
+    let Some(child) = server.child.lock().expect("verrou du sidecar").take() else {
+        return;
+    };
+    if matches!(
+        call(
+            server.port,
+            &server.token,
+            "POST",
+            "/__desktop/shutdown",
+            None
+        ),
+        Some((202, _))
+    ) {
+        let deadline = Instant::now() + SHUTDOWN_GRACE;
+        while Instant::now() < deadline && !server.exited.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+    if !server.exited.load(Ordering::SeqCst) {
+        let _ = child.kill();
+    }
+}
+
 fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
@@ -274,8 +394,19 @@ fn main() {
                 token,
                 exited,
                 tray_hint_shown: AtomicBool::new(true),
+                updates_enabled: AtomicBool::new(true),
+                pending_update: Mutex::new(None),
+                update_item: Mutex::new(None),
             });
             setup_tray(app.handle())?;
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(UPDATE_FIRST);
+                loop {
+                    check_for_update(handle.clone());
+                    std::thread::sleep(UPDATE_EVERY);
+                }
+            });
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -303,31 +434,8 @@ fn main() {
         // macOS : un clic sur l'icône du Dock rouvre la fenêtre.
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => show_window(handle),
-        RunEvent::Exit => {
-            let server = handle.state::<Server>();
-            let Some(child) = server.child.lock().expect("verrou du sidecar").take() else {
-                return;
-            };
-            // Arrêt propre d'abord (Passage en cours terminé, SQLite fermée), arrêt forcé seulement après délai.
-            if matches!(
-                call(
-                    server.port,
-                    &server.token,
-                    "POST",
-                    "/__desktop/shutdown",
-                    None
-                ),
-                Some((202, _))
-            ) {
-                let deadline = Instant::now() + SHUTDOWN_GRACE;
-                while Instant::now() < deadline && !server.exited.load(Ordering::SeqCst) {
-                    std::thread::sleep(Duration::from_millis(100));
-                }
-            }
-            if !server.exited.load(Ordering::SeqCst) {
-                let _ = child.kill();
-            }
-        }
+        // Arrêt propre d'abord (Passage en cours terminé, SQLite fermée), arrêt forcé seulement après délai.
+        RunEvent::Exit => stop_server(&handle.state::<Server>()),
         _ => {}
     });
 }

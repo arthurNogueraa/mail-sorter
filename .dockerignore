@@ -4,3 +4,8 @@
 .git
 .scratch
 docs
+**/.*.bun-build
+apps/desktop/src-tauri
+e2e
+test-results
+playwright-report
