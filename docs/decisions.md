@@ -216,11 +216,11 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | Arrêt propre du serveur avant l'installation, migration au redémarrage | Pas de Passage interrompu ni de base ouverte pendant le remplacement de l'app. Copie de sécurité avant migration. |
 | Compilations depuis un dossier temporaire | Contourne un fichier temporaire que Bun 1.4.5 laisse à chaque `--compile` (23 Go accumulés). |
 
-## Première Release (v0.1.0)
+## Première Release (v0.1.1)
 
 | Choix | Raison |
 |---|---|
 | Dépôt GitHub public | Les mises à jour de l'app et l'image GHCR doivent se télécharger sans compte. Aucun secret dans l'historique (vérifié avant le push). |
 | `set-version` exige que le champ existe, pas qu'il change | Le tag peut égaler la version déjà inscrite (0.1.0) ; seul un champ absent signale une erreur. |
 | Le test de Planification réessaie quand la base est verrouillée | Au démarrage, le serveur verrouille la base pour sa copie et ses migrations : en CI, la lecture concurrente échouait. |
-| Tag v0.1.0 déplacé sur le correctif | La première exécution avait échoué avant toute publication (Release en brouillon) : aucun utilisateur n'a reçu l'ancien tag. |
+| Première Release publiée en v0.1.1 ; brouillon et tag v0.1.0 supprimés | La v0.1.0 avait échoué avant toute publication. Un nouveau tag évite de réécrire un tag déjà poussé. |
