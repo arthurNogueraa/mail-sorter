@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openDatabase } from "../src/db/database";
 import { migrations } from "../src/db/migrations";
+import { MailboxService } from "../src/mailboxes/mailbox-service";
 import { ProviderService } from "../src/providers/provider-service";
 import { FileKeyStore } from "../src/secrets/file-key-store";
 import { openSecretVault } from "../src/secrets/secret-vault";
@@ -179,3 +180,35 @@ test("providers list/models : clé masquée, seuls les modèles de décision ou 
     fake.stop();
   }
 }, 20_000);
+
+test("mailboxes list : état et mot de passe masqué ; « en pause » après perte de la clé", () => {
+  const dataDir = join(workDir, "boites");
+  const PASSWORD = "imap-ne-doit-jamais-sortir-5521";
+  expect(Bun.spawnSync([binary, "--data-dir", dataDir, "--check-only"]).exitCode).toBe(0);
+  const { db } = openDatabase(dataDir, { appVersion: "0.0.0", migrations });
+  const { vault } = openSecretVault({ db, keyStore: new FileKeyStore(dataDir) });
+  new MailboxService(db, vault).create({
+    name: "Perso",
+    host: "imap.exemple.test",
+    port: 993,
+    security: "tls",
+    username: "moi@exemple.test",
+    password: PASSWORD,
+  });
+  db.close();
+
+  const list = Bun.spawnSync([binary, "mailboxes", "list", "--data-dir", dataDir]);
+  const out = list.stdout.toString();
+  expect(list.exitCode).toBe(0);
+  expect(out).toContain("Perso");
+  expect(out).toContain("active");
+  expect(out + list.stderr.toString()).not.toContain(PASSWORD);
+
+  rmSync(join(dataDir, "master.key"));
+  const after = Bun.spawnSync([binary, "mailboxes", "list", "--data-dir", dataDir]);
+  expect(after.stdout.toString()).toContain("en pause");
+
+  const unknown = Bun.spawnSync([binary, "mailboxes", "test", "99", "--data-dir", dataDir]);
+  expect(unknown.exitCode).not.toBe(0);
+  expect(unknown.stderr.toString()).toContain("introuvable");
+});

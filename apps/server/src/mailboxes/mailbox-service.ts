@@ -1,0 +1,156 @@
+import type { Database } from "bun:sqlite";
+import type { SecretDescription, SecretVault } from "../secrets/secret-vault";
+import { type ImapSecurity, type ImapTestResult, testImapConnection } from "./imap-connection";
+
+export type MailboxInput = {
+  name: string;
+  host: string;
+  port: number;
+  security: ImapSecurity;
+  username: string;
+  password: string;
+  pinnedFingerprint?: string | null;
+  watchedFolders?: string[];
+  rootFolder?: string | null;
+};
+export type MailboxState = { status: "active" } | { status: "paused"; reason: string };
+/** Vue publique d'une Boîte : jamais de mot de passe en clair. */
+export type MailboxView = Omit<
+  MailboxInput,
+  "password" | "watchedFolders" | "rootFolder" | "pinnedFingerprint"
+> & {
+  id: number;
+  pinnedFingerprint: string | null;
+  watchedFolders: string[];
+  rootFolder: string | null;
+  password: SecretDescription;
+  state: MailboxState;
+};
+
+type Row = {
+  id: number;
+  name: string;
+  host: string;
+  port: number;
+  security: ImapSecurity;
+  username: string;
+  pinned_fingerprint: string | null;
+  watched_folders: string;
+  root_folder: string | null;
+};
+const COLUMNS = "id, name, host, port, security, username, pinned_fingerprint, watched_folders, root_folder";
+export const passwordRef = (id: number) => `mailbox:${id}:password`;
+
+export class MailboxService {
+  constructor(
+    private readonly db: Database,
+    private readonly vault: SecretVault,
+  ) {}
+
+  private row(id: number): Row | null {
+    return this.db.query<Row, [number]>(`SELECT ${COLUMNS} FROM mailboxes WHERE id = ?`).get(id);
+  }
+
+  private view(r: Row): MailboxView {
+    const password = this.vault.describe(passwordRef(r.id));
+    const state: MailboxState =
+      password.status === "ok"
+        ? { status: "active" }
+        : { status: "paused", reason: "Identifiants à ressaisir." };
+    return {
+      id: r.id,
+      name: r.name,
+      host: r.host,
+      port: r.port,
+      security: r.security,
+      username: r.username,
+      pinnedFingerprint: r.pinned_fingerprint,
+      watchedFolders: JSON.parse(r.watched_folders) as string[],
+      rootFolder: r.root_folder,
+      password,
+      state,
+    };
+  }
+
+  create(input: MailboxInput): MailboxView {
+    return this.db.transaction(() => {
+      const r = this.db
+        .query<Row, (string | number | null)[]>(
+          `INSERT INTO mailboxes (name, host, port, security, username, pinned_fingerprint, watched_folders, root_folder, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING ${COLUMNS}`,
+        )
+        .get(
+          input.name,
+          input.host,
+          input.port,
+          input.security,
+          input.username,
+          input.pinnedFingerprint ?? null,
+          JSON.stringify(input.watchedFolders?.length ? input.watchedFolders : ["INBOX"]),
+          input.rootFolder ?? null,
+          new Date().toISOString(),
+        );
+      if (!r) throw new Error("création de la Boîte impossible");
+      this.vault.put(passwordRef(r.id), input.password, "password");
+      return this.view(r);
+    })();
+  }
+
+  list(): MailboxView[] {
+    return this.db
+      .query<Row, []>(`SELECT ${COLUMNS} FROM mailboxes ORDER BY name`)
+      .all()
+      .map((r) => this.view(r));
+  }
+
+  get(id: number): MailboxView | null {
+    const r = this.row(id);
+    return r ? this.view(r) : null;
+  }
+
+  update(id: number, patch: Partial<MailboxInput>): MailboxView | null {
+    const r = this.row(id);
+    if (!r) return null;
+    this.db.transaction(() => {
+      this.db.run(
+        `UPDATE mailboxes SET name = ?, host = ?, port = ?, security = ?, username = ?,
+           pinned_fingerprint = ?, watched_folders = ?, root_folder = ? WHERE id = ?`,
+        [
+          patch.name ?? r.name,
+          patch.host ?? r.host,
+          patch.port ?? r.port,
+          patch.security ?? r.security,
+          patch.username ?? r.username,
+          patch.pinnedFingerprint === undefined ? r.pinned_fingerprint : patch.pinnedFingerprint,
+          patch.watchedFolders ? JSON.stringify(patch.watchedFolders) : r.watched_folders,
+          patch.rootFolder === undefined ? r.root_folder : patch.rootFolder,
+          id,
+        ],
+      );
+      if (patch.password) this.vault.put(passwordRef(id), patch.password, "password");
+    })();
+    return this.get(id);
+  }
+
+  remove(id: number): boolean {
+    return this.db.transaction(() => {
+      const changes = this.db.run("DELETE FROM mailboxes WHERE id = ?", [id]).changes;
+      this.vault.remove(passwordRef(id));
+      return changes > 0;
+    })();
+  }
+
+  /** Teste une Boîte enregistrée avec son mot de passe stocké (jamais renvoyé). */
+  async test(id: number): Promise<ImapTestResult | null> {
+    const r = this.row(id);
+    if (!r) return null;
+    return testImapConnection({
+      host: r.host,
+      port: r.port,
+      security: r.security,
+      user: r.username,
+      password: this.vault.reveal(passwordRef(id)),
+      pinnedFingerprint: r.pinned_fingerprint,
+    });
+  }
+}

@@ -41,3 +41,18 @@ export const validatedModels = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.providerId, t.modelId] })],
 );
+
+/** Boîtes IMAP. Le mot de passe est dans `secrets` (ref `mailbox:<id>:password`), jamais ici. */
+export const mailboxes = sqliteTable("mailboxes", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  host: text("host").notNull(),
+  port: integer("port").notNull(),
+  security: text("security", { enum: ["tls", "starttls"] }).notNull(),
+  username: text("username").notNull(),
+  pinnedFingerprint: text("pinned_fingerprint"),
+  /** Liste JSON des Dossiers surveillés. */
+  watchedFolders: text("watched_folders").notNull().default('["INBOX"]'),
+  rootFolder: text("root_folder"),
+  createdAt: text("created_at").notNull(),
+});

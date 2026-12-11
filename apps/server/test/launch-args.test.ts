@@ -61,6 +61,20 @@ describe("arguments de lancement", () => {
     expect(parseLaunchArgs(["providers", "rien", "--data-dir", "/d"]).kind).toBe("error");
   });
 
+  test("la commande de dev mailboxes reconnaît list et test", () => {
+    expect(parseLaunchArgs(["mailboxes", "list", "--data-dir", "/d"])).toEqual({
+      kind: "mailboxes",
+      dataDir: "/d",
+      action: { name: "list" },
+    });
+    expect(parseLaunchArgs(["mailboxes", "test", "2", "--data-dir", "/d"])).toEqual({
+      kind: "mailboxes",
+      dataDir: "/d",
+      action: { name: "test", mailboxId: 2 },
+    });
+    expect(parseLaunchArgs(["mailboxes", "test", "--data-dir", "/d"]).kind).toBe("error");
+  });
+
   test("--help renvoie une aide qui documente chaque argument, même sans --data-dir", () => {
     const result = parseLaunchArgs(["--help"]);
     expect(result.kind).toBe("help");

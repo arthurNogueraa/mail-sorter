@@ -5,6 +5,8 @@ import { createApp } from "./app";
 import { DatabaseError, openDatabase, restoreBeforeUpgrade } from "./db/database";
 import { migrations } from "./db/migrations";
 import { parseLaunchArgs } from "./launch-args";
+import { MailboxService } from "./mailboxes/mailbox-service";
+import { runMailboxesCli } from "./mailboxes/mailboxes-cli";
 import { ProviderService } from "./providers/provider-service";
 import { runProvidersCli } from "./providers/providers-cli";
 import { FileKeyStore } from "./secrets/file-key-store";
@@ -54,6 +56,11 @@ if (startup.keyLost) {
 }
 if (args.kind === "providers") {
   const code = await runProvidersCli(new ProviderService(opened.db, vault), args.action);
+  opened.db.close();
+  process.exit(code);
+}
+if (args.kind === "mailboxes") {
+  const code = await runMailboxesCli(new MailboxService(opened.db, vault), args.action);
   opened.db.close();
   process.exit(code);
 }

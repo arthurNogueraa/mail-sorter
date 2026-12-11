@@ -10,9 +10,12 @@ import { openSecretVault } from "../../src/secrets/secret-vault";
 
 export function startTestApp() {
   const dataDir = mkdtempSync(join(tmpdir(), "mail-sorter-api-"));
-  const { db } = openDatabase(dataDir, { appVersion: "1.2.3", migrations });
-  const { vault } = openSecretVault({ db, keyStore: new FileKeyStore(dataDir) });
-  const app = createApp({ version: "1.2.3", dataDir, db, vault });
+  const boot = () => {
+    const { db } = openDatabase(dataDir, { appVersion: "1.2.3", migrations });
+    const { vault } = openSecretVault({ db, keyStore: new FileKeyStore(dataDir) });
+    return { db, app: createApp({ version: "1.2.3", dataDir, db, vault }) };
+  };
+  let { db, app } = boot();
   const call = async (method: string, path: string, body?: unknown) => {
     const res = await app.fetch(
       new Request(`http://local${path}`, {
@@ -28,6 +31,11 @@ export function startTestApp() {
   return {
     dataDir,
     call,
+    /** Redémarre l'application sur le même répertoire de données (ex. après perte de la clé). */
+    restart() {
+      db.close();
+      ({ db, app } = boot());
+    },
     close() {
       db.close();
       rmSync(dataDir, { recursive: true, force: true });
