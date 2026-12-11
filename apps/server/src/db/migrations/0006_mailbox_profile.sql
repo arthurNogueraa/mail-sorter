@@ -1,0 +1,1 @@
+ALTER TABLE `mailboxes` ADD `profile_id` integer REFERENCES profiles(id);

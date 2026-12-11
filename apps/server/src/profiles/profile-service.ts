@@ -19,7 +19,8 @@ export class ProfileService {
     private readonly now: () => number = Date.now,
   ) {}
 
-  private async check(
+  /** Contrôle complet d'un contenu : forme, règles, modèles choisissables. */
+  async check(
     raw: unknown,
   ): Promise<{ ok: true; content: ProfileContent } | Exclude<SaveResult, { ok: true }>> {
     const parsed = parseProfileContent(raw);
@@ -112,5 +113,9 @@ export class ProfileService {
     if (!target || !current) return { ok: false, status: 404, error: "Version introuvable." };
     this.addVersion(id, current.number + 1, target.content);
     return { ok: true, profile: this.get(id) as ProfileView };
+  }
+
+  exists(id: number): boolean {
+    return this.db.query("SELECT 1 FROM profiles WHERE id = ?").get(id) !== null;
   }
 }

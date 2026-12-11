@@ -12,6 +12,7 @@ type Mailbox = {
   pinnedFingerprint: string | null;
   watchedFolders: string[];
   rootFolder: string | null;
+  profile: { id: number; name: string } | null;
   password: { status: string; masked: string };
   state: { status: "active" } | { status: "paused"; reason: string };
 };
@@ -132,7 +133,7 @@ function MailboxForm({ mailbox, onDone }: { mailbox: Mailbox | null; onDone: () 
         </label>
         <label>
           Sécurité
-          <select name="security" defaultValue={mailbox?.security ?? "tls"}>
+          <select name="security" aria-label="Sécurité" defaultValue={mailbox?.security ?? "tls"}>
             <option value="tls">TLS (port 993)</option>
             <option value="starttls">STARTTLS (port 143)</option>
           </select>
@@ -257,6 +258,17 @@ function MailboxCard({
   onDeleted: () => void;
 }) {
   const [message, setMessage] = useState("");
+  const [profiles, setProfiles] = useState<{ id: number; name: string }[]>([]);
+  const [profile, setProfile] = useState(mailbox.profile);
+  useEffect(() => {
+    void api<{ id: number; name: string }[]>("GET", "/api/profiles").then((r) => setProfiles(r.data));
+  }, []);
+  async function chooseProfile(value: string) {
+    const r = await api<Mailbox>("PATCH", `/api/mailboxes/${mailbox.id}`, {
+      profileId: value ? Number(value) : null,
+    });
+    setProfile(r.data.profile);
+  }
   const [confirmDelete, setConfirmDelete] = useState(false);
   async function test() {
     setMessage("Test en cours…");
@@ -299,6 +311,22 @@ function MailboxCard({
         Surveille : {mailbox.watchedFolders.join(", ")}
         {mailbox.rootFolder && <> · Dossier racine : {mailbox.rootFolder}</>}
       </p>
+      <label>
+        Profil actif
+        <select
+          aria-label="Profil actif"
+          value={profile?.id ?? ""}
+          onChange={(e) => chooseProfile(e.target.value)}
+        >
+          <option value="">Aucun (la Boîte ne trie pas)</option>
+          {profiles.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {profile && <p className="muted">Profil : {profile.name}</p>}
       <p>
         État :{" "}
         {mailbox.state.status === "active" ? (

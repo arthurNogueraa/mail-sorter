@@ -12,14 +12,16 @@ export type MailboxInput = {
   pinnedFingerprint?: string | null;
   watchedFolders?: string[];
   rootFolder?: string | null;
+  profileId?: number | null;
 };
 export type MailboxState = { status: "active" } | { status: "paused"; reason: string };
 /** Vue publique d'une Boîte : jamais de mot de passe en clair. */
 export type MailboxView = Omit<
   MailboxInput,
-  "password" | "watchedFolders" | "rootFolder" | "pinnedFingerprint"
+  "password" | "watchedFolders" | "rootFolder" | "pinnedFingerprint" | "profileId"
 > & {
   id: number;
+  profile: { id: number; name: string } | null;
   pinnedFingerprint: string | null;
   watchedFolders: string[];
   rootFolder: string | null;
@@ -37,8 +39,10 @@ type Row = {
   pinned_fingerprint: string | null;
   watched_folders: string;
   root_folder: string | null;
+  profile_id: number | null;
 };
-const COLUMNS = "id, name, host, port, security, username, pinned_fingerprint, watched_folders, root_folder";
+const COLUMNS =
+  "id, name, host, port, security, username, pinned_fingerprint, watched_folders, root_folder, profile_id";
 export const passwordRef = (id: number) => `mailbox:${id}:password`;
 
 export class MailboxService {
@@ -67,6 +71,11 @@ export class MailboxService {
       pinnedFingerprint: r.pinned_fingerprint,
       watchedFolders: JSON.parse(r.watched_folders) as string[],
       rootFolder: r.root_folder,
+      profile: r.profile_id
+        ? this.db
+            .query<{ id: number; name: string }, [number]>("SELECT id, name FROM profiles WHERE id = ?")
+            .get(r.profile_id)
+        : null,
       password,
       state,
     };
@@ -114,7 +123,7 @@ export class MailboxService {
     this.db.transaction(() => {
       this.db.run(
         `UPDATE mailboxes SET name = ?, host = ?, port = ?, security = ?, username = ?,
-           pinned_fingerprint = ?, watched_folders = ?, root_folder = ? WHERE id = ?`,
+           pinned_fingerprint = ?, watched_folders = ?, root_folder = ?, profile_id = ? WHERE id = ?`,
         [
           patch.name ?? r.name,
           patch.host ?? r.host,
@@ -124,6 +133,7 @@ export class MailboxService {
           patch.pinnedFingerprint === undefined ? r.pinned_fingerprint : patch.pinnedFingerprint,
           patch.watchedFolders ? JSON.stringify(patch.watchedFolders) : r.watched_folders,
           patch.rootFolder === undefined ? r.root_folder : patch.rootFolder,
+          patch.profileId === undefined ? r.profile_id : patch.profileId,
           id,
         ],
       );

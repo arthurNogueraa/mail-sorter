@@ -1,5 +1,5 @@
 // Schéma Drizzle : source des migrations SQL (bun run db:generate).
-import { integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { type AnySQLiteColumn, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 /** Réglages de l'application faits dans l'UI (clé / valeur JSON). */
 export const settings = sqliteTable("settings", {
@@ -55,6 +55,8 @@ export const mailboxes = sqliteTable("mailboxes", {
   watchedFolders: text("watched_folders").notNull().default('["INBOX"]'),
   rootFolder: text("root_folder"),
   createdAt: text("created_at").notNull(),
+  /** Profil de décision actif (sa Version courante s'applique aux nouveaux emails). */
+  profileId: integer("profile_id").references((): AnySQLiteColumn => profiles.id, { onDelete: "set null" }),
 });
 
 /** Compte administrateur unique (Docker). Le secret TOTP est dans `secrets` (ref `admin:totp`). */

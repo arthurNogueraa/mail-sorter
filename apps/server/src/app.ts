@@ -1,9 +1,19 @@
 import type { Database } from "bun:sqlite";
+import {
+  buildDecisionRequest,
+  categoryPath,
+  computeAction,
+  type EmailMessage,
+  parseProfileContent,
+  prepareEmailInput,
+} from "@mail-sorter/core";
 import { type Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import { AttemptLimiter } from "./auth/attempt-limiter";
 import { AuthService, SESSION_TTL_MS } from "./auth/auth-service";
+import { decideEmail } from "./decision/decision-engine";
+import { parseEml } from "./decision/parse-eml";
 import { testImapConnection } from "./mailboxes/imap-connection";
 import { MailboxService } from "./mailboxes/mailbox-service";
 import { ProfileService } from "./profiles/profile-service";
@@ -40,6 +50,7 @@ const mailboxInput = z.object({
   pinnedFingerprint: z.string().nullish(),
   watchedFolders: z.array(z.string().min(1)).min(1).optional(),
   rootFolder: z.string().nullish(),
+  profileId: z.number().int().positive().nullish(),
 });
 
 export function createApp({ version, dataDir, db, vault, providerClientFor, now }: AppOptions): Hono {
@@ -222,6 +233,9 @@ export function createApp({ version, dataDir, db, vault, providerClientFor, now 
   app.patch("/api/mailboxes/:id", async (c) => {
     const parsed = mailboxInput.partial().safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "Modification invalide", issues: parsed.error.issues }, 400);
+    if (parsed.data.profileId && !profiles.exists(parsed.data.profileId)) {
+      return c.json({ error: "Profil introuvable." }, 400);
+    }
     const m = mailboxes.update(Number(c.req.param("id")), parsed.data);
     return m ? c.json(m) : c.json({ error: "Boîte introuvable" }, 404);
   });
@@ -242,6 +256,48 @@ export function createApp({ version, dataDir, db, vault, providerClientFor, now 
     return r.ok
       ? c.json(r.profile, 201)
       : c.json("errors" in r ? { errors: r.errors } : { error: r.error }, r.status);
+  });
+  const emailSample = z.union([
+    z.object({ eml: z.string().min(1) }),
+    z.object({
+      from: z.object({ name: z.string().optional(), address: z.string() }),
+      subject: z.string().default(""),
+      date: z.string().default(() => new Date().toISOString()),
+      text: z.string().default(""),
+      to: z.array(z.object({ name: z.string().optional(), address: z.string() })).default([]),
+    }),
+  ]);
+  const toEmail = async (sample: z.infer<typeof emailSample>): Promise<EmailMessage> =>
+    "eml" in sample ? parseEml(sample.eml) : { ...sample, cc: [], attachments: [], headers: {} };
+  const sampleBody = z.object({ content: z.unknown(), email: emailSample });
+
+  app.post("/api/profiles/preview", async (c) => {
+    const body = sampleBody.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ errors: ["Contenu et email d'exemple requis."] }, 400);
+    const parsed = parseProfileContent(body.data.content);
+    if (!parsed.ok) return c.json({ errors: parsed.errors }, 400);
+    const email = await toEmail(body.data.email);
+    const req = buildDecisionRequest(parsed.content, prepareEmailInput(email, parsed.content.input));
+    return c.json({ system: req.system, user: req.user, schema: req.schema });
+  });
+  app.post("/api/profiles/try", async (c) => {
+    const body = sampleBody.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ errors: ["Contenu et email d'exemple requis."] }, 400);
+    const checked = await profiles.check(body.data.content);
+    if (!checked.ok)
+      return c.json(
+        "errors" in checked ? { errors: checked.errors } : { error: checked.error },
+        checked.status,
+      );
+    const content = checked.content;
+    const email = await toEmail(body.data.email);
+    const r = await decideEmail({ profile: content, email, clientFor: (id) => providers.clientFor(id) });
+    if (!r.ok) return c.json(r);
+    return c.json({
+      ...r,
+      retained: r.retained.map((id) => ({ id, path: categoryPath(content.categories, id) })),
+      action: computeAction(content, r.retained, email, null),
+    });
   });
   app.get("/api/profiles", (c) => c.json(profiles.list()));
   app.get("/api/profiles/:id", (c) => {

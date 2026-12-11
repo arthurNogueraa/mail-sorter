@@ -6,6 +6,7 @@ import m2 from "./0002_providers.sql" with { type: "text" };
 import m3 from "./0003_mailboxes.sql" with { type: "text" };
 import m4 from "./0004_auth.sql" with { type: "text" };
 import m5 from "./0005_profiles.sql" with { type: "text" };
+import m6 from "./0006_mailbox_profile.sql" with { type: "text" };
 
 export const migrations: Migration[] = [
   { id: "0000_init_settings", sql: m0 },
@@ -14,4 +15,5 @@ export const migrations: Migration[] = [
   { id: "0003_mailboxes", sql: m3 },
   { id: "0004_auth", sql: m4 },
   { id: "0005_profiles", sql: m5 },
+  { id: "0006_mailbox_profile", sql: m6 },
 ];

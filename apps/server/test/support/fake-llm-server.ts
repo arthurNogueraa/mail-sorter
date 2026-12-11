@@ -14,8 +14,8 @@ export type FakeLlm = {
 export type FakeLlmOptions = {
   apiKey?: string;
   models?: unknown[];
-  /** Contenu renvoyé par le modèle (texte de la réponse de chat). */
-  reply?: string;
+  /** Contenu renvoyé par le modèle (texte de la réponse de chat), éventuellement selon la requête. */
+  reply?: string | ((body: unknown) => string);
   status?: number;
   /** Anthropic : contenu de l'appel d'outil renvoyé quand la requête force un outil. */
   toolInput?: unknown;
@@ -50,7 +50,14 @@ export function startFakeLlm(opts: FakeLlmOptions = {}): FakeLlm {
           created: 0,
           model: (body as { model: string }).model,
           choices: [
-            { index: 0, finish_reason: "stop", message: { role: "assistant", content: opts.reply ?? "ok" } },
+            {
+              index: 0,
+              finish_reason: "stop",
+              message: {
+                role: "assistant",
+                content: typeof opts.reply === "function" ? opts.reply(body) : (opts.reply ?? "ok"),
+              },
+            },
           ],
           usage: { prompt_tokens: 5, completion_tokens: 1, total_tokens: 6 },
         });
@@ -73,7 +80,12 @@ export function startFakeLlm(opts: FakeLlmOptions = {}): FakeLlm {
           type: "message",
           role: "assistant",
           model: (body as { model: string }).model,
-          content: [{ type: "text", text: opts.reply ?? "ok" }],
+          content: [
+            {
+              type: "text",
+              text: typeof opts.reply === "function" ? opts.reply(body) : (opts.reply ?? "ok"),
+            },
+          ],
           stop_reason: "end_turn",
           usage: { input_tokens: 5, output_tokens: 1 },
         });

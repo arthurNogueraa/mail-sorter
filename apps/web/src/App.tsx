@@ -1,6 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { type AuthStatus, api } from "./api";
 import { Mailboxes } from "./screens/Mailboxes";
+import { Profiles } from "./screens/Profiles";
 import { Providers } from "./screens/Providers";
 
 type ErrorBody = { error?: string; totpRequired?: boolean };
@@ -119,6 +120,7 @@ function Login({ onDone }: { onDone: () => void }) {
 const SCREENS = [
   { hash: "#/", label: "Tableau de bord" },
   { hash: "#/boites", label: "Boîtes" },
+  { hash: "#/profils", label: "Profils" },
   { hash: "#/fournisseurs", label: "Fournisseurs" },
   { hash: "#/securite", label: "Sécurité" },
 ] as const;
@@ -156,7 +158,9 @@ function Home({ status, onChange }: { status: AuthStatus; onChange: () => void }
           ))}
         </nav>
         <main className="content">
-          {hash === "#/fournisseurs" ? (
+          {hash === "#/profils" ? (
+            <Profiles />
+          ) : hash === "#/fournisseurs" ? (
             <Providers />
           ) : hash === "#/boites" ? (
             <Mailboxes />

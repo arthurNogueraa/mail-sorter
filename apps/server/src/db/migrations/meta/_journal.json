@@ -43,6 +43,13 @@
       "when": 1796991205366,
       "tag": "0005_profiles",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796991965073,
+      "tag": "0006_mailbox_profile",
+      "breakpoints": true
     }
   ]
 }

@@ -81,7 +81,7 @@ function ProviderForm({ provider, onDone }: { provider: Provider | null; onDone:
       {!provider && (
         <label>
           Type
-          <select name="kind" defaultValue="openai-compatible">
+          <select name="kind" aria-label="Type" defaultValue="openai-compatible">
             <option value="openai-compatible">
               OpenAI-compatible (OpenAI, OpenRouter, Ollama, LM Studio)
             </option>
