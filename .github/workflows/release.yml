@@ -104,7 +104,8 @@ jobs:
               name: Linux arm64,
               runner: ubuntu-22.04-arm,
               target: aarch64-unknown-linux-gnu,
-              bundles: "appimage,deb",
+              # Pas d'AppImage : linuxdeploy (ldd) ne sait pas analyser le binaire serveur Bun en arm64.
+              bundles: deb,
               linux: true,
             }
     runs-on: ${{ matrix.runner }}
@@ -202,7 +203,11 @@ jobs:
       - name: Ajout à la Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: xargs -d '\n' gh release upload "$GITHUB_REF_NAME" --clobber < files.txt
+        # Lecture ligne à ligne : xargs -d n'existe pas sous macOS (xargs BSD).
+        run: |
+          files=()
+          while IFS= read -r f; do files+=("$f"); done < files.txt
+          gh release upload "$GITHUB_REF_NAME" --clobber "${files[@]}"
 
   docker:
     name: Image Docker (GHCR)

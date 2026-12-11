@@ -84,7 +84,8 @@ Puis le même réglage « Faire confiance aux en-têtes X-Forwarded-* ».
 |---|---|
 | macOS (Apple Silicon / Intel) | `mail-sorter_<version>_aarch64.dmg` / `…_x64.dmg` |
 | Windows (x64 / arm64) | `mail-sorter_<version>_x64-setup.exe` / `…_arm64-setup.exe` |
-| Linux (x64 / arm64) | `.AppImage` ou `.deb` (`amd64`, `arm64`) |
+| Linux x64 | `.AppImage` ou `.deb` (`amd64`) |
+| Linux arm64 | `.deb` (`arm64`) uniquement, sans mise à jour automatique |
 
 L'app lance son serveur local et l'affiche dans sa fenêtre : pas de compte ni de mot de passe, c'est votre
 session du système qui protège l'accès. Fermer la fenêtre laisse l'app trier en arrière-plan, depuis la barre

@@ -237,3 +237,6 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | Thème sombre et thème clair de même structure, selon la préférence du système | Cible grand public : le sombre seul ne convient pas à tous ; la structure Console reste la même. |
 | Accueil = Activité (emails triés), qui remplace Tableau de bord et Journal | La valeur du produit, ce qui a été rangé et pourquoi, passe au premier plan. |
 | Navigation en 4 entrées : Activité, Règles de tri, Boîtes, Réglages | Les tâches de l'utilisateur, et non les tables de la base. |
+| Linux arm64 : `.deb` seul, sans AppImage ni mise à jour automatique | linuxdeploy plante en analysant le binaire serveur Bun sur arm64 (`ldd` échoue). Mieux vaut un paquet fiable qu'une Release bloquée. |
+| Envoi des fichiers vers la Release sans `xargs -d` | `xargs -d` n'existe pas sous macOS, ce qui faisait échouer l'envoi des apps macOS pourtant construites. |
+| v0.1.2 abandonnée (brouillon et tag supprimés), Release en v0.1.3 | Échec avant publication, rien n'a été distribué. |
