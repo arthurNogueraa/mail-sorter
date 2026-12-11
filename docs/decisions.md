@@ -97,3 +97,15 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | Suspension à 100 % calculée à chaque Passage (dépense du mois ≥ budget), sans état stocké | Pas d'état à resynchroniser : la reprise au mois suivant ou après une hausse du budget est automatique. |
 | Créneau sauté et tracé plutôt que tâche en échec quand le budget est atteint | Le journal des tâches reste lisible. Ce n'est pas une panne. |
 | Appels gardés 400 jours | Pas de donnée personnelle. Permet de comparer avec le même mois de l'année précédente. |
+
+## Alertes, webhook, logs (ticket 18)
+
+| Choix | Raison |
+|---|---|
+| Webhook JSON générique avec un champ `text`, sans SMTP | Une seule intégration qui se branche partout (n8n, messageries…), sans serveur mail à configurer. |
+| URL du webhook dans le coffre chiffré, seule l'origine est affichée | L'URL contient souvent un jeton qui donne le droit d'écrire. |
+| http(s) seulement, délai de 10 s, aucune redirection suivie | Limite les surprises : pas d'autre protocole, pas de requête bloquée, pas de renvoi vers une autre cible. |
+| Au plus un envoi par heure et par problème, délai compté même en cas d'échec d'envoi | Pas de rafale si un problème dure, ni si le webhook est en panne. |
+| Résumé envoyé seulement s'il y a eu de l'activité, une fois par jour après l'heure réglée | Pas de bruit les jours calmes. Si l'app était éteinte à 18 h, le résumé part au redémarrage le même jour. |
+| Logs texte par défaut, `--log-format json` en option (seul argument ajouté à la ligne de commande), niveau réglé dans l'app | Le format dépend de l'hébergement (collecteur de logs) et doit s'appliquer dès le démarrage. Le niveau, lui, se change sans redémarrage. |
+| Masquage par nom de champ dans le logger | Filet de sécurité contre une fuite de secret ou de contenu d'email, en plus de la règle « identifiants et comptes seulement ». |

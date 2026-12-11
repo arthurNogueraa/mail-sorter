@@ -2,9 +2,21 @@ import type { Database } from "bun:sqlite";
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
 import type { KeyStore } from "./key-store";
 
-export type SecretKind = "password" | "api-key";
+export type SecretKind = "password" | "api-key" | "webhook";
 export type SecretStatus = "ok" | "needs-reentry" | "absent";
 export type SecretDescription = { status: SecretStatus; masked: string };
+/** Indice affichable : 4 derniers caractères d'une clé, origine d'une URL de webhook (le jeton est dans le chemin). */
+function hintFor(kind: SecretKind, plaintext: string): string {
+  if (kind === "api-key") return plaintext.slice(-4);
+  if (kind === "webhook") {
+    try {
+      return new URL(plaintext).origin;
+    } catch {
+      return "";
+    }
+  }
+  return "";
+}
 export type VaultStartup = { keyCreated: boolean; keyLost: boolean };
 
 export class SecretNeedsReentryError extends Error {
@@ -67,7 +79,7 @@ export class SecretVault {
         iv.toString("base64"),
         ciphertext.toString("base64"),
         cipher.getAuthTag().toString("base64"),
-        kind === "api-key" ? plaintext.slice(-4) : "",
+        hintFor(kind, plaintext),
         new Date().toISOString(),
       ],
     );
@@ -80,12 +92,13 @@ export class SecretVault {
   /** Seule vue d'un secret autorisée hors du serveur (API, UI, logs). */
   describe(ref: string): SecretDescription {
     const row = this.db
-      .query<{ hint: string; needs_reentry: number }, [string]>(
-        "SELECT hint, needs_reentry FROM secrets WHERE ref = ?",
+      .query<{ hint: string; needs_reentry: number; kind: SecretKind }, [string]>(
+        "SELECT hint, needs_reentry, kind FROM secrets WHERE ref = ?",
       )
       .get(ref);
     if (!row) return { status: "absent", masked: "" };
-    return { status: row.needs_reentry ? "needs-reentry" : "ok", masked: `••••${row.hint}` };
+    const masked = row.kind === "webhook" ? `${row.hint}/••••` : `••••${row.hint}`;
+    return { status: row.needs_reentry ? "needs-reentry" : "ok", masked };
   }
 
   /** Usage interne uniquement (connexion IMAP, appel LLM) : ne jamais renvoyer par l'API ni journaliser. */

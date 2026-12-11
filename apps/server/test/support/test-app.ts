@@ -18,9 +18,9 @@ export function startTestApp() {
     const { vault } = openSecretVault({ db, keyStore: new FileKeyStore(dataDir) });
     setupCode = issueSetupCode(db);
     const server = createServer({ version: "1.2.3", dataDir, db, vault, now: () => clock });
-    return { db, app: server.app, scheduler: server.scheduler };
+    return { db, app: server.app, scheduler: server.scheduler, background: server.background };
   };
-  let { db, app, scheduler } = boot();
+  let { db, app, scheduler, background } = boot();
   let cookie: string | undefined;
   /** Appel HTTP ; garde le cookie de session comme un navigateur (sauf `anonymous`). */
   const call = async (
@@ -52,6 +52,8 @@ export function startTestApp() {
     PASSWORD,
     /** Planificateur de l'application (les tests appellent `tick()` eux-mêmes). */
     scheduler: () => scheduler,
+    /** Tâches de fond hors Passages : maintenance, alertes, résumé quotidien. */
+    background: () => background(),
     /** Base de l'application (préparation de données de test uniquement). */
     db: () => db,
     get setupCode() {
@@ -73,7 +75,7 @@ export function startTestApp() {
     /** Redémarre l'application sur le même répertoire de données (ex. après perte de la clé). */
     restart() {
       db.close();
-      ({ db, app, scheduler } = boot());
+      ({ db, app, scheduler, background } = boot());
     },
     close() {
       db.close();

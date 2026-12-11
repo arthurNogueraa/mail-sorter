@@ -7,8 +7,8 @@ import { issueSetupCode, resetAdmin } from "./auth/auth-service";
 import { DatabaseError, openDatabase, restoreBeforeUpgrade } from "./db/database";
 import { migrations } from "./db/migrations";
 import { runClassifyCli } from "./decision/classify-cli";
-import { runMaintenance } from "./journal/maintenance";
 import { parseLaunchArgs } from "./launch-args";
+import { Logger, type LogLevel } from "./logger";
 import { MailboxService } from "./mailboxes/mailbox-service";
 import { runMailboxesCli } from "./mailboxes/mailboxes-cli";
 import { PassageService } from "./passages/passage-service";
@@ -42,6 +42,14 @@ if (args.kind === "restore-before-upgrade") {
   }
 }
 
+// Journal créé tôt pour que les messages de démarrage suivent le format demandé. Le niveau vient des
+// Réglages (relu à chaque entrée, sans redémarrage) dès que la base est ouverte.
+let levelSource: () => LogLevel = () => "info";
+const logger = new Logger({
+  format: args.kind === "run" ? args.logFormat : "text",
+  level: () => levelSource(),
+});
+
 mkdirSync(args.dataDir, { recursive: true });
 let opened: ReturnType<typeof openDatabase>;
 try {
@@ -49,17 +57,19 @@ try {
 } catch (e) {
   fail(e instanceof DatabaseError ? e.message : `ouverture de la base impossible : ${String(e)}`);
 }
-if (opened.appliedNow.length > 0) console.log(`Migrations appliquées : ${opened.appliedNow.join(", ")}`);
+const appSettings = new Settings(opened.db);
+levelSource = () => appSettings.get<LogLevel>("logs.level", "info");
+if (opened.appliedNow.length > 0) logger.info(`Migrations appliquées : ${opened.appliedNow.join(", ")}`);
 
 const keyStore = new FileKeyStore(args.dataDir);
 const { vault, startup } = openSecretVault({ db: opened.db, keyStore });
 if (startup.keyLost) {
-  console.warn(
+  logger.warn(
     `Attention : la clé maîtresse a été perdue ou remplacée (${keyStore.describe()}). ` +
       "Une nouvelle clé a été générée ; les Boîtes sont en pause et leurs identifiants doivent être ressaisis.",
   );
 } else if (startup.keyCreated) {
-  console.log(`Clé maîtresse créée : ${keyStore.describe()} (à inclure dans vos sauvegardes du volume).`);
+  logger.info(`Clé maîtresse créée : ${keyStore.describe()} (à inclure dans vos sauvegardes du volume).`);
 }
 if (args.kind === "reset-admin") {
   const code = resetAdmin(opened.db, vault);
@@ -105,18 +115,19 @@ if (args.checkOnly) {
 }
 
 const setupCode = issueSetupCode(opened.db);
-const { app, scheduler } = createServer({
+const { app, scheduler, background } = createServer({
   version: pkg.version,
   dataDir: args.dataDir,
   db: opened.db,
   vault,
+  logger,
 });
 // Planification : reprise au démarrage, puis un tick régulier (intervalle réglable dans l'application).
 scheduler.start();
-const tickSeconds = Math.max(1, new Settings(opened.db).get("scheduler.tickSeconds", 15));
+const tickSeconds = Math.max(1, appSettings.get("scheduler.tickSeconds", 15));
 const loop = () => {
   scheduler.tick();
-  runMaintenance(opened.db);
+  void background();
 };
 loop();
 const ticker = setInterval(loop, tickSeconds * 1000);
@@ -126,19 +137,25 @@ const server = Bun.serve({
   routes: { "/": ui },
   fetch: app.fetch,
 });
-console.log(
-  `mail-sorter ${pkg.version} à l'écoute sur http://${server.hostname}:${server.port} (données : ${args.dataDir})`,
-);
+logger.info(`mail-sorter ${pkg.version} à l'écoute sur http://${server.hostname}:${server.port}`, {
+  dataDir: args.dataDir,
+});
 
 if (setupCode) {
-  console.log("────────────────────────────────────────────────────────────");
-  console.log(`Premier démarrage : code de configuration ${setupCode}`);
-  console.log("Ouvrez l'interface et saisissez ce code pour créer le compte administrateur.");
-  console.log("────────────────────────────────────────────────────────────");
+  // Le code s'affiche toujours, quel que soit le niveau réglé : sans lui, impossible de créer le compte.
+  const banner = [
+    "────────────────────────────────────────────────────────────",
+    `Premier démarrage : code de configuration ${setupCode}`,
+    "Ouvrez l'interface et saisissez ce code pour créer le compte administrateur.",
+    "────────────────────────────────────────────────────────────",
+  ];
+  if (args.logFormat === "json")
+    console.log(JSON.stringify({ time: new Date().toISOString(), level: "info", msg: banner[1] }));
+  else for (const line of banner) console.log(line);
 }
 
 const shutdown = async (signal: string) => {
-  console.log(`${signal} reçu : arrêt propre`);
+  logger.info(`${signal} reçu : arrêt propre`);
   clearInterval(ticker);
   // Laisse au plus 10 s à un Passage en cours pour finir ; au-delà, il sera marqué interrompu au prochain démarrage.
   await Promise.race([scheduler.idle(), Bun.sleep(10_000)]);

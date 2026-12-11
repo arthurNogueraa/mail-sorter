@@ -5,6 +5,7 @@ import { JournalScreen } from "./screens/Journal";
 import { Mailboxes } from "./screens/Mailboxes";
 import { Profiles } from "./screens/Profiles";
 import { Providers } from "./screens/Providers";
+import { SettingsScreen } from "./screens/Settings";
 import { SurveillanceScreen } from "./screens/Surveillance";
 
 type ErrorBody = { error?: string; totpRequired?: boolean };
@@ -127,6 +128,7 @@ const SCREENS = [
   { hash: "#/profils", label: "Profils" },
   { hash: "#/fournisseurs", label: "Fournisseurs" },
   { hash: "#/surveillance", label: "À surveiller" },
+  { hash: "#/reglages", label: "Réglages" },
   { hash: "#/securite", label: "Sécurité" },
 ] as const;
 
@@ -140,8 +142,25 @@ function useHash(): string {
   return hash;
 }
 
+type Alert = { key: string; severity: "warning" | "error"; message: string };
+
+/** Alertes en cours, rafraîchies toutes les 30 s (et à chaque changement d'écran). */
+function useAlerts(hash: string): Alert[] {
+  const [alerts, setAlerts] = useState<Alert[]>([]);
+  useEffect(() => {
+    void hash;
+    const load = () =>
+      void api<Alert[]>("GET", "/api/alerts").then((r) => setAlerts(Array.isArray(r.data) ? r.data : []));
+    load();
+    const t = setInterval(load, 30_000);
+    return () => clearInterval(t);
+  }, [hash]);
+  return alerts;
+}
+
 function Home({ status, onChange }: { status: AuthStatus; onChange: () => void }) {
   const hash = useHash();
+  const alerts = useAlerts(hash);
   async function logout() {
     await api("POST", "/api/auth/logout");
     onChange();
@@ -159,10 +178,25 @@ function Home({ status, onChange }: { status: AuthStatus; onChange: () => void }
           {SCREENS.map((s) => (
             <a key={s.hash} href={s.hash} aria-current={hash === s.hash ? "page" : undefined}>
               {s.label}
+              {s.hash === "#/surveillance" && alerts.length > 0 && (
+                <span className="badge" aria-label={`${alerts.length} alerte${alerts.length > 1 ? "s" : ""}`}>
+                  {alerts.length}
+                </span>
+              )}
             </a>
           ))}
         </nav>
         <main className="content">
+          {alerts.length > 0 && hash !== "#/surveillance" && (
+            <div
+              className={`banner ${alerts.some((a) => a.severity === "error") ? "error" : ""}`}
+              role="alert"
+            >
+              {alerts[0]?.message}
+              {alerts.length > 1 && ` (et ${alerts.length - 1} autre${alerts.length > 2 ? "s" : ""})`}{" "}
+              <a href="#/surveillance">Voir</a>
+            </div>
+          )}
           {hash === "#/surveillance" ? (
             <SurveillanceScreen />
           ) : hash === "#/journal" ? (
@@ -173,6 +207,8 @@ function Home({ status, onChange }: { status: AuthStatus; onChange: () => void }
             <Providers />
           ) : hash === "#/boites" ? (
             <Mailboxes />
+          ) : hash === "#/reglages" ? (
+            <SettingsScreen />
           ) : hash === "#/securite" ? (
             <Security status={status} onChange={onChange} />
           ) : (

@@ -99,6 +99,13 @@
       "when": 1796996756973,
       "tag": "0013_costs",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1796997224311,
+      "tag": "0014_alerts",
+      "breakpoints": true
     }
   ]
 }

@@ -14,13 +14,15 @@ import {
 import { type Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
+import { AlertService } from "./alerts/alert-service";
 import { AttemptLimiter } from "./auth/attempt-limiter";
 import { AuthService, SESSION_TTL_MS } from "./auth/auth-service";
 import { CostService } from "./costs/cost-service";
 import { decideEmail } from "./decision/decision-engine";
 import { parseEml } from "./decision/parse-eml";
 import { JournalService } from "./journal/journal-service";
-import { DEFAULT_RETENTION_DAYS } from "./journal/maintenance";
+import { DEFAULT_RETENTION_DAYS, runMaintenance } from "./journal/maintenance";
+import { Logger, type LogLevel } from "./logger";
 import { testImapConnection } from "./mailboxes/imap-connection";
 import { MailboxService } from "./mailboxes/mailbox-service";
 import { BackfillService } from "./passages/backfill-service";
@@ -39,6 +41,8 @@ export type AppOptions = {
   vault: SecretVault;
   providerClientFor?: (conn: ProviderConnection) => ProviderClient;
   now?: () => number;
+  /** Journal du serveur (muet par défaut, pour les tests). */
+  logger?: Logger;
 };
 
 export const SESSION_COOKIE = "ms_session";
@@ -77,10 +81,21 @@ export function createApp(opts: AppOptions): Hono {
   return createServer(opts).app;
 }
 
-export function createServer({ version, dataDir, db, vault, providerClientFor, now }: AppOptions): {
+export function createServer({
+  version,
+  dataDir,
+  db,
+  vault,
+  providerClientFor,
+  now,
+  logger: givenLogger,
+}: AppOptions): {
   app: Hono;
   scheduler: Scheduler;
+  /** Tâches de fond hors Passages, à chaque tick : maintenance, alertes par webhook, résumé quotidien. */
+  background: () => Promise<void>;
 } {
+  const logger = givenLogger ?? Logger.silent();
   const app = new Hono();
   const auth = new AuthService(db, vault, now);
   const limiter = new AttemptLimiter(now ?? Date.now);
@@ -191,7 +206,12 @@ export function createServer({ version, dataDir, db, vault, providerClientFor, n
     // Un Passage en échec (IMAP, Boîte non activée…) fait échouer la tâche, avec le message.
     runPassage: async (id) => {
       const r = await passages.run(id);
-      if (!r.ok) throw new Error(r.error);
+      if (!r.ok) {
+        logger.warn("Passage en échec", { mailboxId: id, status: r.status, reason: r.error });
+        throw new Error(r.error);
+      }
+      const { examined, decided, failed, abandoned, deferred } = r.summary;
+      logger.info("Passage terminé", { mailboxId: id, examined, decided, failed, abandoned, deferred });
       return r.summary;
     },
   });
@@ -227,12 +247,14 @@ export function createServer({ version, dataDir, db, vault, providerClientFor, n
   const general = () => ({
     timezone: timezone(),
     journalRetentionDays: settings.get("journal.retentionDays", DEFAULT_RETENTION_DAYS),
+    logLevel: settings.get<LogLevel>("logs.level", "info"),
   });
   app.get("/api/settings/general", (c) => c.json(general()));
   app.put("/api/settings/general", async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as {
       timezone?: string;
       journalRetentionDays?: number;
+      logLevel?: string;
     };
     if (body.timezone !== undefined) {
       try {
@@ -249,6 +271,10 @@ export function createServer({ version, dataDir, db, vault, providerClientFor, n
     ) {
       return c.json({ error: "Rétention du journal : entre 7 et 3650 jours." }, 400);
     }
+    if (body.logLevel !== undefined && !["debug", "info", "warn", "error"].includes(String(body.logLevel))) {
+      return c.json({ error: "Niveau de journal : debug, info, warn ou error." }, 400);
+    }
+    if (body.logLevel !== undefined) settings.set("logs.level", body.logLevel);
     if (body.timezone !== undefined) settings.set("general.timezone", body.timezone);
     if (body.journalRetentionDays !== undefined)
       settings.set("journal.retentionDays", body.journalRetentionDays);
@@ -465,6 +491,32 @@ export function createServer({ version, dataDir, db, vault, providerClientFor, n
     return q.value.ok ? c.json({ ok: true }) : c.json({ error: q.value.error }, q.value.status);
   });
   app.get("/api/dashboard", (c) => c.json(journal.dashboard()));
+  const alerts = new AlertService({
+    db,
+    vault,
+    settings,
+    mailboxes,
+    providers,
+    logger,
+    version,
+    now: now ?? Date.now,
+    timezone,
+    startOfToday: () => journal.startOfToday(),
+  });
+  app.get("/api/alerts", (c) => c.json(alerts.current()));
+  app.get("/api/settings/alerts", (c) => c.json(alerts.settingsView()));
+  const alertSettingsInput = z.object({
+    webhookUrl: z.string().trim().min(1).max(2000).nullable().optional(),
+    summary: z.object({ enabled: z.boolean(), hour: z.number().int().min(0).max(23) }).optional(),
+  });
+  app.put("/api/settings/alerts", async (c) => {
+    const parsed = alertSettingsInput.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success)
+      return c.json({ error: "Réglages d'alerte invalides", issues: parsed.error.issues }, 400);
+    const r = alerts.update(parsed.data);
+    return r.ok ? c.json(alerts.settingsView()) : c.json({ error: r.error }, 400);
+  });
+  app.post("/api/alerts/webhook/test", async (c) => c.json(await alerts.test()));
   app.get("/api/costs", (c) => {
     const from = c.req.query("from");
     const to = c.req.query("to");
@@ -586,5 +638,21 @@ export function createServer({ version, dataDir, db, vault, providerClientFor, n
       : c.json("errors" in r ? { errors: r.errors } : { error: r.error }, r.status);
   });
 
-  return { app, scheduler };
+  let backgroundRunning = false;
+  const background = async () => {
+    // Un tick ne chevauche jamais le précédent (un webhook lent ne doit pas empiler les envois).
+    if (backgroundRunning) return;
+    backgroundRunning = true;
+    try {
+      const { purgedDecisions } = runMaintenance(db, now);
+      if (purgedDecisions) logger.info("Journal purgé", { purgedDecisions });
+      await alerts.notify();
+      await alerts.dailySummary();
+    } catch (e) {
+      logger.error("Tâche de fond en échec", { reason: (e as Error).message });
+    } finally {
+      backgroundRunning = false;
+    }
+  };
+  return { app, scheduler, background };
 }

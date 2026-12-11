@@ -1,5 +1,12 @@
 export type LaunchArgs =
-  | { kind: "run"; dataDir: string; host: string; port: number; checkOnly: boolean }
+  | {
+      kind: "run";
+      dataDir: string;
+      host: string;
+      port: number;
+      checkOnly: boolean;
+      logFormat: "text" | "json";
+    }
   | { kind: "restore-before-upgrade"; dataDir: string }
   | { kind: "reset-admin"; dataDir: string }
   | { kind: "providers"; dataDir: string; action: ProvidersAction }
@@ -18,7 +25,7 @@ export type MailboxesAction = { name: "list" } | { name: "test" | "activate" | "
 export const HELP_TEXT = `mail-sorter : tri d'emails IMAP piloté par un modèle de langage
 
 Usage :
-  mail-sorter --data-dir <dossier> [--host <adresse>] [--port <port>] [--check-only]
+  mail-sorter --data-dir <dossier> [--host <adresse>] [--port <port>] [--log-format text|json] [--check-only]
   mail-sorter restore-before-upgrade --data-dir <dossier>
   mail-sorter reset-admin --data-dir <dossier>
   mail-sorter providers list|models <id>|test <id> <modèle> --data-dir <dossier>
@@ -29,6 +36,7 @@ Usage :
   --host <adresse>        Adresse d'écoute. Défaut : 127.0.0.1 (0.0.0.0 dans l'image Docker).
   --port <port>           Port d'écoute. Défaut : 4810.
   --check-only            Ouvre et migre la base, puis s'arrête sans servir.
+  --log-format text|json  Format des journaux : texte lisible (défaut) ou JSON, une ligne par entrée.
   restore-before-upgrade  Remet la base dans son état d'avant la dernière mise à jour.
   reset-admin             Mot de passe oublié : réinitialise le compte admin et sa 2FA, affiche un nouveau
                           code de configuration. Boîtes, Fournisseurs et Profils sont conservés.
@@ -82,8 +90,13 @@ export function parseLaunchArgs(argv: string[]): LaunchArgs {
   if (!/^\d+$/.test(rawPort) || port < 1 || port > 65535) {
     return { kind: "error", message: `--port invalide : ${rawPort} (attendu : entier de 1 à 65535)` };
   }
+  const logFormat = flagValue(argv, "--log-format") ?? "text";
+  if (logFormat !== "text" && logFormat !== "json") {
+    return { kind: "error", message: `--log-format invalide : ${logFormat} (attendu : text ou json)` };
+  }
   return {
     kind: "run",
+    logFormat,
     dataDir,
     host: flagValue(argv, "--host") ?? "127.0.0.1",
     port,

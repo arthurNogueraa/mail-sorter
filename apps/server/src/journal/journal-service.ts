@@ -130,7 +130,7 @@ export class JournalService {
   }
 
   /** Début de la journée en cours, dans le fuseau réglé. */
-  private startOfToday(): string {
+  startOfToday(): string {
     const midnight = nextSlot("0 0 * * *", new Date(this.now() - 86_400_000), this.timezone());
     return (midnight ?? new Date(this.now())).toISOString();
   }

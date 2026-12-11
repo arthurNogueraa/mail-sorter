@@ -15,6 +15,7 @@ describe("arguments de lancement", () => {
       host: "127.0.0.1",
       port: 4810,
       checkOnly: false,
+      logFormat: "text",
     });
   });
 
@@ -25,6 +26,7 @@ describe("arguments de lancement", () => {
       host: "0.0.0.0",
       port: 8080,
       checkOnly: false,
+      logFormat: "text",
     });
   });
 
@@ -127,4 +129,13 @@ describe("arguments de lancement", () => {
     expect(result.kind).toBe("error");
     if (result.kind === "error") expect(result.message).toContain("--port");
   });
+});
+
+test("--log-format json ou text (texte par défaut)", () => {
+  expect(parseLaunchArgs(["--data-dir", "/d"])).toMatchObject({ kind: "run", logFormat: "text" });
+  expect(parseLaunchArgs(["--data-dir", "/d", "--log-format", "json"])).toMatchObject({
+    kind: "run",
+    logFormat: "json",
+  });
+  expect(parseLaunchArgs(["--data-dir", "/d", "--log-format", "xml"])).toMatchObject({ kind: "error" });
 });

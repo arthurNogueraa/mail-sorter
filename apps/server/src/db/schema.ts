@@ -19,7 +19,7 @@ export const settings = sqliteTable("settings", {
 /** Secrets chiffrés (AES-256-GCM) : mots de passe IMAP, clés de Fournisseurs. Jamais de texte en clair. */
 export const secrets = sqliteTable("secrets", {
   ref: text("ref").primaryKey(),
-  kind: text("kind", { enum: ["password", "api-key"] }).notNull(),
+  kind: text("kind", { enum: ["password", "api-key", "webhook"] }).notNull(),
   iv: text("iv").notNull(),
   ciphertext: text("ciphertext").notNull(),
   tag: text("tag").notNull(),
@@ -275,3 +275,9 @@ export const modelCalls = sqliteTable(
   },
   (t) => [index("model_calls_created_at").on(t.createdAt)],
 );
+
+/** Dernier envoi de chaque alerte par webhook : au plus un envoi par heure et par problème. */
+export const alertNotifications = sqliteTable("alert_notifications", {
+  key: text("key").primaryKey(),
+  lastSentAt: text("last_sent_at").notNull(),
+});

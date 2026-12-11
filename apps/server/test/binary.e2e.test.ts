@@ -218,9 +218,9 @@ test("mailboxes list : état et mot de passe masqué ; « en pause » après per
 const CODE_RE = /[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/;
 
 /** Lance le binaire et accumule sa sortie au fil de l'eau (pour lire le code de configuration). */
-async function startBinary(dataDir: string) {
+async function startBinary(dataDir: string, extraArgs: string[] = []) {
   const port = freePort();
-  const proc = Bun.spawn([binary, "--data-dir", dataDir, "--port", String(port)], {
+  const proc = Bun.spawn([binary, "--data-dir", dataDir, "--port", String(port), ...extraArgs], {
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -249,6 +249,17 @@ test("premier démarrage : code de configuration dans les logs et UI servie à l
   expect(await page.text()).toContain('id="root"');
   const logs = await stop(started);
   expect(logs).toMatch(/code de configuration[^\n]*[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/i);
+}, 20_000);
+
+test("--log-format json : chaque ligne du journal est un objet JSON, code de configuration compris", async () => {
+  const started = await startBinary(join(workDir, "logs-json"), ["--log-format", "json"]);
+  const logs = await stop(started);
+  const entries = logs
+    .trim()
+    .split("\n")
+    .map((l) => JSON.parse(l) as { level: string; msg: string });
+  expect(entries.some((e) => e.msg.includes("à l'écoute"))).toBe(true);
+  expect(entries.some((e) => CODE_RE.test(e.msg))).toBe(true);
 }, 20_000);
 
 test("reset-admin : nouveau code, sessions invalidées, Fournisseurs conservés", async () => {

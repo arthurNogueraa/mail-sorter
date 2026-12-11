@@ -21,6 +21,7 @@ type MailboxLite = {
 export function SurveillanceScreen() {
   const [failed, setFailed] = useState<FailedEmail[] | null>(null);
   const [boxes, setBoxes] = useState<MailboxLite[] | null>(null);
+  const [alerts, setAlerts] = useState<{ key: string; severity: string; message: string }[]>([]);
   const [message, setMessage] = useState("");
   const load = useCallback(async () => {
     const [f, b] = await Promise.all([
@@ -29,6 +30,7 @@ export function SurveillanceScreen() {
     ]);
     setFailed(f.data);
     setBoxes(b.data);
+    setAlerts((await api<{ key: string; severity: string; message: string }[]>("GET", "/api/alerts")).data);
   }, []);
   useEffect(() => {
     void load();
@@ -57,6 +59,20 @@ export function SurveillanceScreen() {
     <>
       <h1>À surveiller</h1>
       {message && <p role="status">{message}</p>}
+      <section className="card wide" aria-label="Alertes en cours">
+        <h2>Alertes en cours</h2>
+        {alerts.length === 0 ? (
+          <p className="muted">Aucune alerte.</p>
+        ) : (
+          <ul>
+            {alerts.map((a) => (
+              <li key={a.key} className={a.severity === "error" ? "error" : ""}>
+                {a.message}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
       <section className="card wide" aria-label="Boîtes en pause">
         <h2>Boîtes en pause</h2>
         {paused.length === 0 ? (

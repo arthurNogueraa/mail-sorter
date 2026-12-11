@@ -391,3 +391,28 @@ textarea {
   font-size: 0.85rem;
   color: var(--muted);
 }
+
+.badge {
+  display: inline-block;
+  min-width: 1.4em;
+  margin-left: 0.4em;
+  padding: 0 0.4em;
+  border-radius: 999px;
+  background: var(--err);
+  color: #fff;
+  font-size: 0.75em;
+  text-align: center;
+}
+.banner {
+  margin-bottom: 1rem;
+  padding: 0.6rem 0.9rem;
+  border-radius: 6px;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  border: 1px solid var(--line);
+}
+.banner.error {
+  background: var(--panel);
+  color: var(--err);
+  border-color: var(--err);
+}
