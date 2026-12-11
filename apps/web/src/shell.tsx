@@ -75,7 +75,10 @@ export function Sidebar({
   onLogout?: () => void;
 }) {
   const { categories, status } = useSidebarData(hash);
-  const sectionOf = (h: string) => SECTIONS.find((s) => s.hash === h || s.children.some((c) => c.hash === h));
+  // Les sous-pages des Réglages (#/reglages/…) appartiennent à la section Réglages.
+  const sectionOf = (h: string) =>
+    SECTIONS.find((s) => s.hash === h || s.children.some((c) => c.hash === h)) ??
+    (h.startsWith("#/reglages/") ? SECTIONS.find((s) => s.hash === "#/reglages") : undefined);
   const current = sectionOf(hash);
   return (
     <nav className="sidebar" aria-label="Navigation principale">

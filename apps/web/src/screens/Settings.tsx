@@ -1,8 +1,29 @@
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { api } from "../api";
 import { AutostartSetting } from "./Autostart";
 import { BackupSection } from "./Backup";
+import { Providers } from "./Providers";
 import { UpdatesSetting } from "./Updates";
+
+/** Sections des Réglages, chacune à son adresse (liens partageables, retour arrière du navigateur). */
+export const SETTINGS_SECTIONS = [
+  { hash: "#/reglages", label: "Général" },
+  { hash: "#/reglages/alertes", label: "Alertes" },
+  { hash: "#/fournisseurs", label: "Fournisseurs et coûts" },
+  { hash: "#/securite", label: "Sécurité" },
+  { hash: "#/reglages/sauvegarde", label: "Sauvegarde" },
+  { hash: "#/reglages/mises-a-jour", label: "Mises à jour" },
+] as const;
+
+const HOURS = [...Array(24).keys()];
+
+export const isSettingsHash = (hash: string) => SETTINGS_SECTIONS.some((s) => s.hash === hash);
+
+/** Fuseaux proposés : ceux du navigateur, avec le fuseau enregistré même s'il n'y figure pas. */
+function timezones(current: string): string[] {
+  const all = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
+  return all.includes(current) ? all : [current, ...all];
+}
 
 type General = {
   timezone: string;
@@ -14,25 +35,64 @@ type AlertSettings = {
   summary: { enabled: boolean; hour: number };
 };
 
-/** Réglages de l'application : fuseau, rétention du journal, niveau des logs, alertes par webhook, résumé quotidien. */
+/** Réglages : en-tête, navigation entre sections, puis la section demandée par l'adresse. */
 export function SettingsScreen({
+  hash,
   totp,
   desktop = false,
   onRestored,
+  security,
 }: {
+  hash: string;
   totp: boolean;
   desktop?: boolean;
   onRestored: () => void;
+  security: ReactNode;
 }) {
+  return (
+    <div className="settings">
+      <header className="page-head">
+        <div>
+          <h1>Réglages</h1>
+          <p className="muted">
+            Tout ce qui concerne l'application elle-même ; le tri se règle dans les Règles de tri.
+          </p>
+        </div>
+      </header>
+      <nav className="settings-nav" aria-label="Sections des Réglages">
+        {SETTINGS_SECTIONS.map((s) => (
+          <a key={s.hash} href={s.hash} aria-current={hash === s.hash ? "page" : undefined}>
+            {s.label}
+          </a>
+        ))}
+      </nav>
+      <div className="settings-body">
+        {hash === "#/reglages/alertes" ? (
+          <AlertsSection />
+        ) : hash === "#/fournisseurs" ? (
+          <Providers />
+        ) : hash === "#/securite" ? (
+          security
+        ) : hash === "#/reglages/sauvegarde" ? (
+          <BackupSection totp={totp} desktop={desktop} onRestored={onRestored} />
+        ) : hash === "#/reglages/mises-a-jour" ? (
+          <UpdatesSetting />
+        ) : (
+          <GeneralSection desktop={desktop} />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function GeneralSection({ desktop }: { desktop: boolean }) {
   const [general, setGeneral] = useState<General | null>(null);
-  const [alerts, setAlerts] = useState<AlertSettings | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   useEffect(() => {
     void api<General>("GET", "/api/settings/general").then((r) => setGeneral(r.data));
-    void api<AlertSettings>("GET", "/api/settings/alerts").then((r) => setAlerts(r.data));
   }, []);
-  if (!general || !alerts) return <p className="muted">Chargement…</p>;
+  if (!general) return <p className="muted">Chargement…</p>;
 
   async function saveGeneral(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -47,6 +107,65 @@ export function SettingsScreen({
     setGeneral(r.data);
     setMessage("Réglages généraux enregistrés.");
   }
+  return (
+    <>
+      {message && <p role="status">{message}</p>}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      <form className="card wide" aria-label="Réglages généraux" onSubmit={saveGeneral}>
+        <h2>Général</h2>
+        <label>
+          Fuseau horaire
+          <select name="timezone" defaultValue={general.timezone} required>
+            {timezones(general.timezone).map((z) => (
+              <option key={z} value={z}>
+                {z.replaceAll("_", " ")}
+              </option>
+            ))}
+          </select>
+          <span className="field-help">Les heures de tri, de résumé et de l'Activité suivent ce fuseau.</span>
+        </label>
+        <label>
+          Conserver l'historique des décisions (jours)
+          <input
+            name="retention"
+            type="number"
+            min={7}
+            max={3650}
+            defaultValue={general.journalRetentionDays}
+          />
+          <span className="field-help">
+            Au-delà, les décisions et le message envoyé au modèle sont effacés.
+          </span>
+        </label>
+        <label>
+          Détail du journal technique
+          <select name="logLevel" defaultValue={general.logLevel}>
+            <option value="debug">Très détaillé (dépannage)</option>
+            <option value="info">Normal</option>
+            <option value="warn">Avertissements seulement</option>
+            <option value="error">Erreurs seulement</option>
+          </select>
+          <span className="field-help">Journal du serveur, utile pour diagnostiquer un problème.</span>
+        </label>
+        <button type="submit">Enregistrer</button>
+      </form>
+      {desktop && <AutostartSetting />}
+    </>
+  );
+}
+
+function AlertsSection() {
+  const [alerts, setAlerts] = useState<AlertSettings | null>(null);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => {
+    void api<AlertSettings>("GET", "/api/settings/alerts").then((r) => setAlerts(r.data));
+  }, []);
+  if (!alerts) return <p className="muted">Chargement…</p>;
   async function saveAlerts(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
@@ -79,46 +198,18 @@ export function SettingsScreen({
 
   return (
     <>
-      <h1>Réglages</h1>
       {message && <p role="status">{message}</p>}
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
-      <form className="card wide" aria-label="Réglages généraux" onSubmit={saveGeneral}>
-        <h2>Général</h2>
-        <label>
-          Fuseau horaire
-          <input name="timezone" defaultValue={general.timezone} required />
-        </label>
-        <label>
-          Rétention du journal (jours)
-          <input
-            name="retention"
-            type="number"
-            min={7}
-            max={3650}
-            defaultValue={general.journalRetentionDays}
-          />
-        </label>
-        <label>
-          Niveau des logs du serveur
-          <select name="logLevel" defaultValue={general.logLevel}>
-            <option value="debug">Détaillé (debug)</option>
-            <option value="info">Normal (info)</option>
-            <option value="warn">Avertissements (warn)</option>
-            <option value="error">Erreurs seulement (error)</option>
-          </select>
-        </label>
-        <button type="submit">Enregistrer</button>
-      </form>
       <form className="card wide" aria-label="Alertes" onSubmit={saveAlerts}>
         <h2>Alertes et résumé quotidien</h2>
-        <p className="muted small">
-          Les alertes et le résumé partent vers un webhook (JSON générique, avec un champ « text » prêt à
-          afficher) : n'importe quel outil d'automatisation ou de messagerie peut les recevoir. Au plus une
-          alerte par heure et par problème.
+        <p className="muted">
+          Soyez prévenu quand quelque chose bloque le tri (au plus une alerte par heure et par problème), et
+          recevez chaque jour un résumé de l'activité. Les messages partent vers une adresse web (webhook) :
+          Slack, Discord, ntfy, n8n ou tout outil qui accepte du JSON (champ « text » prêt à afficher).
         </p>
         <p>
           Webhook :{" "}
@@ -138,7 +229,13 @@ export function SettingsScreen({
         </label>
         <label>
           Heure du résumé
-          <input name="summaryHour" type="number" min={0} max={23} defaultValue={alerts.summary.hour} />
+          <select name="summaryHour" defaultValue={alerts.summary.hour}>
+            {HOURS.map((h) => (
+              <option key={h} value={h}>
+                {String(h).padStart(2, "0")} h 00
+              </option>
+            ))}
+          </select>
         </label>
         <div className="row">
           <button type="submit">Enregistrer les alertes</button>
@@ -154,9 +251,6 @@ export function SettingsScreen({
           )}
         </div>
       </form>
-      {desktop && <AutostartSetting />}
-      <UpdatesSetting />
-      <BackupSection totp={totp} desktop={desktop} onRestored={onRestored} />
     </>
   );
 }

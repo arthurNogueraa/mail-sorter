@@ -252,3 +252,4 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | Vocabulaire statistique conservé dans la Comparaison | C'est l'outil de mesure pour qui veut comparer finement ; le verdict en clair, mis en évidence, suffit aux autres. |
 | Serveur IMAP déduit de l'adresse pour les fournisseurs courants (liste fixe dans l'interface) | L'utilisateur saisit adresse et mot de passe ; une liste locale n'envoie l'adresse nulle part (pas d'autoconfiguration réseau). |
 | Enregistrer une Boîte exige un test de connexion réussi dans l'interface | Une Boîte enregistrée fonctionne ; le certificat est épinglé au passage. |
+| Réglages en sections à adresse propre, un bouton Enregistrer par section (pas d'enregistrement automatique) | Liens partageables et retour arrière ; un réglage aux effets réels (fuseau, rétention) se valide explicitement. |

@@ -8,8 +8,7 @@ import { BenchScreen } from "./screens/Bench";
 import { Mailboxes } from "./screens/Mailboxes";
 import { OnboardingScreen, type OnboardingState } from "./screens/Onboarding";
 import { Profiles } from "./screens/Profiles";
-import { Providers } from "./screens/Providers";
-import { SettingsScreen } from "./screens/Settings";
+import { isSettingsHash, SETTINGS_SECTIONS, SettingsScreen } from "./screens/Settings";
 import { SurveillanceScreen } from "./screens/Surveillance";
 import { UpdateBanner } from "./screens/Updates";
 import {
@@ -223,6 +222,12 @@ function Home({ status, onChange }: { status: AuthStatus; onChange: () => void }
   const commands: Command[] = [
     ...screenCommands,
     ...navigationCommands(),
+    ...SETTINGS_SECTIONS.filter((x) => x.hash.startsWith("#/reglages/")).map((x) => ({
+      id: x.hash,
+      label: x.label,
+      hint: "Réglages",
+      run: go(x.hash),
+    })),
     { id: "add-mailbox", label: "Ajouter une Boîte", hint: "Action", run: go("#/boites") },
     { id: "new-profile", label: "Nouveau Profil", hint: "Action", run: go("#/profils") },
     ...(status.desktop
@@ -278,16 +283,18 @@ function Home({ status, onChange }: { status: AuthStatus; onChange: () => void }
               <SurveillanceScreen />
             ) : hash === "#/profils" ? (
               <Profiles />
-            ) : hash === "#/fournisseurs" ? (
-              <Providers />
             ) : hash === "#/boites" ? (
               <Mailboxes />
             ) : hash === "#/banc" ? (
               <BenchScreen />
-            ) : hash === "#/reglages" ? (
-              <SettingsScreen totp={status.totpEnabled} desktop={status.desktop} onRestored={onChange} />
-            ) : hash === "#/securite" ? (
-              <Security status={status} onChange={onChange} />
+            ) : isSettingsHash(hash) ? (
+              <SettingsScreen
+                hash={hash}
+                totp={status.totpEnabled}
+                desktop={status.desktop}
+                onRestored={onChange}
+                security={<Security status={status} onChange={onChange} />}
+              />
             ) : (
               <ActivityScreen />
             )}
@@ -335,7 +342,7 @@ function Security({ status, onChange }: { status: AuthStatus; onChange: () => vo
 
   return (
     <section className="card wide">
-      <h1>Sécurité</h1>
+      <h2>Sécurité</h2>
       {status.desktop ? (
         <p className="muted">
           Dans l'application installée, l'accès est protégé par votre session du système : pas de compte ni de

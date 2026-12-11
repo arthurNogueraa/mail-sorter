@@ -29,7 +29,7 @@ export function Providers() {
   return (
     <>
       <div className="row between">
-        <h1>Fournisseurs</h1>
+        <h2>Fournisseurs de modèles</h2>
         <button type="button" onClick={() => setEditing("new")}>
           Ajouter un Fournisseur
         </button>

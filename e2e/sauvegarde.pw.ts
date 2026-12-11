@@ -14,6 +14,10 @@ test("sauvegarde complète : téléchargée depuis une installation, restaurée 
   });
 
   await page.getByRole("link", { name: "Réglages" }).click();
+  await page
+    .getByRole("navigation", { name: "Sections des Réglages" })
+    .getByRole("link", { name: "Sauvegarde" })
+    .click();
   const backup = page.getByRole("form", { name: "Sauvegarde complète" });
   await backup.getByLabel("Phrase de passe (12 caractères minimum)").fill("ma phrase de passe secrète");
   await backup.getByLabel("Confirmer la phrase de passe").fill("ma phrase de passe secrète");

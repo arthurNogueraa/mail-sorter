@@ -51,6 +51,10 @@ test("alertes : bandeau et pastille, webhook réglé et testé depuis les Régla
     await expect(page.getByRole("navigation").getByLabel("1 alerte")).toHaveText("1");
 
     await page.getByRole("link", { name: "Réglages" }).click();
+    await page
+      .getByRole("navigation", { name: "Sections des Réglages" })
+      .getByRole("link", { name: "Alertes" })
+      .click();
     const form = page.getByRole("form", { name: "Alertes" });
     await form.getByLabel("Adresse du webhook").fill(hook.url);
     await form.getByRole("button", { name: "Enregistrer les alertes" }).click();
