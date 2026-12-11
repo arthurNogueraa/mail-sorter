@@ -266,3 +266,4 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | Liste triée par indice de qualité `decision_index` (benchmarks), pas par le classement d'usage | Le classement d'usage mesure la popularité, pas la justesse ; il n'a pas d'API. |
 | Clés de question courtes (`c1`, `c2`…) | L'API limite les clés à 64 caractères ; les identifiants de Catégorie s'allongent avec la profondeur de l'arbre. |
 | Question refusée par le modèle = score 0 (« pas répondu »), jamais « non » | Recommandation de la documentation OpenRouter. |
+| Tests de bout en bout : un binaire compilé par worker Playwright | Deux workers compilaient au même chemin ; l'un lançait le fichier pendant que l'autre l'écrivait (ETXTBSY en CI). |
