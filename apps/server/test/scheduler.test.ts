@@ -167,4 +167,16 @@ describe("planificateur (horloge simulée)", () => {
     s.scheduler.tick();
     expect(s.runner.calls).toEqual([]);
   });
+
+  test("une Boîte en pause ou en attente après une surcharge n'est pas planifiée", () => {
+    const s = setup(2);
+    s.db.run("UPDATE mailboxes SET paused_reason = 'Identifiants refusés' WHERE id = 1");
+    s.db.run("UPDATE mailboxes SET backoff_until = ? WHERE id = 2", [new Date(T0 + 30 * MIN).toISOString()]);
+    s.advance(15 * MIN);
+    s.scheduler.tick();
+    expect(s.runner.calls).toEqual([]);
+    s.advance(16 * MIN);
+    s.scheduler.tick();
+    expect(s.runner.calls).toEqual([2]);
+  });
 });

@@ -106,10 +106,12 @@ export class Scheduler {
     if (this.pausedUntil().paused) return;
     const now = this.now();
     const boxes = this.db
-      .query<{ id: number; schedule: string; last_slot_at: string | null }, []>(
-        "SELECT id, schedule, last_slot_at FROM mailboxes WHERE active = 1 AND profile_id IS NOT NULL ORDER BY id",
+      .query<{ id: number; schedule: string; last_slot_at: string | null }, [string]>(
+        `SELECT id, schedule, last_slot_at FROM mailboxes
+         WHERE active = 1 AND profile_id IS NOT NULL AND paused_reason IS NULL
+           AND (backoff_until IS NULL OR backoff_until <= ?) ORDER BY id`,
       )
-      .all();
+      .all(this.iso(now));
     for (const b of boxes) {
       if (!b.last_slot_at) {
         this.db.run("UPDATE mailboxes SET last_slot_at = ? WHERE id = ?", [this.iso(now), b.id]);

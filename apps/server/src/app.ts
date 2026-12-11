@@ -271,6 +271,15 @@ export function createServer({ version, dataDir, db, vault, providerClientFor, n
     const parsed = providerInput
       .partial()
       .omit({ kind: true })
+      .extend({
+        limits: z
+          .object({
+            perMinute: z.number().int().min(1).max(10_000),
+            concurrency: z.number().int().min(1).max(64),
+          })
+          .nullable()
+          .optional(),
+      })
       .safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "Modification invalide", issues: parsed.error.issues }, 400);
     const p = providers.update(Number(c.req.param("id")), parsed.data);
@@ -347,6 +356,23 @@ export function createServer({ version, dataDir, db, vault, providerClientFor, n
     });
     return r.ok ? { ok: true as const, value: out as T } : { ok: false as const, error: r.error };
   };
+  app.post("/api/mailboxes/:id/resume", (c) => {
+    const id = Number(c.req.param("id"));
+    passages.resume(id);
+    const m = mailboxes.get(id);
+    return m ? c.json(m) : c.json({ error: "Boîte introuvable" }, 404);
+  });
+  app.get("/api/failed-emails", (c) => c.json(passages.failedEmails()));
+  app.post("/api/failed-emails/retry", async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { mailboxId?: number; emailKey?: string };
+    const id = Number(body.mailboxId);
+    if (!passages.resetFailed(id, String(body.emailKey ?? "")))
+      return c.json({ error: "Email en échec introuvable." }, 404);
+    // Relance immédiate : un Passage, par la file de la Boîte.
+    const q = await viaQueue(id, () => passages.run(id));
+    if (!q.ok) return c.json({ error: q.error }, 409);
+    return q.value.ok ? c.json(q.value.summary) : c.json({ error: q.value.error }, q.value.status);
+  });
   app.get("/api/mailboxes/:id/simulated", async (c) => {
     const id = Number(c.req.param("id"));
     const q = await viaQueue(id, () => passages.simulated(id));

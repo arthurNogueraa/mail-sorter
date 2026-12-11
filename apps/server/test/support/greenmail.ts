@@ -134,7 +134,8 @@ export function rawEmail(e: TestEmail, to: string): string {
   return [
     `From: ${e.from ?? "EDF <factures@edf.fr>"}`,
     `To: ${to}`,
-    `Subject: ${e.subject}`,
+    // En-tête encodé (RFC 2047), comme un vrai client mail : les accents sont préservés.
+    `Subject: =?UTF-8?B?${Buffer.from(e.subject).toString("base64")}?=`,
     `Date: ${new Date("2026-12-10T08:30:00Z").toUTCString()}`,
     ...(e.messageId ? [`Message-ID: <${e.messageId}>`] : []),
     "MIME-Version: 1.0",

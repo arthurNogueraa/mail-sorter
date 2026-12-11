@@ -19,7 +19,30 @@ export interface ProviderClient {
   decide(model: string, request: DecisionRequest): Promise<RawDecision>;
 }
 
-export type RawDecision = { ok: true; raw: unknown; latencyMs: number } | { ok: false; error: string };
+/** `transient` : surcharge ou réseau (réessayer plus tard, sans compter d'essai) ; sinon erreur définitive. */
+export type RawDecision =
+  | { ok: true; raw: unknown; latencyMs: number }
+  | { ok: false; error: string; transient: boolean; retryAfterMs?: number };
+
+function isTransient(e: unknown): boolean {
+  const status = (e as { status?: number }).status;
+  return status === undefined || status === 408 || status === 409 || status === 429 || status >= 500;
+}
+
+function retryAfterMs(e: unknown): number | undefined {
+  const headers = (e as { headers?: { get?: (name: string) => string | null } & Record<string, unknown> })
+    .headers;
+  // Les SDK exposent un objet Headers (d'une autre classe que celle du runtime) : on teste la méthode, pas la classe.
+  const raw =
+    typeof headers?.get === "function"
+      ? headers.get("retry-after")
+      : (headers?.["retry-after"] as string | undefined);
+  if (!raw) return undefined;
+  const seconds = Number(raw);
+  if (Number.isFinite(seconds)) return seconds * 1000;
+  const at = Date.parse(raw);
+  return Number.isNaN(at) ? undefined : Math.max(0, at - Date.now());
+}
 
 async function rawCall(baseUrl: string | undefined, call: () => Promise<unknown>): Promise<RawDecision> {
   const start = performance.now();
@@ -27,7 +50,13 @@ async function rawCall(baseUrl: string | undefined, call: () => Promise<unknown>
     const raw = await call();
     return { ok: true, raw, latencyMs: Math.round(performance.now() - start) };
   } catch (e) {
-    return { ok: false, error: describeError(e, baseUrl) };
+    const after = retryAfterMs(e);
+    return {
+      ok: false,
+      error: describeError(e, baseUrl),
+      transient: isTransient(e),
+      ...(after === undefined ? {} : { retryAfterMs: after }),
+    };
   }
 }
 

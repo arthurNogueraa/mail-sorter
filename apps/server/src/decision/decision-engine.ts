@@ -21,7 +21,15 @@ export type EngineResult =
       /** Message envoyé au modèle (déjà masqué si l'option est active). */
       prompt: string;
     }
-  | { ok: false; error: string; attempts: Attempt[]; prompt: string };
+  | {
+      ok: false;
+      error: string;
+      attempts: Attempt[];
+      prompt: string;
+      /** Tous les essais ont échoué pour une raison passagère (surcharge, réseau) : réessayer plus tard. */
+      transient: boolean;
+      retryAfterMs?: number;
+    };
 
 export type DecideInput = {
   profile: ProfileContent;
@@ -34,15 +42,20 @@ export async function decideEmail({ profile, email, clientFor }: DecideInput): P
   const request = buildDecisionRequest(profile, prepareEmailInput(email, profile.input));
   const candidates: ModelRef[] = [profile, ...(profile.fallback ? [profile.fallback] : [])];
   const attempts: Attempt[] = [];
+  let transient = true;
+  let retryAfterMs: number | undefined;
   for (const ref of candidates) {
     const call = await clientFor(ref.providerId).decide(ref.model, request);
     if (!call.ok) {
       attempts.push({ model: ref.model, error: call.error });
+      if (!call.transient) transient = false;
+      if (call.retryAfterMs !== undefined) retryAfterMs = Math.max(retryAfterMs ?? 0, call.retryAfterMs);
       continue;
     }
     const decision = interpretDecision(profile, call.raw);
     if (!decision.ok) {
       attempts.push({ model: ref.model, error: decision.error });
+      transient = false;
       continue;
     }
     attempts.push({ model: ref.model });
@@ -53,5 +66,7 @@ export async function decideEmail({ profile, email, clientFor }: DecideInput): P
     error: `Aucun modèle n'a produit de décision valide : ${attempts.map((a) => `${a.model} (${a.error})`).join(" ; ")}`,
     attempts,
     prompt: request.user,
+    transient,
+    ...(retryAfterMs === undefined ? {} : { retryAfterMs }),
   };
 }

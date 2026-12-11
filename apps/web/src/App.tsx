@@ -5,6 +5,7 @@ import { JournalScreen } from "./screens/Journal";
 import { Mailboxes } from "./screens/Mailboxes";
 import { Profiles } from "./screens/Profiles";
 import { Providers } from "./screens/Providers";
+import { SurveillanceScreen } from "./screens/Surveillance";
 
 type ErrorBody = { error?: string; totpRequired?: boolean };
 
@@ -125,6 +126,7 @@ const SCREENS = [
   { hash: "#/boites", label: "Boîtes" },
   { hash: "#/profils", label: "Profils" },
   { hash: "#/fournisseurs", label: "Fournisseurs" },
+  { hash: "#/surveillance", label: "À surveiller" },
   { hash: "#/securite", label: "Sécurité" },
 ] as const;
 
@@ -161,7 +163,9 @@ function Home({ status, onChange }: { status: AuthStatus; onChange: () => void }
           ))}
         </nav>
         <main className="content">
-          {hash === "#/journal" ? (
+          {hash === "#/surveillance" ? (
+            <SurveillanceScreen />
+          ) : hash === "#/journal" ? (
             <JournalScreen />
           ) : hash === "#/profils" ? (
             <Profiles />

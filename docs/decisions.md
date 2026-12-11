@@ -64,3 +64,15 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | Une décision annulée reste dans le registre « déjà traité » | L'email revenu dans un Dossier surveillé n'est jamais retraité. |
 | Rétention du journal : 90 jours par défaut, réglable de 7 à 3650 jours, purge à chaque tick. Le registre n'est jamais purgé | La purge limite la croissance de la base et des données personnelles, sans risque de retraitement. |
 | Le tableau de bord compte « aujourd'hui » depuis minuit dans le fuseau réglé, et se rafraîchit toutes les 30 s | Des compteurs justes pour l'admin, et un affichage à jour pendant que le tri tourne. |
+
+## Robustesse (ticket 15)
+
+| Choix | Raison |
+|---|---|
+| Erreurs classées passagères (408, 409, 429, 5xx, réseau) ou définitives (autres codes, réponse non conforme) | Une surcharge ne doit pas faire abandonner un email, et une erreur définitive ne doit pas être réessayée indéfiniment. |
+| Erreur passagère : le Passage s'arrête et l'email n'est pas consommé. Attente exponentielle de 30 s à 15 min, au moins `Retry-After`, puis pause après 5 échecs consécutifs | Pas de martèlement d'un serveur surchargé, et pas de blocage du compte par le fournisseur. La pause rend la panne visible au lieu de la cacher. |
+| Erreur définitive : 4 essais au total (le premier + 3 réessais en début de Passage), puis « abandonné » | Respecte le PRD. Les réessais passent avant les nouveaux emails pour ne pas laisser traîner un échec. |
+| Identifiants refusés ou certificat changé : pause immédiate, levée dès qu'un paramètre de connexion est modifié | Réessayer un mauvais mot de passe peut faire verrouiller le compte. Corriger le mot de passe suffit à reprendre, sans étape en plus. |
+| Limiteur en mémoire par Fournisseur (fenêtre glissante + sémaphore), appliqué dans `ProviderService` | Un seul point de passage pour toutes les tâches. Il n'y a qu'un processus, donc pas besoin d'un état partagé en base. |
+| Fournisseur « local » détecté par l'adresse (localhost, `.local`, nom sans point, plages privées) : 1 appel simultané | Un modèle local sert un appel à la fois. Les valeurs restent réglables dans l'application. |
+| Écran « À surveiller » qui regroupe Boîtes en pause et emails en échec | Un seul endroit pour ce qui demande une action de l'admin. |

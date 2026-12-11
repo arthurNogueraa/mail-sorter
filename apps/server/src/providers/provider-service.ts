@@ -8,9 +8,16 @@ import {
   type ProviderConnection,
   type ProviderKind,
 } from "./provider-client";
+import { defaultLimitsFor, RateLimiter, type RateLimits } from "./rate-limiter";
 
 export type ProviderInput = { name: string; kind: ProviderKind; baseUrl?: string | null; apiKey: string };
-export type ProviderPatch = { name?: string; baseUrl?: string | null; apiKey?: string };
+export type ProviderPatch = {
+  name?: string;
+  baseUrl?: string | null;
+  apiKey?: string;
+  /** null = revenir aux valeurs par défaut. */
+  limits?: RateLimits | null;
+};
 /** Vue publique d'un Fournisseur : jamais de clé en clair. */
 export type ProviderView = {
   id: number;
@@ -18,10 +25,30 @@ export type ProviderView = {
   kind: ProviderKind;
   baseUrl: string | null;
   apiKey: SecretDescription;
+  /** Limites de débit effectives ; `custom` = réglées à la main. */
+  limits: RateLimits & { custom: boolean };
 };
 export type ModelOption = { id: string; selectable: boolean; verdict: "decision" | "needs-test" };
 
-type Row = { id: number; name: string; kind: ProviderKind; base_url: string | null };
+type Row = {
+  id: number;
+  name: string;
+  kind: ProviderKind;
+  base_url: string | null;
+  rate_per_minute: number | null;
+  rate_concurrency: number | null;
+};
+
+function limitsOf(r: Row): RateLimits & { custom: boolean } {
+  const defaults = defaultLimitsFor(r.base_url);
+  // `!= null` : la ligne renvoyée par une insertion peut ne pas contenir ces colonnes.
+  const custom = r.rate_per_minute != null || r.rate_concurrency != null;
+  return {
+    perMinute: r.rate_per_minute ?? defaults.perMinute,
+    concurrency: r.rate_concurrency ?? defaults.concurrency,
+    custom,
+  };
+}
 const keyRef = (id: number) => `provider:${id}:api-key`;
 
 export class ProviderService {
@@ -33,7 +60,9 @@ export class ProviderService {
 
   private row(id: number): Row | null {
     return this.db
-      .query<Row, [number]>("SELECT id, name, kind, base_url FROM providers WHERE id = ?")
+      .query<Row, [number]>(
+        "SELECT id, name, kind, base_url, rate_per_minute, rate_concurrency FROM providers WHERE id = ?",
+      )
       .get(id);
   }
 
@@ -44,6 +73,7 @@ export class ProviderService {
       kind: r.kind,
       baseUrl: r.base_url,
       apiKey: this.vault.describe(keyRef(r.id)),
+      limits: limitsOf(r),
     };
   }
 
@@ -54,12 +84,34 @@ export class ProviderService {
     return this.client(r);
   }
 
+  /** Un limiteur par Fournisseur, partagé par toutes les tâches de l'application (Passages, essais, Banc d'essai). */
+  private readonly limiters = new Map<number, RateLimiter>();
+
+  private limiter(r: Row): RateLimiter {
+    const { perMinute, concurrency } = limitsOf(r);
+    let l = this.limiters.get(r.id);
+    if (!l) {
+      l = new RateLimiter({ perMinute, concurrency });
+      this.limiters.set(r.id, l);
+    }
+    l.limits = { perMinute, concurrency };
+    return l;
+  }
+
   private client(r: Row): ProviderClient {
-    return this.makeClient({
+    const inner = this.makeClient({
       kind: r.kind,
       baseUrl: r.base_url ?? undefined,
       apiKey: this.vault.reveal(keyRef(r.id)),
     });
+    const limiter = this.limiter(r);
+    // Tout appel au modèle passe par le limiteur ; la liste des modèles n'en est pas un.
+    return {
+      listModels: () => inner.listModels(),
+      testCall: (model) => limiter.run(() => inner.testCall(model)),
+      testStructuredOutput: (model) => limiter.run(() => inner.testStructuredOutput(model)),
+      decide: (model, request) => limiter.run(() => inner.decide(model, request)),
+    };
   }
 
   create(input: ProviderInput): ProviderView {
@@ -77,7 +129,9 @@ export class ProviderService {
 
   list(): ProviderView[] {
     return this.db
-      .query<Row, []>("SELECT id, name, kind, base_url FROM providers ORDER BY name")
+      .query<Row, []>(
+        "SELECT id, name, kind, base_url, rate_per_minute, rate_concurrency FROM providers ORDER BY name",
+      )
       .all()
       .map((r) => this.view(r));
   }
@@ -97,6 +151,13 @@ export class ProviderService {
         id,
       ]);
       if (patch.apiKey) this.vault.put(keyRef(id), patch.apiKey, "api-key");
+      if (patch.limits !== undefined) {
+        this.db.run("UPDATE providers SET rate_per_minute = ?, rate_concurrency = ? WHERE id = ?", [
+          patch.limits?.perMinute ?? null,
+          patch.limits?.concurrency ?? null,
+          id,
+        ]);
+      }
     })();
     return this.get(id);
   }

@@ -118,3 +118,41 @@ describe("test de sortie structurée (modèles « à tester »)", () => {
     });
   });
 });
+
+describe("classement des erreurs du Fournisseur", () => {
+  const decisionReq = {
+    system: "s",
+    user: "u",
+    temperature: 0,
+    schema: { type: "object", properties: {}, required: [], additionalProperties: false },
+  } as unknown as Parameters<ReturnType<typeof createProviderClient>["decide"]>[1];
+
+  test.each([
+    [429, true],
+    [503, true],
+    [500, true],
+    [401, false],
+    [400, false],
+  ])("HTTP %p → passagère : %p", async (status, transient) => {
+    fake = startFakeLlm({ status, retryAfterSeconds: 42 });
+    const r = await createProviderClient({
+      kind: "openai-compatible",
+      baseUrl: `${fake.url}/v1`,
+      apiKey: "k",
+    }).decide("m", decisionReq);
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.transient).toBe(transient);
+      if (status === 429) expect(r.retryAfterMs).toBe(42_000);
+    }
+  });
+
+  test("Fournisseur injoignable → passagère", async () => {
+    const r = await createProviderClient({
+      kind: "openai-compatible",
+      baseUrl: "http://127.0.0.1:9/v1",
+      apiKey: "k",
+    }).decide("m", decisionReq);
+    expect(r.ok === false && r.transient).toBe(true);
+  });
+});

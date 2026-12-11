@@ -34,6 +34,8 @@ export type MailboxView = Omit<
   schedule: string;
   /** Prochain créneau de Planification (ISO), ou null. */
   nextRunAt: string | null;
+  /** Échecs passagers consécutifs et fin de l'attente en cours. */
+  backoff: { failures: number; until: string | null };
   active: boolean;
   simulation: boolean;
   passageLimit: number;
@@ -61,9 +63,12 @@ type Row = {
   passage_limit: number;
   schedule: string;
   last_slot_at: string | null;
+  paused_reason: string | null;
+  transient_failures: number;
+  backoff_until: string | null;
 };
 const COLUMNS =
-  "id, name, host, port, security, username, pinned_fingerprint, watched_folders, root_folder, profile_id, active, simulation, passage_limit, schedule, last_slot_at";
+  "id, name, host, port, security, username, pinned_fingerprint, watched_folders, root_folder, profile_id, active, simulation, passage_limit, schedule, last_slot_at, paused_reason, transient_failures, backoff_until";
 export const passwordRef = (id: number) => `mailbox:${id}:password`;
 
 export class MailboxService {
@@ -82,9 +87,11 @@ export class MailboxService {
   private view(r: Row): MailboxView {
     const password = this.vault.describe(passwordRef(r.id));
     const state: MailboxState =
-      password.status === "ok"
-        ? { status: "active" }
-        : { status: "paused", reason: "Identifiants à ressaisir." };
+      password.status !== "ok"
+        ? { status: "paused", reason: "Identifiants à ressaisir." }
+        : r.paused_reason
+          ? { status: "paused", reason: r.paused_reason }
+          : { status: "active" };
     return {
       id: r.id,
       name: r.name,
@@ -99,6 +106,7 @@ export class MailboxService {
       simulation: Boolean(r.simulation),
       passageLimit: r.passage_limit,
       schedule: r.schedule,
+      backoff: { failures: r.transient_failures, until: r.backoff_until },
       nextRunAt: this.nextRunFor(r.schedule, r.last_slot_at),
       profile: r.profile_id
         ? this.db
@@ -171,6 +179,16 @@ export class MailboxService {
         ],
       );
       if (patch.password) this.vault.put(passwordRef(id), patch.password, "password");
+      // Configuration de connexion corrigée : la pause automatique est levée, on réessaie au prochain Passage.
+      const fixesConnection = ["password", "host", "port", "security", "username", "pinnedFingerprint"].some(
+        (k) => patch[k as keyof MailboxInput] !== undefined,
+      );
+      if (fixesConnection) {
+        this.db.run(
+          "UPDATE mailboxes SET paused_reason = NULL, transient_failures = 0, backoff_until = NULL WHERE id = ?",
+          [id],
+        );
+      }
     })();
     return this.get(id);
   }

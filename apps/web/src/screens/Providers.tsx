@@ -7,6 +7,7 @@ type Provider = {
   kind: "openai-compatible" | "anthropic";
   baseUrl: string | null;
   apiKey: { status: string; masked: string };
+  limits: { perMinute: number; concurrency: number; custom: boolean };
 };
 type ModelOption = { id: string; verdict: "decision" | "needs-test"; selectable: boolean };
 type CallResult = { ok: true; latencyMs: number } | { ok: false; error: string };
@@ -54,10 +55,15 @@ function ProviderForm({ provider, onDone }: { provider: Provider | null; onDone:
     const f = new FormData(e.currentTarget);
     const baseUrl = String(f.get("baseUrl") ?? "").trim() || null;
     const apiKey = String(f.get("apiKey") ?? "");
+    // Limites vides = valeurs par défaut (selon que le Fournisseur est local ou distant).
+    const perMinute = Number(f.get("perMinute") || 0);
+    const concurrency = Number(f.get("concurrency") || 0);
+    const limits = perMinute && concurrency ? { perMinute, concurrency } : null;
     const r = provider
       ? await api<{ error?: string }>("PATCH", `/api/providers/${provider.id}`, {
           name: f.get("name"),
           baseUrl,
+          limits,
           ...(apiKey ? { apiKey } : {}),
         })
       : await api<{ error?: string }>("POST", "/api/providers", {
@@ -108,6 +114,30 @@ function ProviderForm({ provider, onDone }: { provider: Provider | null; onDone:
           placeholder={provider ? `Actuelle : ${provider.apiKey.masked} (laisser vide pour la garder)` : ""}
         />
       </label>
+      {provider && (
+        <div className="row">
+          <label>
+            Requêtes par minute
+            <input
+              name="perMinute"
+              type="number"
+              min={1}
+              defaultValue={provider.limits.custom ? provider.limits.perMinute : ""}
+              placeholder={`défaut : ${provider.limits.perMinute}`}
+            />
+          </label>
+          <label>
+            Appels simultanés
+            <input
+              name="concurrency"
+              type="number"
+              min={1}
+              defaultValue={provider.limits.custom ? provider.limits.concurrency : ""}
+              placeholder={`défaut : ${provider.limits.concurrency}`}
+            />
+          </label>
+        </div>
+      )}
       {error && (
         <p className="error" role="alert">
           {error}

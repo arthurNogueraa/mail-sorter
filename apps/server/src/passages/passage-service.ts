@@ -1,5 +1,11 @@
 import type { Database } from "bun:sqlite";
-import { categoryPath, computeAction, emailKey } from "@mail-sorter/core";
+import {
+  backoffDelayMs,
+  categoryPath,
+  computeAction,
+  emailKey,
+  MAX_TRANSIENT_FAILURES,
+} from "@mail-sorter/core";
 import { decideEmail } from "../decision/decision-engine";
 import { parseEml } from "../decision/parse-eml";
 import { openImap } from "../mailboxes/imap-connection";
@@ -14,8 +20,26 @@ export type PassageSummary = {
   decided: number;
   skipped: number;
   failed: number;
+  /** Emails abandonnés pendant ce Passage (4 essais sans décision valide). */
+  abandoned: number;
   remaining: number;
+  /** Passage interrompu par une erreur passagère : le reste sera repris après l'attente. */
+  deferred: boolean;
   uidValidityResets: string[];
+};
+
+/** Premier essai + 3 réessais. */
+const MAX_ATTEMPTS = 4;
+
+type PassageContext = {
+  client: import("imapflow").ImapFlow;
+  mailboxId: number;
+  content: NonNullable<ReturnType<ProfileService["get"]>>["version"]["content"];
+  profile: NonNullable<ReturnType<ProfileService["get"]>>;
+  rootFolder: string | null;
+  /** null = Mode simulation (rien n'est appliqué). */
+  delimiter: string | null;
+  summary: PassageSummary;
 };
 export type PassageResult =
   | { ok: true; summary: PassageSummary }
@@ -34,6 +58,7 @@ type MailboxRow = {
   active: number;
   passage_limit: number;
   simulation: number;
+  paused_reason: string | null;
 };
 type Deps = {
   db: Database;
@@ -54,7 +79,7 @@ export class PassageService {
     return this.deps.db
       .query<MailboxRow, [number]>(
         `SELECT id, host, port, security, username, pinned_fingerprint, watched_folders, root_folder, profile_id,
-                active, passage_limit, simulation FROM mailboxes WHERE id = ?`,
+                active, passage_limit, simulation, paused_reason FROM mailboxes WHERE id = ?`,
       )
       .get(id);
   }
@@ -102,124 +127,216 @@ export class PassageService {
     return { ok: true, simulation: Boolean(sim?.s) };
   }
 
-  /** Un Passage : examine les nouveaux emails des Dossiers surveillés, dans la limite du plafond. */
+  /** Échec passager (surcharge, réseau) : attente croissante, puis pause après 5 échecs consécutifs. */
+  private recordTransient(id: number, error: string, retryAfterMs?: number): void {
+    const row = this.deps.db
+      .query<{ n: number }, [number]>("SELECT transient_failures AS n FROM mailboxes WHERE id = ?")
+      .get(id);
+    const n = (row?.n ?? 0) + 1;
+    if (n >= MAX_TRANSIENT_FAILURES) {
+      this.deps.db.run(
+        "UPDATE mailboxes SET transient_failures = ?, backoff_until = NULL, paused_reason = ? WHERE id = ?",
+        [n, `Surcharge ou indisponibilité répétée (${n} échecs) : ${error}`, id],
+      );
+      return;
+    }
+    const until = new Date(this.now() + backoffDelayMs(n, retryAfterMs)).toISOString();
+    this.deps.db.run("UPDATE mailboxes SET transient_failures = ?, backoff_until = ? WHERE id = ?", [
+      n,
+      until,
+      id,
+    ]);
+  }
+
+  private clearTransient(id: number): void {
+    this.deps.db.run("UPDATE mailboxes SET transient_failures = 0, backoff_until = NULL WHERE id = ?", [id]);
+  }
+
+  private pause(id: number, reason: string): void {
+    this.deps.db.run("UPDATE mailboxes SET paused_reason = ? WHERE id = ?", [reason, id]);
+  }
+
+  /**
+   * Un Passage : réessaie d'abord les emails en échec (erreur définitive, moins de 4 essais), puis examine
+   * les nouveaux emails des Dossiers surveillés, dans la limite du plafond. Une erreur passagère arrête le
+   * Passage sans consommer l'email : il sera repris après l'attente.
+   */
   async run(id: number): Promise<PassageResult> {
     const m = this.row(id);
     if (!m) return { ok: false, status: 404, error: "Boîte introuvable." };
+    if (m.paused_reason) return { ok: false, status: 409, error: `Boîte en pause : ${m.paused_reason}` };
     if (!m.active) return { ok: false, status: 409, error: "La Boîte n'est pas activée." };
     const profile = m.profile_id ? this.deps.profiles.get(m.profile_id) : null;
     if (!profile) return { ok: false, status: 409, error: "Aucun Profil actif pour cette Boîte." };
-    const content = profile.version.content;
 
     const opened = await this.open(m);
-    if (!opened.ok) return { ok: false, status: 502, error: opened.error };
+    if (!opened.ok) {
+      if (opened.kind === "unreachable") this.recordTransient(id, opened.error);
+      // Identifiants refusés, certificat changé, TLS absent : pas de réessai aveugle, la Boîte se met en pause.
+      else this.pause(id, opened.error);
+      return { ok: false, status: 502, error: opened.error };
+    }
     const { client } = opened;
-    const summary: PassageSummary = {
-      examined: 0,
-      decided: 0,
-      skipped: 0,
-      failed: 0,
-      remaining: 0,
-      uidValidityResets: [],
+    const ctx: PassageContext = {
+      client,
+      mailboxId: id,
+      content: profile.version.content,
+      profile,
+      rootFolder: m.root_folder,
+      delimiter: null,
+      summary: {
+        examined: 0,
+        decided: 0,
+        skipped: 0,
+        failed: 0,
+        abandoned: 0,
+        remaining: 0,
+        deferred: false,
+        uidValidityResets: [],
+      },
     };
-    let budget = m.passage_limit;
-    const { db } = this.deps;
     try {
       // Hors simulation, les Actions sont appliquées : il faut le séparateur de dossiers de la Boîte.
-      const delimiter = m.simulation ? null : await folderDelimiter(client);
-      for (const folder of JSON.parse(m.watched_folders) as string[]) {
-        const lock = await client.getMailboxLock(folder);
-        try {
-          const box = client.mailbox;
-          if (!box) continue;
-          const uidValidity = String(box.uidValidity);
-          let cursor = db
-            .query<{ uid_validity: string; next_uid: number }, [number, string]>(
-              "SELECT uid_validity, next_uid FROM folder_cursors WHERE mailbox_id = ? AND folder = ?",
-            )
-            .get(id, folder);
-          if (!cursor || cursor.uid_validity !== uidValidity) {
-            // Dossier ajouté après l'activation, ou renumérotation : nouveau point de départ.
-            if (cursor) {
-              summary.uidValidityResets.push(folder);
-              db.run(
-                "INSERT INTO mailbox_events (mailbox_id, kind, detail, created_at) VALUES (?, ?, ?, ?)",
-                [
-                  id,
-                  "uidvalidity-reset",
-                  JSON.stringify({ folder, from: cursor.uid_validity, to: uidValidity }),
-                  this.iso(),
-                ],
-              );
-            }
-            cursor = { uid_validity: uidValidity, next_uid: box.uidNext };
-            db.run(
-              "INSERT OR REPLACE INTO folder_cursors (mailbox_id, folder, uid_validity, next_uid) VALUES (?, ?, ?, ?)",
-              [id, folder, uidValidity, box.uidNext],
-            );
-          }
-          if (box.uidNext <= cursor.next_uid) continue;
-          const uids = ((await client.search({ uid: `${cursor.next_uid}:*` }, { uid: true })) || [])
-            .filter((u) => u >= (cursor?.next_uid ?? 0))
-            .sort((a, b) => a - b);
-          const now = uids.slice(0, Math.max(0, budget));
-          summary.remaining += uids.length - now.length;
-          for (const uid of now) {
-            budget--;
-            summary.examined++;
-            await this.handle(
-              client,
-              id,
-              folder,
-              uid,
-              uidValidity,
-              content,
-              profile,
-              m.root_folder,
-              summary,
-              delimiter,
-            );
-            db.run("UPDATE folder_cursors SET next_uid = ? WHERE mailbox_id = ? AND folder = ?", [
-              uid + 1,
-              id,
-              folder,
-            ]);
-          }
-        } finally {
-          lock.release();
-        }
-      }
+      ctx.delimiter = m.simulation ? null : await folderDelimiter(client);
+      await this.retryFailed(ctx);
+      if (!ctx.summary.deferred)
+        await this.examineNew(ctx, JSON.parse(m.watched_folders) as string[], m.passage_limit);
+    } catch (e) {
+      // Coupure IMAP en cours de Passage : erreur passagère.
+      this.recordTransient(id, `Connexion IMAP interrompue : ${(e as Error).message}`);
+      ctx.summary.deferred = true;
     } finally {
-      await client.logout();
+      await client.logout().catch(() => client.close());
     }
-    return { ok: true, summary };
+    if (!ctx.summary.deferred) this.clearTransient(id);
+    return { ok: true, summary: ctx.summary };
   }
 
+  /** Réessai des emails en échec définitif (au plus 3 réessais, puis abandon). */
+  private async retryFailed(ctx: PassageContext): Promise<void> {
+    const rows = this.deps.db
+      .query<
+        { email_key: string; folder: string; uid: number; uid_validity: string; attempts: number },
+        [number]
+      >(
+        `SELECT email_key, folder, uid, uid_validity, attempts FROM processed_emails
+         WHERE mailbox_id = ? AND status = 'failed' ORDER BY created_at`,
+      )
+      .all(ctx.mailboxId);
+    for (const folder of [...new Set(rows.map((r) => r.folder))]) {
+      const lock = await ctx.client.getMailboxLock(folder).catch(() => null);
+      try {
+        for (const r of rows.filter((x) => x.folder === folder)) {
+          if (ctx.summary.deferred) return;
+          const sameFolder =
+            lock && ctx.client.mailbox && String(ctx.client.mailbox.uidValidity) === r.uid_validity;
+          if (!sameFolder) {
+            this.deps.db.run(
+              "UPDATE processed_emails SET status = 'abandoned', last_error = ? WHERE mailbox_id = ? AND email_key = ?",
+              ["Email introuvable : le dossier a changé.", ctx.mailboxId, r.email_key],
+            );
+            ctx.summary.abandoned++;
+            continue;
+          }
+          await this.handle(ctx, folder, r.uid, r.uid_validity, r);
+        }
+      } finally {
+        lock?.release();
+      }
+    }
+  }
+
+  private async examineNew(ctx: PassageContext, folders: string[], limit: number): Promise<void> {
+    const { db } = this.deps;
+    const id = ctx.mailboxId;
+    let budget = limit;
+    for (const folder of folders) {
+      if (ctx.summary.deferred) return;
+      const lock = await ctx.client.getMailboxLock(folder);
+      try {
+        const box = ctx.client.mailbox;
+        if (!box) continue;
+        const uidValidity = String(box.uidValidity);
+        let cursor = db
+          .query<{ uid_validity: string; next_uid: number }, [number, string]>(
+            "SELECT uid_validity, next_uid FROM folder_cursors WHERE mailbox_id = ? AND folder = ?",
+          )
+          .get(id, folder);
+        if (!cursor || cursor.uid_validity !== uidValidity) {
+          // Dossier ajouté après l'activation, ou renumérotation : nouveau point de départ.
+          if (cursor) {
+            ctx.summary.uidValidityResets.push(folder);
+            db.run("INSERT INTO mailbox_events (mailbox_id, kind, detail, created_at) VALUES (?, ?, ?, ?)", [
+              id,
+              "uidvalidity-reset",
+              JSON.stringify({ folder, from: cursor.uid_validity, to: uidValidity }),
+              this.iso(),
+            ]);
+          }
+          cursor = { uid_validity: uidValidity, next_uid: box.uidNext };
+          db.run(
+            "INSERT OR REPLACE INTO folder_cursors (mailbox_id, folder, uid_validity, next_uid) VALUES (?, ?, ?, ?)",
+            [id, folder, uidValidity, box.uidNext],
+          );
+        }
+        if (box.uidNext <= cursor.next_uid) continue;
+        const from = cursor.next_uid;
+        const uids = ((await ctx.client.search({ uid: `${from}:*` }, { uid: true })) || [])
+          .filter((u) => u >= from)
+          .sort((a, b) => a - b);
+        const now = uids.slice(0, Math.max(0, budget));
+        ctx.summary.remaining += uids.length - now.length;
+        for (const uid of now) {
+          budget--;
+          ctx.summary.examined++;
+          await this.handle(ctx, folder, uid, uidValidity, null);
+          if (ctx.summary.deferred) {
+            // Email non consommé : il sera repris au prochain Passage, ainsi que les suivants.
+            ctx.summary.remaining += now.length - now.indexOf(uid);
+            return;
+          }
+          db.run("UPDATE folder_cursors SET next_uid = ? WHERE mailbox_id = ? AND folder = ?", [
+            uid + 1,
+            id,
+            folder,
+          ]);
+        }
+      } finally {
+        lock.release();
+      }
+    }
+  }
+
+  /**
+   * Classe un email (et applique l'Action hors simulation). `retry` : ligne du registre d'un email en échec
+   * qu'on réessaie ; sinon c'est un nouvel email.
+   */
   private async handle(
-    client: import("imapflow").ImapFlow,
-    mailboxId: number,
+    ctx: PassageContext,
     folder: string,
     uid: number,
     uidValidity: string,
-    content: ReturnType<ProfileService["get"]> extends infer P
-      ? P extends { version: { content: infer C } }
-        ? C
-        : never
-      : never,
-    profile: NonNullable<ReturnType<ProfileService["get"]>>,
-    rootFolder: string | null,
-    summary: PassageSummary,
-    /** null = Mode simulation (rien n'est appliqué). */
-    delimiter: string | null,
+    retry: { email_key: string; attempts: number } | null,
   ): Promise<void> {
     const { db } = this.deps;
+    const { client, mailboxId, content, profile } = ctx;
     const msg = await client.fetchOne(
       String(uid),
       { uid: true, envelope: true, source: true, size: true },
       { uid: true },
     );
-    if (!msg) return;
-    if (!msg.source) return;
+    // fetchOne renvoie `false` si l'email a disparu : la chaîne optionnelle ne couvre pas ce cas.
+    // biome-ignore lint/complexity/useOptionalChain: `msg` peut valoir false, pas seulement undefined.
+    if (!msg || !msg.source) {
+      if (retry) {
+        db.run(
+          "UPDATE processed_emails SET status = 'abandoned', last_error = ? WHERE mailbox_id = ? AND email_key = ?",
+          ["Email introuvable dans son dossier.", mailboxId, retry.email_key],
+        );
+        ctx.summary.abandoned++;
+      }
+      return;
+    }
     const env = msg.envelope;
     const key = emailKey({
       messageId: env?.messageId,
@@ -229,9 +346,10 @@ export class PassageService {
       size: msg.size,
     });
     if (
+      !retry &&
       db.query("SELECT 1 FROM processed_emails WHERE mailbox_id = ? AND email_key = ?").get(mailboxId, key)
     ) {
-      summary.skipped++;
+      ctx.summary.skipped++;
       return;
     }
     const email = await parseEml(msg.source);
@@ -241,14 +359,21 @@ export class PassageService {
       email,
       clientFor: (pid) => this.deps.providers.clientFor(pid),
     });
+    if (!r.ok && r.transient) {
+      ctx.summary.deferred = true;
+      this.recordTransient(mailboxId, r.error, r.retryAfterMs);
+      return;
+    }
     const durationMs = Math.round(performance.now() - started);
     const fromText = email.from.name ? `${email.from.name} <${email.from.address}>` : email.from.address;
-    const action = r.ok ? computeAction(content, r.retained, email, rootFolder) : null;
+    const action = r.ok ? computeAction(content, r.retained, email, ctx.rootFolder) : null;
     const outcome =
-      action && delimiter !== null
-        ? await applyInSelectedFolder(client, { uid, emailKey: key, action, delimiter })
+      action && ctx.delimiter !== null
+        ? await applyInSelectedFolder(client, { uid, emailKey: key, action, delimiter: ctx.delimiter })
         : null;
     const status = !r.ok ? "failed" : (outcome?.status ?? "simulated");
+    const attempts = (retry?.attempts ?? 0) + 1;
+    const abandoned = !r.ok && attempts >= MAX_ATTEMPTS;
     const base = [
       mailboxId,
       folder,
@@ -287,8 +412,8 @@ export class PassageService {
             outcome?.status === "applied" ? outcome.destinationUidValidity : null,
           ],
         );
-        if (outcome?.status === "failed") summary.failed++;
-        else summary.decided++;
+        if (outcome?.status === "failed") ctx.summary.failed++;
+        else ctx.summary.decided++;
       } else {
         db.run(
           `INSERT INTO decisions (mailbox_id, folder, uid, email_key, subject, from_text, received_at, profile_id, profile_version,
@@ -296,14 +421,86 @@ export class PassageService {
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'failed', ?, ?, ?, ?)`,
           [...base, r.error, durationMs, this.iso(), r.prompt],
         );
-        summary.failed++;
+        ctx.summary.failed++;
+        if (abandoned) ctx.summary.abandoned++;
       }
       db.run(
-        `INSERT INTO processed_emails (mailbox_id, email_key, folder, uid, uid_validity, status, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [mailboxId, key, folder, uid, uidValidity, r.ok ? "decided" : "failed", this.iso()],
+        `INSERT INTO processed_emails (mailbox_id, email_key, folder, uid, uid_validity, status, created_at, attempts, last_error)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (mailbox_id, email_key) DO UPDATE SET status = excluded.status, attempts = excluded.attempts,
+           last_error = excluded.last_error`,
+        [
+          mailboxId,
+          key,
+          folder,
+          uid,
+          uidValidity,
+          r.ok ? "decided" : abandoned ? "abandoned" : "failed",
+          this.iso(),
+          attempts,
+          r.ok ? null : r.error,
+        ],
       );
     })();
+  }
+
+  /** Emails en échec (en cours de réessai ou abandonnés), toutes Boîtes. */
+  failedEmails(): {
+    mailbox: { id: number; name: string };
+    emailKey: string;
+    subject: string;
+    from: string;
+    status: string;
+    attempts: number;
+    error: string | null;
+  }[] {
+    type R = {
+      mailbox_id: number;
+      mailbox_name: string;
+      email_key: string;
+      status: string;
+      attempts: number;
+      last_error: string | null;
+      subject: string | null;
+      from_text: string | null;
+    };
+    return this.deps.db
+      .query<R, []>(
+        `SELECT p.mailbox_id, m.name AS mailbox_name, p.email_key, p.status, p.attempts, p.last_error,
+           (SELECT subject FROM decisions d WHERE d.mailbox_id = p.mailbox_id AND d.email_key = p.email_key ORDER BY id DESC LIMIT 1) AS subject,
+           (SELECT from_text FROM decisions d WHERE d.mailbox_id = p.mailbox_id AND d.email_key = p.email_key ORDER BY id DESC LIMIT 1) AS from_text
+         FROM processed_emails p JOIN mailboxes m ON m.id = p.mailbox_id
+         WHERE p.status IN ('failed', 'abandoned') ORDER BY p.created_at DESC`,
+      )
+      .all()
+      .map((r) => ({
+        mailbox: { id: r.mailbox_id, name: r.mailbox_name },
+        emailKey: r.email_key,
+        subject: r.subject ?? "(sujet inconnu)",
+        from: r.from_text ?? "",
+        status: r.status,
+        attempts: r.attempts,
+        error: r.last_error,
+      }));
+  }
+
+  /** Relance manuelle : l'email repart avec un compteur d'essais à zéro et sera réessayé au prochain Passage. */
+  resetFailed(mailboxId: number, key: string): boolean {
+    return (
+      this.deps.db.run(
+        `UPDATE processed_emails SET status = 'failed', attempts = 0 WHERE mailbox_id = ? AND email_key = ?
+         AND status IN ('failed', 'abandoned')`,
+        [mailboxId, key],
+      ).changes > 0
+    );
+  }
+
+  /** Reprise manuelle d'une Boîte en pause automatique. */
+  resume(id: number): void {
+    this.deps.db.run(
+      "UPDATE mailboxes SET paused_reason = NULL, transient_failures = 0, backoff_until = NULL WHERE id = ?",
+      [id],
+    );
   }
 
   /** Journal d'une Boîte, du plus récent au plus ancien. */

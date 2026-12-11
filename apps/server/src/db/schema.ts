@@ -27,6 +27,9 @@ export const providers = sqliteTable("providers", {
   kind: text("kind", { enum: ["openai-compatible", "anthropic"] }).notNull(),
   baseUrl: text("base_url"),
   createdAt: text("created_at").notNull(),
+  /** Limites de débit (null = valeurs par défaut selon l'adresse). */
+  ratePerMinute: integer("rate_per_minute"),
+  rateConcurrency: integer("rate_concurrency"),
 });
 
 /** Modèles « à tester » qui ont réussi le test de sortie structurée : ils deviennent choisissables. */
@@ -67,6 +70,11 @@ export const mailboxes = sqliteTable("mailboxes", {
   schedule: text("schedule").notNull().default("*/15 * * * *"),
   /** Dernier créneau pris en compte (ISO) : sert à détecter les créneaux dus ou manqués. */
   lastSlotAt: text("last_slot_at"),
+  /** Pause automatique (identifiants refusés, surcharge répétée…) ; null = active. */
+  pausedReason: text("paused_reason"),
+  /** Échecs passagers consécutifs (surcharge, réseau) et attente en cours avant le prochain Passage. */
+  transientFailures: integer("transient_failures").notNull().default(0),
+  backoffUntil: text("backoff_until"),
 });
 
 /** File d'exécution persistée : une tâche = un Passage (planifié, de reprise ou manuel). */
@@ -110,8 +118,11 @@ export const processedEmails = sqliteTable(
     folder: text("folder").notNull(),
     uid: integer("uid").notNull(),
     uidValidity: text("uid_validity").notNull(),
-    status: text("status", { enum: ["decided", "failed"] }).notNull(),
+    status: text("status", { enum: ["decided", "failed", "abandoned"] }).notNull(),
     createdAt: text("created_at").notNull(),
+    /** Essais de décision (1 = premier Passage) ; abandon après 4 (premier + 3 réessais). */
+    attempts: integer("attempts").notNull().default(1),
+    lastError: text("last_error"),
   },
   (t) => [primaryKey({ columns: [t.mailboxId, t.emailKey] })],
 );

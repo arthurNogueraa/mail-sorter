@@ -1,7 +1,7 @@
 // Faux serveur LLM (API OpenAI-compatible) pour les parcours navigateur, en node:http.
 import { createServer } from "node:http";
 
-export type FakeLlmE2E = { url: string; stop(): Promise<void> };
+export type FakeLlmE2E = { url: string; stop(): Promise<void>; setReply(reply: string): void };
 
 export async function startFakeLlm(opts: {
   apiKey: string;
@@ -37,5 +37,11 @@ export async function startFakeLlm(opts: {
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const { port } = server.address() as { port: number };
-  return { url: `http://127.0.0.1:${port}`, stop: () => new Promise((r) => server.close(() => r())) };
+  return {
+    url: `http://127.0.0.1:${port}`,
+    stop: () => new Promise((r) => server.close(() => r())),
+    setReply: (reply) => {
+      opts.reply = reply;
+    },
+  };
 }
