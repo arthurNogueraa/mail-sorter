@@ -163,3 +163,12 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | Cache des réponses par (Version, email, passe), métriques recalculées à la lecture | Relancer ou corriger une étiquette ne coûte aucun appel. Les Versions immuables garantissent la validité du cache. |
 | Une décision en échec compte comme « reste en place » | C'est ce qui se passe réellement en production. |
 | Carte de chaleur à une seule teinte | Lisible par les daltoniens, contrairement à une échelle rouge-vert. |
+
+## Seuils calibrés et passes (ticket 24)
+
+| Choix | Raison |
+|---|---|
+| Calibration sur les scores déjà en cache, grille de 0,05 en 0,05 | Aucun coût supplémentaire. La grille reste lisible dans un tableau. |
+| Seuil proposé = plus petit seuil à précision ≥ 90 %, avec au moins un email retenu | Le meilleur rappel sans sacrifier la précision, sans proposer un seuil fondé sur zéro exemple. |
+| Seuils appliqués sur la Version courante (nouvelle Version) | Les Versions sont immuables. On ne réécrit pas l'historique, et on ne perd pas les changements faits depuis la Comparaison. |
+| K passes : moyenne par email pour le score, vote majoritaire (égalité = faux) pour McNemar | McNemar exige du 0/1. Le vote majoritaire est l'option retenue par la note de recherche, et l'égalité défavorable évite de surestimer un Profil instable. |

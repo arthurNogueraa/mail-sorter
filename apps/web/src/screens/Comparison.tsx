@@ -12,6 +12,8 @@ type ProfileResult = {
   macroF1: number;
   hierarchical: number;
   failed: number;
+  passes: number;
+  stability: number | null;
   cost: number;
   costComplete: boolean;
   avgLatencyMs: number;
@@ -26,6 +28,7 @@ type Comparison = {
   createdAt: string;
   evaluated: number;
   excludedPinned: number;
+  passes: number;
   profiles: ProfileResult[];
   verdict: { kind: string; text: string; warning?: string } | null;
   treeWarnings: string[];
@@ -67,18 +70,22 @@ export function ComparisonPanel({ datasetId, profiles }: { datasetId: number; pr
     return () => clearInterval(t);
   }, [running, load]);
 
-  async function start(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const f = new FormData(e.currentTarget);
-    const chosen = f.getAll("profile").map((v) => ({ profileId: Number(v) }));
-    if (chosen.length === 0) return setError("Choisissez au moins un Profil.");
+  async function launch(chosen: { profileId: number; version?: number }[], passes = 1) {
     const r = await api<Comparison & { error?: string }>("POST", `/api/datasets/${datasetId}/comparisons`, {
       profiles: chosen,
+      passes,
     });
     if (r.status !== 202) return setError(r.data.error ?? "Comparaison impossible.");
     setError("");
     setCurrent(r.data);
     await load();
+  }
+  async function start(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const chosen = f.getAll("profile").map((v) => ({ profileId: Number(v) }));
+    if (chosen.length === 0) return setError("Choisissez au moins un Profil.");
+    await launch(chosen);
   }
 
   return (
@@ -118,12 +125,22 @@ export function ComparisonPanel({ datasetId, profiles }: { datasetId: number; pr
           </select>
         </label>
       )}
-      {current && <Results c={current} />}
+      {current && (
+        <Results
+          c={current}
+          onRetryWithPasses={() =>
+            launch(
+              current.profiles.map((p) => ({ profileId: p.profileId, version: p.version })),
+              3,
+            )
+          }
+        />
+      )}
     </section>
   );
 }
 
-function Results({ c }: { c: Comparison }) {
+function Results({ c, onRetryWithPasses }: { c: Comparison; onRetryWithPasses: () => void }) {
   const [matrixOf, setMatrixOf] = useState(0);
   if (c.status === "running") {
     return (
@@ -149,6 +166,17 @@ function Results({ c }: { c: Comparison }) {
         </p>
       )}
       {c.verdict?.warning && <p className="error small">{c.verdict.warning}</p>}
+      {c.verdict?.kind === "no-difference" && c.passes === 1 && (
+        <p>
+          <button type="button" className="secondary" onClick={onRetryWithPasses}>
+            Relancer avec 3 passes
+          </button>{" "}
+          <span className="muted small">
+            Chaque email est soumis 3 fois : score moyen par email et taux de stabilité (les réponses déjà
+            obtenues sont réutilisées).
+          </span>
+        </p>
+      )}
       <p className="muted small">
         {c.evaluated} emails étiquetés évalués
         {c.excludedPinned ? ` · ${c.excludedPinned} Exemple(s) épinglé(s) exclu(s)` : ""} · Comparaison{" "}
@@ -172,6 +200,7 @@ function Results({ c }: { c: Comparison }) {
               <th>Macro-F1</th>
               <th>Score hiérarchique</th>
               <th>Échecs</th>
+              {c.passes > 1 && <th>Stabilité ({c.passes} passes)</th>}
               <th>Coût</th>
               <th>Latence moyenne</th>
             </tr>
@@ -193,6 +222,7 @@ function Results({ c }: { c: Comparison }) {
                 <td>{f2(p.macroF1)}</td>
                 <td>{f2(p.hierarchical)}</td>
                 <td>{p.failed}</td>
+                {c.passes > 1 && <td>{p.stability === null ? "—" : pct(p.stability)}</td>}
                 <td>
                   {p.cost.toFixed(4)} ${p.costComplete ? "" : " (incomplet)"}
                 </td>
@@ -291,6 +321,177 @@ function Results({ c }: { c: Comparison }) {
           </div>
         </>
       )}
+      {c.profiles.length > 0 && <Calibration comparisonId={c.id} profiles={c.profiles} />}
     </div>
+  );
+}
+
+type CalibrationData = {
+  evaluated: number;
+  categories: {
+    id: string;
+    path: string;
+    current: number;
+    proposed: number | null;
+    support: number;
+    rows: { threshold: number; precision: number; recall: number; predicted: number }[];
+  }[];
+};
+
+/** Seuils calibrés : précision / rappel par seuil ; « Appliquer » crée une nouvelle Version du Profil. */
+function Calibration({ comparisonId, profiles }: { comparisonId: number; profiles: ProfileResult[] }) {
+  const [index, setIndex] = useState(0);
+  const [data, setData] = useState<CalibrationData | null>(null);
+  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [detail, setDetail] = useState<string | null>(null);
+  const [message, setMessage] = useState("");
+  const profile = profiles[index];
+  const profileId = profile?.profileId;
+  const version = profile?.version;
+  useEffect(() => {
+    if (profileId === undefined) return;
+    void api<CalibrationData>(
+      "GET",
+      `/api/comparisons/${comparisonId}/calibration?profileId=${profileId}&version=${version}`,
+    ).then((r) => {
+      setData(r.data);
+      // Présélection : les Catégories dont le seuil proposé diffère du seuil actuel.
+      setChosen(
+        new Set(
+          r.data.categories.filter((x) => x.proposed !== null && x.proposed !== x.current).map((x) => x.id),
+        ),
+      );
+    });
+  }, [comparisonId, profileId, version]);
+  if (!profile || !data) return null;
+
+  async function apply() {
+    if (!profile || !data) return;
+    const thresholds = Object.fromEntries(
+      data.categories.filter((x) => chosen.has(x.id) && x.proposed !== null).map((x) => [x.id, x.proposed]),
+    );
+    const r = await api<{ version?: { number: number }; error?: string }>(
+      "POST",
+      `/api/profiles/${profile.profileId}/thresholds`,
+      { thresholds },
+    );
+    setMessage(
+      r.status === 200
+        ? `Seuils appliqués : Version ${r.data.version?.number} de « ${profile.name} » créée.`
+        : (r.data.error ?? "Échec."),
+    );
+  }
+  const at = (rows: CalibrationData["categories"][number]["rows"], t: number | null) =>
+    rows.find((r) => r.threshold === t);
+  return (
+    <section aria-label="Seuils calibrés">
+      <h3>Seuils calibrés</h3>
+      <p className="muted small">
+        Seuil proposé : le plus petit qui donne une précision d'au moins 90 % sur les {data.evaluated} emails
+        évalués.
+      </p>
+      <label>
+        Profil à calibrer
+        <select
+          aria-label="Profil à calibrer"
+          value={index}
+          onChange={(e) => setIndex(Number(e.target.value))}
+        >
+          {profiles.map((p, i) => (
+            <option key={`${p.profileId}-${p.version}`} value={i}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="sheet">
+        <table aria-label="Seuils par Catégorie">
+          <thead>
+            <tr>
+              <th>Appliquer</th>
+              <th>Catégorie</th>
+              <th>Seuil actuel</th>
+              <th>Seuil proposé</th>
+              <th>Précision / rappel au seuil proposé</th>
+              <th>Détail</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.categories.map((x) => {
+              const p = at(x.rows, x.proposed);
+              return (
+                <tr key={x.id}>
+                  <td>
+                    <input
+                      type="checkbox"
+                      aria-label={`Appliquer le seuil proposé pour ${x.path}`}
+                      disabled={x.proposed === null}
+                      checked={chosen.has(x.id)}
+                      onChange={(e) => {
+                        const next = new Set(chosen);
+                        if (e.target.checked) next.add(x.id);
+                        else next.delete(x.id);
+                        setChosen(next);
+                      }}
+                    />
+                  </td>
+                  <td>
+                    {x.path} <span className="muted small">({x.support})</span>
+                  </td>
+                  <td>{f2(x.current)}</td>
+                  <td>
+                    {x.proposed === null ? (
+                      <span className="muted">aucun (précision &lt; 90 %)</span>
+                    ) : (
+                      f2(x.proposed)
+                    )}
+                  </td>
+                  <td>{p ? `${pct(p.precision)} / ${pct(p.recall)}` : "—"}</td>
+                  <td>
+                    <button
+                      type="button"
+                      className="link"
+                      onClick={() => setDetail(detail === x.id ? null : x.id)}
+                    >
+                      {detail === x.id ? "Masquer" : "Voir"}
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {detail && (
+        <div className="sheet">
+          <table aria-label="Précision et rappel par seuil">
+            <thead>
+              <tr>
+                <th>Seuil</th>
+                <th>Précision</th>
+                <th>Rappel</th>
+                <th>Emails retenus</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.categories
+                .find((x) => x.id === detail)
+                ?.rows.map((r) => (
+                  <tr key={r.threshold}>
+                    <td>{f2(r.threshold)}</td>
+                    <td style={heat(r.precision)}>{pct(r.precision)}</td>
+                    <td style={heat(r.recall)}>{pct(r.recall)}</td>
+                    <td>{r.predicted}</td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <button type="button" onClick={apply} disabled={chosen.size === 0}>
+        Appliquer les seuils proposés
+      </button>
+      {message && <p role="status">{message}</p>}
+    </section>
   );
 }

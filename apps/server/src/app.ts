@@ -831,6 +831,37 @@ export function createServer({
     const r = comparisons.get(Number(c.req.param("id")));
     return r ? c.json(r) : c.json({ error: "Comparaison introuvable." }, 404);
   });
+  app.get("/api/comparisons/:id/calibration", (c) => {
+    const r = comparisons.calibration(Number(c.req.param("id")), {
+      profileId: Number(c.req.query("profileId")),
+      version: Number(c.req.query("version")),
+    });
+    return r ? c.json(r) : c.json({ error: "Profil absent de cette Comparaison." }, 404);
+  });
+  // « Appliquer » les seuils calibrés : nouvelle Version du Profil (la Version courante, seuils remplacés).
+  app.post("/api/profiles/:id/thresholds", async (c) => {
+    const id = Number(c.req.param("id"));
+    const body = (await c.req.json().catch(() => null)) as { thresholds?: Record<string, unknown> } | null;
+    const thresholds = body?.thresholds ?? {};
+    const p = profiles.get(id);
+    if (!p) return c.json({ error: "Profil introuvable." }, 404);
+    const ids = new Set(p.version.content.categories.map((x) => x.id));
+    for (const [cat, t] of Object.entries(thresholds)) {
+      if (!ids.has(cat)) return c.json({ error: `Catégorie inconnue : ${cat}.` }, 400);
+      if (typeof t !== "number" || t < 0 || t > 1)
+        return c.json({ error: "Un seuil est un nombre entre 0 et 1." }, 400);
+    }
+    const content = {
+      ...p.version.content,
+      categories: p.version.content.categories.map((x) =>
+        x.id in thresholds ? { ...x, threshold: thresholds[x.id] as number } : x,
+      ),
+    };
+    const r = await profiles.update(id, p.name, content);
+    return r.ok
+      ? c.json(r.profile)
+      : c.json("errors" in r ? { errors: r.errors } : { error: r.error }, r.status);
+  });
   app.post("/api/comparisons/:id/cancel", (c) => {
     const r = comparisons.cancel(Number(c.req.param("id")));
     return r ? c.json(r) : c.json({ error: "Comparaison introuvable." }, 404);

@@ -23,7 +23,8 @@ const CATEGORIES = [
 const eml = (subject: string, i: number, from: string) =>
   `From: ${from}\r\nSubject: ${subject}\r\nMessage-ID: <m${i}@x.fr>\r\nDate: Mon, 01 Dec 2026 10:00:00 +0000\r\n\r\nCorps ${subject}.\r\n`;
 
-/** Le « bon » modèle range juste ; le « mauvais » met tout en Newsletters. */
+let calls = 0;
+/** Le « bon » modèle range juste ; le « mauvais » met tout en Newsletters ; l'« instable » hésite. */
 function reply(body: unknown): string {
   const b = body as {
     model: string;
@@ -39,13 +40,21 @@ function reply(body: unknown): string {
   );
   if (b.model === "bon-modele" && user.includes("Facture")) scores.pro_factures = 0.95;
   else scores.newsletters = 0.9;
+  // Le bon modèle doute un peu sur les lettres (score moyen sur Factures) : utile pour calibrer les seuils.
+  if (b.model === "bon-modele" && !user.includes("Facture")) scores.pro_factures = 0.5;
+  // Modèle instable : une réponse sur deux change.
+  if (b.model === "instable") {
+    calls++;
+    scores.newsletters = calls % 2 ? 0.9 : 0;
+    scores.important = calls % 2 ? 0 : 0.9;
+  }
   return JSON.stringify({ scores, justification: "Test." });
 }
 
 async function setup(n = 60) {
   fake = startFakeLlm({
     apiKey: "k",
-    models: [decisionModel("bon-modele"), decisionModel("mauvais-modele")],
+    models: [decisionModel("bon-modele"), decisionModel("mauvais-modele"), decisionModel("instable")],
     reply,
     usageCost: 0.001,
   });
@@ -178,5 +187,57 @@ describe("Comparaison de Profils", () => {
       absent: true,
     });
     expect(c.profiles[1].actionAccuracy.value).toBe(1);
+  }, 60_000);
+
+  test("seuils calibrés : précision / rappel par seuil, seuil proposé, « Appliquer » crée une Version", async () => {
+    const { a, good, dataset } = await setup();
+    const c = await runComparison(a, dataset.id, [{ profileId: good.id }]);
+    const cal = (await a.call("GET", `/api/comparisons/${c.id}/calibration?profileId=${good.id}&version=1`))
+      .json;
+    const factures = cal.categories.find((x: { id: string }) => x.id === "pro_factures");
+    expect(factures).toMatchObject({ name: "Factures", current: 0.6, proposed: 0.55, support: 30 });
+    expect(factures.rows.find((r: { threshold: number }) => r.threshold === 0.5)).toMatchObject({
+      precision: 0.5,
+      recall: 1,
+    });
+    expect(factures.rows.find((r: { threshold: number }) => r.threshold === 0.55)).toMatchObject({
+      precision: 1,
+      recall: 1,
+    });
+
+    const applied = await a.call("POST", `/api/profiles/${good.id}/thresholds`, {
+      thresholds: { pro_factures: 0.55 },
+    });
+    expect(applied.status).toBe(200);
+    expect(applied.json.version.number).toBe(2);
+    expect(
+      applied.json.version.content.categories.find((x: { id: string }) => x.id === "pro_factures").threshold,
+    ).toBe(0.55);
+    expect(
+      (await a.call("POST", `/api/profiles/${good.id}/thresholds`, { thresholds: { inconnue: 0.5 } })).status,
+    ).toBe(400);
+  }, 60_000);
+
+  test("K = 3 passes : score moyen par email et taux de stabilité ; réponses en cache par passe", async () => {
+    const { a, good, dataset, content } = await setup();
+    const { json: shaky } = await a.call("POST", "/api/profiles", {
+      name: "Instable",
+      content: content("instable"),
+    });
+    const started = await a.call("POST", `/api/datasets/${dataset.id}/comparisons`, {
+      profiles: [{ profileId: good.id }, { profileId: shaky.id }],
+      passes: 3,
+    });
+    let c = started.json;
+    for (let i = 0; i < 300 && c.status === "running"; i++) {
+      await Bun.sleep(20);
+      c = (await a.call("GET", `/api/comparisons/${c.id}`)).json;
+    }
+    expect(c).toMatchObject({ status: "done", passes: 3 });
+    const [g, s] = c.profiles;
+    expect(g).toMatchObject({ stability: 1, actionAccuracy: { value: 1 } });
+    expect(s.stability).toBeLessThan(0.5);
+    expect(s.actionAccuracy.value).toBeGreaterThan(0.2);
+    expect(s.actionAccuracy.value).toBeLessThan(0.5);
   }, 60_000);
 });

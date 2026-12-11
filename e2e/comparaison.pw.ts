@@ -27,8 +27,8 @@ test.beforeEach(async () => {
 });
 test.afterEach(() => fake.stop());
 
-test("Comparaison : verdict, scores, carte de chaleur et matrice des Actions", async ({ page, app }) => {
-  test.setTimeout(90_000);
+/** Compte admin, Fournisseur, Profils « Bon », « Bon bis » (même modèle) et « Mauvais », Jeu de 60 emails étiquetés. */
+async function prepare(page: import("@playwright/test").Page, app: import("./binary-fixture").RunningApp) {
   await signUp(page, app);
   const post = (path: string, data: unknown) =>
     page.request.post(`${app.baseURL}${path}`, { data }).then((r) => r.json());
@@ -81,10 +81,19 @@ test("Comparaison : verdict, scores, carte de chaleur et matrice des Actions", a
     });
   }
 
+  await post("/api/profiles", { name: "Bon bis", content: content("bon-modele") });
+}
+
+test("Comparaison : verdict, scores, carte de chaleur, matrice des Actions et seuils calibrés", async ({
+  page,
+  app,
+}) => {
+  test.setTimeout(90_000);
+  await prepare(page, app);
   await page.getByRole("link", { name: "Banc d'essai" }).click();
   await page.getByRole("region", { name: "Soixante" }).getByRole("button", { name: "Ouvrir" }).click();
   const panel = page.getByRole("region", { name: "Comparaison de Profils" });
-  await panel.getByLabel("Bon").check();
+  await panel.getByLabel("Bon", { exact: true }).check();
   await panel.getByLabel("Mauvais").check();
   await panel.getByRole("button", { name: "Lancer la Comparaison" }).click();
 
@@ -98,4 +107,28 @@ test("Comparaison : verdict, scores, carte de chaleur et matrice des Actions", a
   );
   await panel.getByLabel("Profil de la matrice").selectOption({ label: "Mauvais" });
   await expect(panel.getByRole("table", { name: "Matrice des Actions" })).toContainText("Newsletters/edf.fr");
+
+  // Seuils calibrés : le bon modèle ne se trompe jamais sur Factures, un seuil plus bas garde 100 % de précision.
+  const calibration = panel.getByRole("region", { name: "Seuils calibrés" });
+  await expect(calibration.getByLabel("Appliquer le seuil proposé pour Pro > Factures")).toBeChecked();
+  await calibration.getByRole("button", { name: "Appliquer les seuils proposés" }).click();
+  await expect(calibration.getByRole("status")).toContainText("Version 2 de « Bon » créée");
+});
+
+test("Pas de différence démontrée : relance avec 3 passes et taux de stabilité", async ({ page, app }) => {
+  test.setTimeout(90_000);
+  await prepare(page, app);
+  await page.getByRole("link", { name: "Banc d'essai" }).click();
+  await page.getByRole("region", { name: "Soixante" }).getByRole("button", { name: "Ouvrir" }).click();
+  const panel = page.getByRole("region", { name: "Comparaison de Profils" });
+  await panel.getByLabel("Bon", { exact: true }).check();
+  await panel.getByLabel("Bon bis").check();
+  await panel.getByRole("button", { name: "Lancer la Comparaison" }).click();
+  await expect(panel.getByLabel("Verdict")).toContainText("Pas de différence démontrée", { timeout: 60_000 });
+  await panel.getByRole("button", { name: "Relancer avec 3 passes" }).click();
+  const scores = panel.getByRole("table", { name: "Scores par Profil" });
+  await expect(scores.getByRole("columnheader", { name: "Stabilité (3 passes)" })).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(scores.getByRole("row", { name: /Bon bis/ })).toContainText("100 %");
 });

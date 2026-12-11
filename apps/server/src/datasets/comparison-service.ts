@@ -1,13 +1,18 @@
 import type { Database } from "bun:sqlite";
 import {
   type Action,
+  calibrationTable,
+  categoryPath,
   categoryScores,
   computeAction,
   type EmailMessage,
   exactMatch,
   hierarchicalScore,
+  majority,
   microMacroF1,
   type ProfileContent,
+  pairedBootstrap,
+  stability,
   type Verdict,
   verdict,
   wilson,
@@ -45,6 +50,9 @@ export type ProfileResult = {
   macroF1: number;
   hierarchical: number;
   failed: number;
+  passes: number;
+  /** Part des emails dont toutes les passes donnent la même Action (null pour une seule passe). */
+  stability: number | null;
   /** Somme des coûts connus ; `costComplete` faux si des appels n'ont pas de prix. */
   cost: number;
   costComplete: boolean;
@@ -71,6 +79,7 @@ export type ComparisonView = {
   /** Emails étiquetés évalués (même ensemble pour tous les Profils : comparaison appariée). */
   evaluated: number;
   excludedPinned: number;
+  passes: number;
   profiles: ProfileResult[];
   verdict: Verdict | null;
   treeWarnings: string[];
@@ -86,6 +95,11 @@ const score = (xs: number[]): Score => {
   return { value: xs.length ? ok / xs.length : 0, low, high };
 };
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+/** Score moyen par email sur K passes, intervalle par bootstrap (Wilson suppose du 0/1). */
+const meanScore = (xs: number[]): Score => {
+  const b = pairedBootstrap(xs.length, (idx) => mean(idx.map((i) => xs[i] ?? 0)));
+  return { value: mean(xs), low: b.low, high: b.high };
+};
 
 /**
  * Comparaison de Versions de Profil sur un Jeu de données : exécution en tâche de fond (file et limites
@@ -253,6 +267,37 @@ export class ComparisonService {
     }
   }
 
+  /**
+   * Seuils calibrés d'une Version comparée : précision et rappel par seuil pour chaque Catégorie, à partir
+   * des scores bruts mis en cache (première passe) sur les emails évalués de la Comparaison.
+   */
+  calibration(id: number, ref: Ref) {
+    const row = this.db.query<Row, [number]>("SELECT * FROM comparisons WHERE id = ?").get(id);
+    if (!row) return null;
+    const refs = JSON.parse(row.profiles) as Ref[];
+    if (!refs.some((r) => r.profileId === ref.profileId && r.version === ref.version)) return null;
+    const v = this.version(ref);
+    if (!v) return null;
+    const { emails } = this.evaluationSet(row.dataset_id, refs);
+    const answered = emails
+      .map((e) => ({ e, a: this.answer(ref, e.id, 1) }))
+      .filter((x): x is { e: (typeof emails)[number]; a: Answer } => Boolean(x.a?.ok));
+    const scores = answered.map((x) => JSON.parse(x.a.scores) as Record<string, number>);
+    const gold = answered.map((x) => x.e.labels);
+    return {
+      profileId: ref.profileId,
+      version: ref.version,
+      evaluated: answered.length,
+      categories: v.content.categories.map((c) => ({
+        id: c.id,
+        name: c.name,
+        path: categoryPath(v.content.categories, c.id),
+        current: c.threshold ?? v.content.threshold,
+        ...calibrationTable(scores, gold, c.id),
+      })),
+    };
+  }
+
   cancel(id: number): ComparisonView | null {
     this.cancelled.add(id);
     return this.get(id);
@@ -291,6 +336,7 @@ export class ComparisonService {
       finishedAt: row.finished_at,
       evaluated: emails.length,
       excludedPinned: excluded,
+      passes: row.passes,
     };
     if (!reference || row.status === "running")
       return { ...base, profiles: [], verdict: null, treeWarnings: [] };
@@ -310,15 +356,38 @@ export class ComparisonService {
       const own = new Set(v.content.categories.map((c) => c.id));
       const missing = reference.categories.filter((c) => !own.has(c.id)).map((c) => c.name);
       if (missing.length) treeWarnings.push(`« ${name} » n'a pas les Catégories : ${missing.join(", ")}.`);
-      const answers = emails.map((e) => this.answer(ref, e.id, 1));
-      const pred = answers.map((a) => (a?.ok ? (JSON.parse(a.retained) as string[]) : []));
-      // Une décision en échec laisse l'email en place.
-      const obtained = emails.map((e, i) =>
-        answers[i]?.ok
-          ? computeAction(v.content, pred[i] ?? [], e.email, null)
-          : ({ kind: "stay", reason: "uncertain" } as Action),
+      // K passes : une réponse par passe ; une décision en échec laisse l'email en place.
+      const perPass = emails.map((e) =>
+        Array.from({ length: row.passes }, (_, k) => this.answer(ref, e.id, k + 1)),
       );
-      const correct = expected.map((x, i) => (sameAction(x, obtained[i] as Action) ? 1 : 0));
+      const answers = perPass.flat();
+      const actionsOf = perPass.map((passes, i) =>
+        passes.map((a) =>
+          a?.ok
+            ? computeAction(
+                v.content,
+                JSON.parse(a.retained) as string[],
+                (emails[i] as (typeof emails)[number]).email,
+                null,
+              )
+            : ({ kind: "stay", reason: "uncertain" } as Action),
+        ),
+      );
+      // Catégories retenues par la majorité des passes (une seule passe : la réponse telle quelle).
+      const pred = perPass.map((passes) => {
+        const count = new Map<string, number>();
+        for (const a of passes)
+          for (const id of a?.ok ? (JSON.parse(a.retained) as string[]) : [])
+            count.set(id, (count.get(id) ?? 0) + 1);
+        return [...count.entries()].filter(([, n]) => n * 2 > passes.length).map(([id]) => id);
+      });
+      const correctPerPass = actionsOf.map((acts, i) =>
+        acts.map((a) => (sameAction(expected[i] as Action, a) ? 1 : 0)),
+      );
+      const emailMeans = correctPerPass.map((xs) => mean(xs));
+      // Le verdict (McNemar) demande du 0/1 : vote majoritaire des passes.
+      const correct = correctPerPass.map((xs) => majority(xs));
+      const obtained = actionsOf.map((acts) => acts[0] as Action);
       const { micro, macro } = microMacroF1(pred, gold, refIds);
       const cells = new Map<string, number>();
       expected.forEach((x, i) => {
@@ -333,7 +402,9 @@ export class ComparisonService {
             profileId: ref.profileId,
             version: ref.version,
             name,
-            actionAccuracy: score(correct),
+            actionAccuracy: row.passes > 1 ? meanScore(emailMeans) : score(correct),
+            passes: row.passes,
+            stability: row.passes > 1 ? stability(actionsOf.map((acts) => acts.map(actionLabel))) : null,
             exactMatch: score(exactMatch(pred, gold)),
             microF1: micro,
             macroF1: macro,
