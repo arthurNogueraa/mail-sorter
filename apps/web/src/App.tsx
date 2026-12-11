@@ -12,6 +12,7 @@ import { Providers } from "./screens/Providers";
 import { SettingsScreen } from "./screens/Settings";
 import { SurveillanceScreen } from "./screens/Surveillance";
 import { UpdateBanner } from "./screens/Updates";
+import { AccueilPrototype, prototypeVariant } from "./prototype/Prototype";
 
 type ErrorBody = { error?: string; totpRequired?: boolean };
 
@@ -26,6 +27,9 @@ export function App() {
   }, [refresh]);
 
   if (!status) return <main className="center">Chargement…</main>;
+  // PROTOTYPE : ?variant=A|B|C remplace l'accueil (branche prototype/ux-accueil uniquement).
+  const variant = prototypeVariant();
+  if (variant && status.authenticated) return <AccueilPrototype variant={variant} />;
   return (
     <>
       {status.insecureTransport && (
