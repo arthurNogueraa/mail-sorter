@@ -9,7 +9,10 @@ import { test as base } from "@playwright/test";
 
 const root = join(__dirname, "..");
 // Un binaire par worker : sinon un worker peut lancer le fichier qu'un autre est en train d'écrire (ETXTBSY).
-const binary = join(root, `apps/server/dist/mail-sorter-e2e-${process.env.TEST_PARALLEL_INDEX ?? process.pid}`);
+const binary = join(
+  root,
+  `apps/server/dist/mail-sorter-e2e-${process.env.TEST_PARALLEL_INDEX ?? process.pid}`,
+);
 let compiled = false;
 
 function compileOnce() {
