@@ -7,6 +7,7 @@ import { issueSetupCode, resetAdmin } from "./auth/auth-service";
 import { DatabaseError, openDatabase, restoreBeforeUpgrade } from "./db/database";
 import { migrations } from "./db/migrations";
 import { runClassifyCli } from "./decision/classify-cli";
+import { runMaintenance } from "./journal/maintenance";
 import { parseLaunchArgs } from "./launch-args";
 import { MailboxService } from "./mailboxes/mailbox-service";
 import { runMailboxesCli } from "./mailboxes/mailboxes-cli";
@@ -113,8 +114,12 @@ const { app, scheduler } = createServer({
 // Planification : reprise au démarrage, puis un tick régulier (intervalle réglable dans l'application).
 scheduler.start();
 const tickSeconds = Math.max(1, new Settings(opened.db).get("scheduler.tickSeconds", 15));
-scheduler.tick();
-const ticker = setInterval(() => scheduler.tick(), tickSeconds * 1000);
+const loop = () => {
+  scheduler.tick();
+  runMaintenance(opened.db);
+};
+loop();
+const ticker = setInterval(loop, tickSeconds * 1000);
 const server = Bun.serve({
   hostname: args.host,
   port: args.port,

@@ -1,0 +1,66 @@
+# Journal des décisions
+
+Ce fichier liste chaque choix de conception ou de technique fait pendant l'implémentation, avec sa raison. Les décisions de produit, prises avant le code, se trouvent dans la carte (`.scratch/mail-sorter-spec/map.md`) et dans le [PRD](spec/PRD.md). Les choix structurants ont aussi leur ADR dans `docs/adr/`. Le détail de chaque ticket est dans la section « Comments » de `.scratch/mail-sorter-v1/issues/`.
+
+Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentation sont faits sans validation préalable, en privilégiant la sécurité puis la maintenabilité. Ils sont tous consignés ici.
+
+## Socle (tickets 01 à 03)
+
+| Choix | Raison |
+|---|---|
+| Monorepo Bun workspaces (`packages/core`, `apps/server`, `apps/web`, `apps/desktop`) et règle Biome qui interdit `hono`, `node:http(s)` et `react` dans `core` | Domaine testable sans HTTP. La frontière est vérifiée par la CI, pas seulement par convention. |
+| Un seul binaire `bun build --compile`, avec pour seuls arguments `--data-dir`, `--host` et `--port` | Docker et l'app installée partagent le même artefact. Tout le reste se règle dans l'application (ADR 0001). |
+| Migrateur maison sur du SQL généré par Drizzle Kit et embarqué | Le migrateur Drizzle lit un dossier sur disque, ce qui ne convient pas à un binaire unique. Le nôtre ajoute la copie préalable, la transaction unique et le refus d'une base plus récente. |
+| Copie `VACUUM INTO` avant chaque migration (3 copies gardées), et `restore-before-upgrade` | Revenir en arrière ne doit jamais faire perdre de données, et il n'y a pas de migrations descendantes à maintenir. |
+| Secrets en AES-256-GCM, avec une clé maîtresse hors de la base (fichier `600`, trousseau plus tard) et une empreinte HMAC de la clé en base | Une base copiée seule ne révèle rien. Une clé perdue se détecte au démarrage, sans plantage, et les secrets passent « à ressaisir ». |
+| Rotation de clé transactionnelle, avec écriture de la clé en dernier | Si l'écriture de la clé échoue, rien ne change : pas d'état intermédiaire illisible. |
+
+## Fournisseurs, Boîtes, accès (tickets 04 à 07)
+
+| Choix | Raison |
+|---|---|
+| Classement des modèles dans `core` (décision, exclu ou à tester), avec exclusion par nom pour les API sans métadonnées | Seuls les modèles de décision sont proposés (demande utilisateur). Un modèle inconnu doit d'abord réussir un test de sortie structurée. |
+| SDK officiels `openai` et `@anthropic-ai/sdk`, testés contre un faux serveur HTTP | Aucune dépendance Vercel (demande utilisateur). On teste le vrai SDK et pas un mock. |
+| TLS obligatoire. Un certificat non reconnu est accepté seulement s'il est **épinglé**, et l'empreinte est vérifiée pendant la poignée de main (`ca` + `checkServerIdentity`) | Le mot de passe n'est jamais envoyé à un serveur non vérifié. `rejectUnauthorized: false` est exclu. |
+| STARTTLS : une sonde vérifie l'annonce de STARTTLS avant toute authentification | Jamais de mot de passe en clair. |
+| Code de configuration à usage unique, regénéré à chaque démarrage tant qu'aucun compte n'existe | Un code ancien qui traîne dans des logs ne doit pas permettre de prendre l'instance. |
+| Argon2id (`Bun.password`), jeton de session stocké haché, cookie `HttpOnly` et `SameSite=Lax`, `Secure` en HTTPS | Pratiques standard. Un vol de la base ne donne aucune session utilisable. |
+| En-têtes `X-Forwarded-*` ignorés tant que le proxy n'est pas déclaré de confiance | Évite l'usurpation d'IP (contournement de la limitation) et un faux HTTPS. |
+| Limitation des tentatives à 5 échecs en 15 min, par client, sur la connexion et sur le code de configuration | Freine la force brute sur les deux points d'entrée publics. |
+| TOTP maison (RFC 6238, tolérance de ±1 pas), vérifié contre les vecteurs officiels | Code minimal, sans dépendance supplémentaire. |
+| UI bundlée par le bundler HTML de Bun, sans Vite | Pas d'étape de build séparée : le binaire embarque tout (choix utilisateur). |
+| Navigation par ancre d'URL, sans bibliothèque de routage | Le serveur n'a qu'une route à servir, et l'écran se garde au rechargement. |
+
+## Décision et rangement (tickets 08 à 10)
+
+| Choix | Raison |
+|---|---|
+| Masquage : le domaine des e-mails est conservé (`[EMAIL_1]@acme.io`) | C'est un indice de classement essentiel, qui identifie peu la personne. |
+| Schéma de sortie aplati, une propriété requise par Catégorie, `additionalProperties: false`, validation zod côté client | Le même schéma passe chez tous les Fournisseurs, et une réponse invalide est rejetée, jamais interprétée. |
+| Anthropic : sortie structurée par appel d'outil forcé | C'est le mécanisme natif et fiable de l'API Anthropic. |
+| Une descendante retenue écarte tous ses ancêtres | L'arbre peut avoir plus de deux niveaux. |
+| Gabarit hérité de l'ancêtre le plus proche, avec `{categorie}` = chemin complet | Validé avec l'utilisateur. Un seul gabarit suffit pour toute une branche. |
+| L'Action est une liste de segments. Le séparateur de la Boîte est remplacé par `_` à l'intérieur d'un segment | Un domaine `edf.fr` ne crée pas de sous-dossier sur un serveur dont le séparateur est `.`. |
+| Contenu de Profil normalisé à l'enregistrement (Stratégie par défaut ajoutée), avec Versions immuables | Les anciens Profils restent lisibles, et chaque décision désigne une Version exacte. |
+| L'identifiant de Catégorie suit son nom tant qu'elle n'a jamais été enregistrée, puis reste fixe | Identifiants lisibles, sans casser les Jeux de données qui y font référence. |
+| Glisser-déposer avec dnd-kit, à la souris et au clavier | Choix utilisateur. Le capteur clavier assure l'accessibilité. |
+
+## Tri automatique (tickets 11 à 14)
+
+| Choix | Raison |
+|---|---|
+| Point de départ par Dossier surveillé (UIDNEXT) et registre par Message-ID, ou empreinte à défaut | Seuls les nouveaux emails sont traités, une seule fois, même s'ils sont copiés dans un autre dossier. |
+| `SEARCH UID n:*` puis `FETCH`, jamais `SEARCH HEADER` | `SEARCH HEADER` n'est pas fiable partout (constaté sur Infomaniak). |
+| UIDVALIDITY changée : nouveau point de départ et événement journalisé | Le registre empêche tout retraitement ; on évite de reparcourir un gros dossier. |
+| Boucle de tick (15 s, réglable dans l'app) + croner pour les calculs | Testable avec une horloge simulée et robuste à la mise en veille (choix utilisateur). |
+| Plusieurs créneaux manqués ne donnent qu'un seul Passage, et un créneau tombé pendant un Passage est sauté et tracé | Pas de rafale de Passages au réveil, et une seule connexion IMAP par Boîte. |
+| Le Passage manuel, l'Annulation et l'application des décisions simulées passent par la file de la Boîte | Jamais deux connexions simultanées sur une même Boîte. |
+| Arrêt : jusqu'à 10 s d'attente pour finir un Passage, puis la tâche est marquée interrompue au redémarrage | Arrêt propre sans bloquer indéfiniment un `docker stop`. |
+| L'exécuteur d'Actions agit sur le dossier déjà verrouillé par l'appelant | Reprendre le verrou bloquerait imapflow. |
+| Repli COPY + UID EXPUNGE délégué à imapflow, sans test (GreenMail annonce MOVE) | Le repli est vérifié dans le code d'imapflow. Il faudrait un second serveur IMAP pour le tester (choix utilisateur). |
+| L'Action appliquée après la simulation est celle **enregistrée**, pas recalculée | Une nouvelle Version de Profil ne change pas une décision déjà prise. |
+| Message envoyé au modèle conservé avec la décision, puis purgé avec le journal | Le détail montre exactement ce qu'a vu le modèle, déjà masqué si l'option est active (choix utilisateur). |
+| UID de destination (COPYUID) enregistré lors du déplacement, puis vérification de la clé avant l'Annulation | Annulation rapide, sans recherche, et refusée si l'email a été déplacé entre-temps. |
+| Une décision annulée reste dans le registre « déjà traité » | L'email revenu dans un Dossier surveillé n'est jamais retraité. |
+| Rétention du journal : 90 jours par défaut, réglable de 7 à 3650 jours, purge à chaque tick. Le registre n'est jamais purgé | La purge limite la croissance de la base et des données personnelles, sans risque de retraitement. |
+| Le tableau de bord compte « aujourd'hui » depuis minuit dans le fuseau réglé, et se rafraîchit toutes les 30 s | Des compteurs justes pour l'admin, et un affichage à jour pendant que le tri tourne. |

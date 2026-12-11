@@ -354,3 +354,40 @@ textarea {
   display: grid;
   gap: 8px;
 }
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+.cards .card {
+  max-width: none;
+}
+.counters {
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+  font-size: 1.05rem;
+}
+.alerts {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--warn-ink);
+}
+.journal {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.journal th,
+.journal td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+.journal th {
+  font-size: 0.85rem;
+  color: var(--muted);
+}

@@ -18,6 +18,8 @@ import { AttemptLimiter } from "./auth/attempt-limiter";
 import { AuthService, SESSION_TTL_MS } from "./auth/auth-service";
 import { decideEmail } from "./decision/decision-engine";
 import { parseEml } from "./decision/parse-eml";
+import { JournalService } from "./journal/journal-service";
+import { DEFAULT_RETENTION_DAYS } from "./journal/maintenance";
 import { testImapConnection } from "./mailboxes/imap-connection";
 import { MailboxService } from "./mailboxes/mailbox-service";
 import { PassageService } from "./passages/passage-service";
@@ -173,6 +175,7 @@ export function createServer({ version, dataDir, db, vault, providerClientFor, n
       return r.summary;
     },
   });
+  const journal = new JournalService(db, mailboxes, now ?? Date.now, timezone);
   mailboxes.nextRunFor = (schedule, lastSlotAt) => {
     try {
       return (
@@ -201,16 +204,35 @@ export function createServer({ version, dataDir, db, vault, providerClientFor, n
       : c.json({ error: "Mot de passe incorrect." }, 401);
   });
 
-  app.get("/api/settings/general", (c) => c.json({ timezone: timezone() }));
+  const general = () => ({
+    timezone: timezone(),
+    journalRetentionDays: settings.get("journal.retentionDays", DEFAULT_RETENTION_DAYS),
+  });
+  app.get("/api/settings/general", (c) => c.json(general()));
   app.put("/api/settings/general", async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { timezone?: string };
-    try {
-      new Intl.DateTimeFormat("fr-FR", { timeZone: String(body.timezone) });
-    } catch {
-      return c.json({ error: "Fuseau horaire inconnu (ex. Europe/Paris)." }, 400);
+    const body = (await c.req.json().catch(() => ({}))) as {
+      timezone?: string;
+      journalRetentionDays?: number;
+    };
+    if (body.timezone !== undefined) {
+      try {
+        new Intl.DateTimeFormat("fr-FR", { timeZone: String(body.timezone) });
+      } catch {
+        return c.json({ error: "Fuseau horaire inconnu (ex. Europe/Paris)." }, 400);
+      }
     }
-    settings.set("general.timezone", body.timezone);
-    return c.json({ timezone: timezone() });
+    if (
+      body.journalRetentionDays !== undefined &&
+      (!Number.isInteger(body.journalRetentionDays) ||
+        body.journalRetentionDays < 7 ||
+        body.journalRetentionDays > 3650)
+    ) {
+      return c.json({ error: "Rétention du journal : entre 7 et 3650 jours." }, 400);
+    }
+    if (body.timezone !== undefined) settings.set("general.timezone", body.timezone);
+    if (body.journalRetentionDays !== undefined)
+      settings.set("journal.retentionDays", body.journalRetentionDays);
+    return c.json(general());
   });
   app.get("/api/scheduler", (c) => c.json(scheduler.status()));
   app.post("/api/scheduler/pause", async (c) => {
@@ -339,6 +361,34 @@ export function createServer({ version, dataDir, db, vault, providerClientFor, n
     if (!q.ok) return c.json({ error: q.error }, 409);
     return q.value.ok ? c.json(q.value.summary) : c.json({ error: q.value.error }, q.value.status);
   });
+  app.get("/api/decisions", (c) => {
+    const q = c.req.query();
+    return c.json(
+      journal.list({
+        mailboxId: q.mailboxId ? Number(q.mailboxId) : undefined,
+        category: q.category,
+        action: q.action,
+        status: q.status,
+        from: q.from,
+        to: q.to,
+        q: q.q,
+        limit: q.limit ? Number(q.limit) : undefined,
+      }),
+    );
+  });
+  app.get("/api/decisions/:id", (c) => {
+    const d = journal.get(Number(c.req.param("id")));
+    return d ? c.json(d) : c.json({ error: "Décision introuvable." }, 404);
+  });
+  app.post("/api/decisions/:id/undo", async (c) => {
+    const id = Number(c.req.param("id"));
+    const decision = journal.get(id);
+    if (!decision) return c.json({ error: "Décision introuvable." }, 404);
+    const q = await viaQueue(decision.mailbox.id, () => passages.undo(id));
+    if (!q.ok) return c.json({ error: q.error }, 409);
+    return q.value.ok ? c.json({ ok: true }) : c.json({ error: q.value.error }, q.value.status);
+  });
+  app.get("/api/dashboard", (c) => c.json(journal.dashboard()));
   app.get("/api/mailboxes/:id/decisions", (c) => c.json(passages.journal(Number(c.req.param("id")))));
   app.get("/api/mailboxes/:id", (c) => {
     const m = mailboxes.get(Number(c.req.param("id")));

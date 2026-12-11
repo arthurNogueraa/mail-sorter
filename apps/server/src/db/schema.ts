@@ -130,7 +130,9 @@ export const decisions = sqliteTable("decisions", {
   receivedAt: text("received_at").notNull(),
   profileId: integer("profile_id").notNull(),
   profileVersion: integer("profile_version").notNull(),
-  status: text("status", { enum: ["simulated", "applied", "kept", "moved_by_user", "failed"] }).notNull(),
+  status: text("status", {
+    enum: ["simulated", "applied", "kept", "moved_by_user", "failed", "undone"],
+  }).notNull(),
   retained: text("retained").notNull().default("[]"),
   scores: text("scores").notNull().default("{}"),
   justification: text("justification").notNull().default(""),
@@ -142,6 +144,12 @@ export const decisions = sqliteTable("decisions", {
   /** Chemin IMAP du dossier de destination, une fois l'Action appliquée. */
   destination: text("destination"),
   appliedAt: text("applied_at"),
+  /** UID de l'email dans le dossier de destination (COPYUID), pour l'Annulation. */
+  destinationUid: integer("destination_uid"),
+  destinationUidValidity: text("destination_uid_validity"),
+  undoneAt: text("undone_at"),
+  /** Message envoyé au modèle, tel quel (déjà masqué si l'option est active) ; purgé avec le journal. */
+  prompt: text("prompt"),
 });
 
 /** Événements d'une Boîte (ex. UIDVALIDITY changée). */

@@ -1,5 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { type AuthStatus, api } from "./api";
+import { DashboardScreen } from "./screens/Dashboard";
+import { JournalScreen } from "./screens/Journal";
 import { Mailboxes } from "./screens/Mailboxes";
 import { Profiles } from "./screens/Profiles";
 import { Providers } from "./screens/Providers";
@@ -119,6 +121,7 @@ function Login({ onDone }: { onDone: () => void }) {
 
 const SCREENS = [
   { hash: "#/", label: "Tableau de bord" },
+  { hash: "#/journal", label: "Journal" },
   { hash: "#/boites", label: "Boîtes" },
   { hash: "#/profils", label: "Profils" },
   { hash: "#/fournisseurs", label: "Fournisseurs" },
@@ -158,7 +161,9 @@ function Home({ status, onChange }: { status: AuthStatus; onChange: () => void }
           ))}
         </nav>
         <main className="content">
-          {hash === "#/profils" ? (
+          {hash === "#/journal" ? (
+            <JournalScreen />
+          ) : hash === "#/profils" ? (
             <Profiles />
           ) : hash === "#/fournisseurs" ? (
             <Providers />
@@ -167,10 +172,7 @@ function Home({ status, onChange }: { status: AuthStatus; onChange: () => void }
           ) : hash === "#/securite" ? (
             <Security status={status} onChange={onChange} />
           ) : (
-            <>
-              <h1>Tableau de bord</h1>
-              <p className="muted">Le suivi des Boîtes et des décisions arrive dans les prochains tickets.</p>
-            </>
+            <DashboardScreen />
           )}
         </main>
       </div>

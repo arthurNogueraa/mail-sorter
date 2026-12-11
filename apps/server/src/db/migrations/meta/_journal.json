@@ -71,6 +71,13 @@
       "when": 1796994798721,
       "tag": "0009_actions",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796995169416,
+      "tag": "0010_journal",
+      "breakpoints": true
     }
   ]
 }

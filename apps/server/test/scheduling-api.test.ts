@@ -31,7 +31,7 @@ describe("API de Planification", () => {
 
   test("fuseau horaire : Europe/Paris par défaut, fuseau inconnu refusé", async () => {
     app = await startSignedInApp();
-    expect((await app.call("GET", "/api/settings/general")).json).toEqual({ timezone: "Europe/Paris" });
+    expect((await app.call("GET", "/api/settings/general")).json).toMatchObject({ timezone: "Europe/Paris" });
     expect((await app.call("PUT", "/api/settings/general", { timezone: "Mars/Olympus" })).status).toBe(400);
     expect(
       (await app.call("PUT", "/api/settings/general", { timezone: "America/Montreal" })).json.timezone,

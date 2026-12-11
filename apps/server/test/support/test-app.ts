@@ -49,6 +49,8 @@ export function startTestApp() {
     dataDir,
     call,
     PASSWORD,
+    /** Base de l'application (préparation de données de test uniquement). */
+    db: () => db,
     get setupCode() {
       return setupCode;
     },

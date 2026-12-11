@@ -2,7 +2,12 @@ import { type Action, emailKey, imapPath, imapPathLevels } from "@mail-sorter/co
 import type { ImapFlow } from "imapflow";
 
 export type ApplyOutcome =
-  | { status: "applied"; destination: string }
+  | {
+      status: "applied";
+      destination: string;
+      destinationUid: number | null;
+      destinationUidValidity: string | null;
+    }
   | { status: "kept" }
   | { status: "moved_by_user" }
   | { status: "failed"; error: string };
@@ -44,7 +49,10 @@ export async function applyInSelectedFolder(
     const moved = await client.messageMove(String(target.uid), destination, { uid: true });
     if (!moved)
       return { status: "failed", error: `Déplacement vers « ${destination} » refusé par le serveur.` };
-    return { status: "applied", destination };
+    // COPYUID : nouvel UID dans le dossier de destination, gardé pour une éventuelle Annulation.
+    const destinationUid = moved.uidMap?.get(target.uid) ?? null;
+    const destinationUidValidity = moved.uidValidity ? String(moved.uidValidity) : null;
+    return { status: "applied", destination, destinationUid, destinationUidValidity };
   } catch (e) {
     return { status: "failed", error: `Action impossible (${destination}) : ${(e as Error).message}` };
   }

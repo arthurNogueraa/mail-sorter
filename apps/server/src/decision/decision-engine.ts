@@ -18,8 +18,10 @@ export type EngineResult =
       modelUsed: string;
       attempts: Attempt[];
       latencyMs: number;
+      /** Message envoyé au modèle (déjà masqué si l'option est active). */
+      prompt: string;
     }
-  | { ok: false; error: string; attempts: Attempt[] };
+  | { ok: false; error: string; attempts: Attempt[]; prompt: string };
 
 export type DecideInput = {
   profile: ProfileContent;
@@ -44,11 +46,12 @@ export async function decideEmail({ profile, email, clientFor }: DecideInput): P
       continue;
     }
     attempts.push({ model: ref.model });
-    return { ...decision, modelUsed: ref.model, attempts, latencyMs: call.latencyMs };
+    return { ...decision, modelUsed: ref.model, attempts, latencyMs: call.latencyMs, prompt: request.user };
   }
   return {
     ok: false,
     error: `Aucun modèle n'a produit de décision valide : ${attempts.map((a) => `${a.model} (${a.error})`).join(" ; ")}`,
     attempts,
+    prompt: request.user,
   };
 }

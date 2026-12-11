@@ -1,14 +1,8 @@
 import { expect, test } from "./binary-fixture";
 import { signUp } from "./support/admin";
 import { type FakeLlmE2E, startFakeLlm } from "./support/fake-llm";
-import {
-  appendE2E,
-  GM_USER,
-  type GreenMailE2E,
-  HAS_DOCKER,
-  startGreenMail,
-  subjectsE2E,
-} from "./support/greenmail";
+import { appendE2E, type GreenMailE2E, HAS_DOCKER, startGreenMail, subjectsE2E } from "./support/greenmail";
+import { DECISION_MODELS, prepareMailbox } from "./support/scenario";
 
 test.skip(!HAS_DOCKER, "Docker indisponible : parcours de sortie de simulation sauté.");
 
@@ -22,13 +16,7 @@ test.beforeEach(async () => {
   fake = await startFakeLlm({
     apiKey: "sk-or",
     reply: JSON.stringify({ scores: { pro: 0.6, pro_factures: 0.95 }, justification: "Facture." }),
-    models: [
-      {
-        id: "openai/gpt-4.1-mini",
-        architecture: { input_modalities: ["text"], output_modalities: ["text"] },
-        supported_parameters: ["structured_outputs"],
-      },
-    ],
+    models: DECISION_MODELS,
   });
 });
 test.afterEach(() => fake.stop());
@@ -39,57 +27,7 @@ test("sortie du Mode simulation : l'UI propose les décisions encore valables, o
 }) => {
   if (!gm) throw new Error("GreenMail absent");
   await signUp(page, app);
-  const api = (method: "post" | "patch", path: string, data?: unknown) =>
-    page.request[method](`${app.baseURL}${path}`, data ? { data } : undefined).then((r) => r.json());
-
-  const provider = await api("post", "/api/providers", {
-    name: "OR",
-    kind: "openai-compatible",
-    baseUrl: `${fake.url}/v1`,
-    apiKey: "sk-or-test",
-  });
-  const profile = await api("post", "/api/profiles", {
-    name: "Tri",
-    content: {
-      providerId: provider.id,
-      model: "openai/gpt-4.1-mini",
-      fallback: null,
-      temperature: 0,
-      input: {
-        sender: true,
-        recipients: true,
-        subject: true,
-        date: true,
-        body: true,
-        attachments: false,
-        listHeaders: false,
-        bodyMaxChars: 2000,
-      },
-      instructions: "",
-      masking: false,
-      threshold: 0.6,
-      strategy: { defaultTemplate: "{categorie}/{domaine}", fallbackFolder: null, domainAliases: {} },
-      categories: [
-        { id: "pro", name: "Pro", description: "Travail.", parentId: null },
-        { id: "pro_factures", name: "Factures", description: "Factures.", parentId: "pro" },
-      ],
-    },
-  });
-  const settings = {
-    host: gm.host,
-    port: gm.imapsPort,
-    security: "tls",
-    username: GM_USER.user,
-    password: GM_USER.password,
-  };
-  const probe = await api("post", "/api/mailboxes/test", settings);
-  const mailbox = await api("post", "/api/mailboxes", {
-    ...settings,
-    name: "Perso",
-    pinnedFingerprint: probe.fingerprint,
-  });
-  await api("patch", `/api/mailboxes/${mailbox.id}`, { profileId: profile.id });
-  await api("post", `/api/mailboxes/${mailbox.id}/activate`);
+  const { api, mailbox } = await prepareMailbox(page, app, gm, fake);
   await appendE2E(gm, "INBOX", ["Facture janvier", "Facture février"]);
   await api("post", `/api/mailboxes/${mailbox.id}/passages`);
 

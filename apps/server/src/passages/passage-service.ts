@@ -264,8 +264,9 @@ export class PassageService {
       if (r.ok) {
         db.run(
           `INSERT INTO decisions (mailbox_id, folder, uid, email_key, subject, from_text, received_at, profile_id, profile_version,
-             status, retained, scores, justification, action, model, duration_ms, created_at, destination, applied_at, error)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             status, retained, scores, justification, action, model, duration_ms, created_at, destination, applied_at, error,
+             prompt, destination_uid, destination_uid_validity)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             ...base,
             status,
@@ -281,6 +282,9 @@ export class PassageService {
             outcome?.status === "applied" ? outcome.destination : null,
             outcome && outcome.status !== "failed" ? this.iso() : null,
             outcome?.status === "failed" ? outcome.error : null,
+            r.prompt,
+            outcome?.status === "applied" ? outcome.destinationUid : null,
+            outcome?.status === "applied" ? outcome.destinationUidValidity : null,
           ],
         );
         if (outcome?.status === "failed") summary.failed++;
@@ -288,9 +292,9 @@ export class PassageService {
       } else {
         db.run(
           `INSERT INTO decisions (mailbox_id, folder, uid, email_key, subject, from_text, received_at, profile_id, profile_version,
-             status, error, duration_ms, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'failed', ?, ?, ?)`,
-          [...base, r.error, durationMs, this.iso()],
+             status, error, duration_ms, created_at, prompt)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'failed', ?, ?, ?, ?)`,
+          [...base, r.error, durationMs, this.iso(), r.prompt],
         );
         summary.failed++;
       }
@@ -454,12 +458,15 @@ export class PassageService {
               delimiter,
             });
             this.deps.db.run(
-              "UPDATE decisions SET status = ?, destination = ?, applied_at = ?, error = ? WHERE id = ?",
+              `UPDATE decisions SET status = ?, destination = ?, applied_at = ?, error = ?,
+                 destination_uid = ?, destination_uid_validity = ? WHERE id = ?`,
               [
                 outcome.status,
                 outcome.status === "applied" ? outcome.destination : null,
                 this.iso(),
                 outcome.status === "failed" ? outcome.error : null,
+                outcome.status === "applied" ? outcome.destinationUid : null,
+                outcome.status === "applied" ? outcome.destinationUidValidity : null,
                 r.id,
               ],
             );
@@ -476,5 +483,86 @@ export class PassageService {
       await client.logout();
     }
     return { ok: true, summary };
+  }
+
+  /**
+   * Annulation : remet l'email dans son dossier d'origine s'il est toujours à destination (UID de
+   * destination + même clé). La décision passe « annulée » ; le registre garde l'email comme traité,
+   * il ne sera donc jamais retraité.
+   */
+  async undo(
+    decisionId: number,
+  ): Promise<{ ok: true } | { ok: false; status: 404 | 409 | 502; error: string }> {
+    type D = {
+      mailbox_id: number;
+      folder: string;
+      email_key: string;
+      status: string;
+      destination: string | null;
+      destination_uid: number | null;
+      destination_uid_validity: string | null;
+    };
+    const d = this.deps.db
+      .query<D, [number]>(
+        `SELECT mailbox_id, folder, email_key, status, destination, destination_uid, destination_uid_validity
+         FROM decisions WHERE id = ?`,
+      )
+      .get(decisionId);
+    if (!d) return { ok: false, status: 404, error: "Décision introuvable." };
+    if (d.status !== "applied" || !d.destination || !d.destination_uid) {
+      return {
+        ok: false,
+        status: 409,
+        error: "Seule une Action appliquée (email déplacé) peut être annulée.",
+      };
+    }
+    const m = this.row(d.mailbox_id);
+    if (!m) return { ok: false, status: 404, error: "Boîte introuvable." };
+    const opened = await this.open(m);
+    if (!opened.ok) return { ok: false, status: 502, error: opened.error };
+    const { client } = opened;
+    try {
+      const lock = await client.getMailboxLock(d.destination).catch(() => null);
+      if (!lock) return { ok: false, status: 409, error: `Le dossier « ${d.destination} » n'existe plus.` };
+      try {
+        const sameFolder =
+          !d.destination_uid_validity ||
+          String(client.mailbox ? client.mailbox.uidValidity : "") === d.destination_uid_validity;
+        const msg = sameFolder
+          ? await client.fetchOne(
+              String(d.destination_uid),
+              { uid: true, envelope: true, size: true },
+              { uid: true },
+            )
+          : false;
+        const key =
+          msg &&
+          emailKey({
+            messageId: msg.envelope?.messageId,
+            from: msg.envelope?.from?.[0]?.address,
+            date: msg.envelope?.date ? new Date(msg.envelope.date).toISOString() : undefined,
+            subject: msg.envelope?.subject,
+            size: msg.size,
+          });
+        if (!msg || key !== d.email_key) {
+          return {
+            ok: false,
+            status: 409,
+            error: `L'email n'est plus dans « ${d.destination} » : il a été déplacé entre-temps.`,
+          };
+        }
+        const moved = await client.messageMove(String(d.destination_uid), d.folder, { uid: true });
+        if (!moved) return { ok: false, status: 502, error: "Le serveur a refusé le déplacement retour." };
+      } finally {
+        lock.release();
+      }
+    } finally {
+      await client.logout();
+    }
+    this.deps.db.run("UPDATE decisions SET status = 'undone', undone_at = ? WHERE id = ?", [
+      this.iso(),
+      decisionId,
+    ]);
+    return { ok: true };
   }
 }

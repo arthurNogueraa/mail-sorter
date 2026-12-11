@@ -1,0 +1,188 @@
+import type { Database } from "bun:sqlite";
+import { buildDecisionRequest, nextSlot, type ProfileContent } from "@mail-sorter/core";
+import type { MailboxService } from "../mailboxes/mailbox-service";
+
+export type JournalFilters = {
+  mailboxId?: number;
+  category?: string;
+  /** « stay » pour « rester en place », sinon le premier segment du dossier de destination. */
+  action?: string;
+  status?: string;
+  from?: string;
+  to?: string;
+  /** Recherche dans l'expéditeur ou le sujet. */
+  q?: string;
+  limit?: number;
+};
+
+type Row = {
+  id: number;
+  mailbox_id: number;
+  mailbox_name: string;
+  folder: string;
+  subject: string;
+  from_text: string;
+  received_at: string;
+  profile_id: number;
+  profile_version: number;
+  status: string;
+  retained: string;
+  scores: string;
+  justification: string;
+  action: string | null;
+  model: string | null;
+  error: string | null;
+  duration_ms: number;
+  created_at: string;
+  destination: string | null;
+  undone_at: string | null;
+  prompt: string | null;
+};
+
+const view = (r: Row) => ({
+  id: r.id,
+  mailbox: { id: r.mailbox_id, name: r.mailbox_name },
+  folder: r.folder,
+  subject: r.subject,
+  from: r.from_text,
+  receivedAt: r.received_at,
+  profileId: r.profile_id,
+  profileVersion: r.profile_version,
+  status: r.status,
+  retained: JSON.parse(r.retained) as { id: string; path: string }[],
+  scores: JSON.parse(r.scores) as Record<string, number>,
+  justification: r.justification,
+  action: r.action ? JSON.parse(r.action) : null,
+  model: r.model,
+  error: r.error,
+  durationMs: r.duration_ms,
+  createdAt: r.created_at,
+  destination: r.destination,
+  undoneAt: r.undone_at,
+});
+
+const SELECT = "SELECT d.*, m.name AS mailbox_name FROM decisions d JOIN mailboxes m ON m.id = d.mailbox_id";
+
+export class JournalService {
+  constructor(
+    private readonly db: Database,
+    private readonly mailboxes: MailboxService,
+    private readonly now: () => number,
+    private readonly timezone: () => string,
+  ) {}
+
+  list(f: JournalFilters): ReturnType<typeof view>[] {
+    const where: string[] = [];
+    const params: (string | number)[] = [];
+    if (f.mailboxId) {
+      where.push("d.mailbox_id = ?");
+      params.push(f.mailboxId);
+    }
+    if (f.category) {
+      where.push("EXISTS (SELECT 1 FROM json_each(d.retained) WHERE json_extract(value, '$.id') = ?)");
+      params.push(f.category);
+    }
+    if (f.action === "stay") where.push("json_extract(d.action, '$.kind') = 'stay'");
+    else if (f.action) {
+      where.push("json_extract(d.action, '$.folder[0]') = ?");
+      params.push(f.action);
+    }
+    if (f.status) {
+      where.push("d.status = ?");
+      params.push(f.status);
+    }
+    if (f.from) {
+      where.push("d.created_at >= ?");
+      params.push(new Date(f.from).toISOString());
+    }
+    if (f.to) {
+      where.push("d.created_at < ?");
+      params.push(new Date(Date.parse(f.to) + 86_400_000).toISOString());
+    }
+    if (f.q) {
+      where.push("(d.subject LIKE ? OR d.from_text LIKE ?)");
+      params.push(`%${f.q}%`, `%${f.q}%`);
+    }
+    params.push(Math.min(f.limit ?? 200, 1000));
+    return this.db
+      .query<Row, (string | number)[]>(
+        `${SELECT}${where.length ? ` WHERE ${where.join(" AND ")}` : ""} ORDER BY d.id DESC LIMIT ?`,
+      )
+      .all(...params)
+      .map(view);
+  }
+
+  get(id: number) {
+    const r = this.db.query<Row, [number]>(`${SELECT} WHERE d.id = ?`).get(id);
+    if (!r) return null;
+    const version = this.db
+      .query<{ content: string }, [number, number]>(
+        "SELECT content FROM profile_versions WHERE profile_id = ? AND number = ?",
+      )
+      .get(r.profile_id, r.profile_version);
+    const system = version
+      ? buildDecisionRequest(JSON.parse(version.content) as ProfileContent, "").system
+      : null;
+    return { ...view(r), prompt: { system, user: r.prompt } };
+  }
+
+  /** Début de la journée en cours, dans le fuseau réglé. */
+  private startOfToday(): string {
+    const midnight = nextSlot("0 0 * * *", new Date(this.now() - 86_400_000), this.timezone());
+    return (midnight ?? new Date(this.now())).toISOString();
+  }
+
+  dashboard() {
+    const since = this.startOfToday();
+    const counts = Object.fromEntries(
+      this.db
+        .query<{ status: string; n: number }, [string]>(
+          "SELECT status, COUNT(*) AS n FROM decisions WHERE created_at >= ? GROUP BY status",
+        )
+        .all(since)
+        .map((r) => [r.status, r.n]),
+    );
+    const failedToday = new Map(
+      this.db
+        .query<{ mailbox_id: number; n: number }, [string]>(
+          "SELECT mailbox_id, COUNT(*) AS n FROM decisions WHERE status = 'failed' AND created_at >= ? GROUP BY mailbox_id",
+        )
+        .all(since)
+        .map((r) => [r.mailbox_id, r.n]),
+    );
+    const mailboxes = this.mailboxes.list().map((m) => {
+      const last = this.db
+        .query<{ at: string | null }, [number]>(
+          "SELECT MAX(finished_at) AS at FROM jobs WHERE mailbox_id = ? AND status IN ('done', 'failed')",
+        )
+        .get(m.id);
+      const alerts: string[] = [];
+      if (!m.active) alerts.push("Boîte non activée");
+      if (!m.profile) alerts.push("Aucun Profil actif");
+      if (m.state.status === "paused") alerts.push(`En pause : ${m.state.reason}`);
+      const failed = failedToday.get(m.id) ?? 0;
+      if (failed) alerts.push(`${failed} décision${failed > 1 ? "s" : ""} en échec aujourd'hui`);
+      return {
+        id: m.id,
+        name: m.name,
+        profile: m.profile,
+        mode: m.simulation ? "simulation" : "réel",
+        active: m.active,
+        state: m.state,
+        lastPassageAt: last?.at ?? null,
+        nextRunAt: m.nextRunAt,
+        alerts,
+      };
+    });
+    return {
+      mailboxes,
+      today: {
+        sorted: counts.applied ?? 0,
+        keptInPlace: counts.kept ?? 0,
+        simulated: counts.simulated ?? 0,
+        failed: counts.failed ?? 0,
+      },
+      latest: this.list({ from: since, limit: 5 }),
+    };
+  }
+}
