@@ -9,6 +9,7 @@ export const describeAction = (a: ActionView) =>
 
 export const STATUS_LABELS: Record<string, string> = {
   simulated: "simulée",
+  proposed: "à valider",
   applied: "appliquée",
   kept: "laissée en place",
   moved_by_user: "déplacée à la main",

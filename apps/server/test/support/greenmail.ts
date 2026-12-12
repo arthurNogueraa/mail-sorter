@@ -24,6 +24,7 @@ export const GREENMAIL_ACCOUNTS = [
   "trent",
   "ursula",
   "victor",
+  "walter",
 ].map((u) => ({
   user: `${u}@exemple.test`,
   password: `mot-de-passe-${u}`,

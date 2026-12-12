@@ -7,7 +7,7 @@ import { api, listOf } from "../api";
 import { type ActionView, formatDate, STATUS_LABELS } from "../format";
 import { Icon } from "../icons";
 import { Skeleton } from "../loading";
-import { ScreenCommands } from "../shell";
+import { notifyDataChanged, ScreenCommands } from "../shell";
 import { SORT_MODE_LABELS, type SortMode } from "../sort-modes";
 import { useToast } from "../toast";
 import { AddToDataset } from "./Bench";
@@ -45,11 +45,14 @@ type Dashboard = {
     alerts: string[];
   }[];
   today: { sorted: number; keptInPlace: number; simulated: number; failed: number };
+  /** Propositions en attente de validation. */
+  pending?: number;
 };
 
-type View = "all" | "review" | "sorted" | "kept" | "failed";
+type View = "all" | "pending" | "review" | "sorted" | "kept" | "failed";
 const VIEWS: { id: View; label: string }[] = [
   { id: "all", label: "Tout" },
+  { id: "pending", label: "À valider" },
   { id: "review", label: "À vérifier" },
   { id: "sorted", label: "Rangés" },
   { id: "kept", label: "Laissés en vue" },
@@ -63,9 +66,11 @@ const senderName = (from: string) => from.replace(/\s*<[^>]*>\s*$/, "").replace(
 /** Où l'email est allé, en une étiquette courte. */
 function destinationOf(d: Decision): {
   label: string;
-  tone: "move" | "stay" | "review" | "failed" | "undone";
+  tone: "move" | "stay" | "review" | "failed" | "undone" | "pending";
 } {
   if (d.status === "failed") return { label: "En échec", tone: "failed" };
+  if (d.status === "proposed")
+    return { label: `→ ${d.retained[0]?.path.split(" > ").at(-1) ?? "?"}`, tone: "pending" };
   if (d.status === "undone") return { label: "Annulé", tone: "undone" };
   if (d.action?.kind === "move")
     return { label: d.retained[0]?.path.split(" > ").at(-1) ?? "Rangé", tone: "move" };
@@ -109,9 +114,13 @@ export function ActivityScreen() {
   useEffect(() => {
     void load();
   }, [load]);
+  const refreshSummary = useCallback(async () => {
+    const r = await api<Dashboard>("GET", "/api/dashboard");
+    if (r.status === 200) setDash(r.data);
+  }, []);
   useEffect(() => {
     const summary = () => {
-      void api<Dashboard>("GET", "/api/dashboard").then((r) => setDash(r.data));
+      void refreshSummary();
       void api<Costs>("GET", "/api/costs").then((r) => setCosts(r.data));
     };
     summary();
@@ -121,7 +130,7 @@ export function ActivityScreen() {
       void load();
     }, 30_000);
     return () => clearInterval(t);
-  }, [load]);
+  }, [load, refreshSummary]);
 
   const reloadDetail = useCallback(async () => {
     if (!selected) return setDetail(null);
@@ -148,6 +157,7 @@ export function ActivityScreen() {
       const r = await api<{ error?: string }>("POST", `/api/decisions/${id}/correct`, { categoryId });
       setBusy(false);
       await Promise.all([load(), reloadDetail()]);
+      notifyDataChanged();
       if (r.status !== 200) return toast.show({ text: `Impossible de ranger : ${r.data.error}` });
       const name = categoryId ? (detail.categoryPaths[categoryId] ?? categoryId) : "la boîte de réception";
       toast.show({
@@ -165,6 +175,33 @@ export function ActivityScreen() {
       });
     },
     [detail, busy, load, reloadDetail, toast],
+  );
+  /** Accepter ou refuser des Propositions (mode Avec validation), une ou toutes celles de la vue. */
+  const decide = useCallback(
+    async (verdict: "accept" | "reject", ids: number[]) => {
+      if (ids.length === 0 || busy) return;
+      setBusy(true);
+      const r = await api<{
+        applied?: number;
+        movedByUser?: number;
+        rejected?: number;
+        failed?: number;
+        stale?: number;
+        error?: string;
+      }>("POST", `/api/proposals/${verdict}`, { ids });
+      setBusy(false);
+      await Promise.all([load(), reloadDetail(), refreshSummary()]);
+      notifyDataChanged();
+      if (r.status !== 200) return toast.show({ text: `Impossible : ${r.data.error}` });
+      const x = r.data;
+      toast.show({
+        text:
+          verdict === "accept"
+            ? `${count(x.applied ?? 0, "email rangé", "emails rangés")}${x.movedByUser ? `, ${count(x.movedByUser, "déjà déplacé", "déjà déplacés")} entre-temps (rien n'a été fait)` : ""}${x.failed ? `, ${x.failed} en échec` : ""}.`
+            : `${count(x.rejected ?? 0, "proposition refusée", "propositions refusées")} : ${(x.rejected ?? 0) > 1 ? "les emails restent" : "l'email reste"} dans la boîte, et mail-sorter s'en souviendra.`,
+      });
+    },
+    [busy, load, reloadDetail, refreshSummary, toast],
   );
   const suggestion = detail ? Object.entries(detail.scores).sort((a, b) => b[1] - a[1])[0]?.[0] : undefined;
 
@@ -192,7 +229,8 @@ export function ActivityScreen() {
   }, [detail, categories, correct, setCommands]);
 
   // Clavier : j/↓ et k/↑ pour naviguer, / pour chercher, 1 à 9 pour ranger, 0 pour laisser en place,
-  // Entrée pour accepter la suggestion d'un email à vérifier. Ignoré pendant la saisie.
+  // Entrée pour accepter la suggestion d'un email à vérifier, a/r pour valider ou refuser une Proposition.
+  // Ignoré pendant la saisie.
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
@@ -214,6 +252,9 @@ export function ActivityScreen() {
       } else if (e.key === "0") {
         e.preventDefault();
         void correct(null);
+      } else if ((e.key === "a" || e.key === "r") && detail?.status === "proposed") {
+        e.preventDefault();
+        void decide(e.key === "a" ? "accept" : "reject", [detail.id]);
       } else if (
         e.key === "Enter" &&
         // Sur un bouton ou un lien, Entrée garde son rôle (sauf sur une ligne de la liste).
@@ -228,7 +269,7 @@ export function ActivityScreen() {
     };
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
-  }, [rows, selected, categories, correct, detail, suggestion]);
+  }, [rows, selected, categories, correct, decide, detail, suggestion]);
 
   // La ligne choisie reste visible quand on navigue au clavier.
   useEffect(() => {
@@ -294,6 +335,9 @@ export function ActivityScreen() {
                 {VIEWS.map((v) => (
                   <button key={v.id} type="button" aria-pressed={view === v.id} onClick={() => setView(v.id)}>
                     {v.label}
+                    {v.id === "pending" && (dash?.pending ?? 0) > 0 && (
+                      <span className="count-badge">{dash?.pending}</span>
+                    )}
                   </button>
                 ))}
               </fieldset>
@@ -318,6 +362,39 @@ export function ActivityScreen() {
                 />
               </form>
             </div>
+            {view === "pending" && rows && rows.length > 0 && (
+              <fieldset className="bulk-bar" aria-label="Valider en lot">
+                <span className="muted small">
+                  {count(rows.length, "déplacement attend", "déplacements attendent")} votre accord
+                </span>
+                <button
+                  type="button"
+                  className="small"
+                  disabled={busy}
+                  onClick={() =>
+                    void decide(
+                      "accept",
+                      rows.map((d) => d.id),
+                    )
+                  }
+                >
+                  Tout accepter
+                </button>
+                <button
+                  type="button"
+                  className="secondary small"
+                  disabled={busy}
+                  onClick={() =>
+                    void decide(
+                      "reject",
+                      rows.map((d) => d.id),
+                    )
+                  }
+                >
+                  Tout refuser
+                </button>
+              </fieldset>
+            )}
             {rows === null && <Skeleton rows={6} />}
             {rows?.length === 0 && <p className="muted empty-list">Aucun email dans cette vue.</p>}
             <ul className="rows">
@@ -332,7 +409,7 @@ export function ActivityScreen() {
                       onClick={() => setSelected(d.id)}
                     >
                       <span className={`state ${dest.tone}`} aria-hidden="true">
-                        {dest.tone === "review" ? (
+                        {dest.tone === "review" || dest.tone === "pending" ? (
                           "?"
                         ) : dest.tone === "failed" ? (
                           "!"
@@ -358,7 +435,13 @@ export function ActivityScreen() {
             </ul>
             <p className="kbd-help muted">
               <kbd>j</kbd> <kbd>k</kbd> naviguer · <kbd>1</kbd>–<kbd>9</kbd> ranger · <kbd>0</kbd> laisser en
-              place · <kbd>↵</kbd> accepter la suggestion · <kbd>/</kbd> rechercher · <kbd>⌘K</kbd> tout
+              place · <kbd>↵</kbd> accepter la suggestion ·{" "}
+              {view === "pending" && (
+                <>
+                  <kbd>a</kbd> valider · <kbd>r</kbd> refuser ·{" "}
+                </>
+              )}
+              <kbd>/</kbd> rechercher · <kbd>⌘K</kbd> tout
             </p>
           </section>
           {selected && (
@@ -369,6 +452,7 @@ export function ActivityScreen() {
               suggestion={suggestion}
               busy={busy}
               onCorrect={correct}
+              onDecide={(verdict) => detail && void decide(verdict, [detail.id])}
               onReload={reloadDetail}
               onChanged={load}
               onToast={toast.show}
@@ -387,6 +471,7 @@ function DecisionPanel({
   suggestion,
   busy,
   onCorrect,
+  onDecide,
   onReload,
   onChanged,
   onToast,
@@ -396,6 +481,7 @@ function DecisionPanel({
   suggestion: string | undefined;
   busy: boolean;
   onCorrect: (categoryId: string | null) => Promise<void>;
+  onDecide: (verdict: "accept" | "reject") => void;
   onReload: () => Promise<void>;
   onChanged: () => Promise<void>;
   onToast: (t: { text: string }) => void;
@@ -425,7 +511,11 @@ function DecisionPanel({
       <p className={`dest-line ${dest.tone}`}>
         {d.action?.kind === "move" ? (
           <>
-            {d.status === "simulated" ? "Serait rangé dans" : "Rangé dans"}{" "}
+            {d.status === "simulated"
+              ? "Serait rangé dans"
+              : d.status === "proposed"
+                ? "Propose de ranger dans"
+                : "Rangé dans"}{" "}
             <strong>{d.retained[0]?.path}</strong>
             {d.destination && <span className="muted small"> · {d.destination}</span>}
           </>
@@ -435,6 +525,25 @@ function DecisionPanel({
       </p>
 
       {d.correctedAt && <p className="tag ok corrected">Corrigé par vous</p>}
+
+      {d.status === "proposed" && (
+        <section className="proposal-actions" aria-label="Valider la proposition">
+          <button type="button" disabled={busy} onClick={() => onDecide("accept")}>
+            <kbd>A</kbd>
+            Accepter
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy}
+            title="L'email reste dans la boîte, et mail-sorter s'en souviendra"
+            onClick={() => onDecide("reject")}
+          >
+            <kbd>R</kbd>
+            Refuser
+          </button>
+        </section>
+      )}
 
       {d.status !== "undone" && d.status !== "moved_by_user" && categories.length > 0 && (
         <section className="move-to" aria-label="Ranger ailleurs">

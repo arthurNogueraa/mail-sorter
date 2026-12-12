@@ -272,6 +272,14 @@ export function createServer({
     providers,
     now,
     budgetBlock: (ids) => costs.blockedBy(ids),
+    // App installée : notification système quand des déplacements attendent une validation.
+    onProposals: (mailboxId, n) => {
+      const name = mailboxes.get(mailboxId)?.name ?? "une Boîte";
+      desktopService?.push({
+        title: "mail-sorter",
+        body: `${n} email${n > 1 ? "s" : ""} à valider dans ${name}`,
+      });
+    },
   });
   const backfills = new BackfillService(db, passages, now);
   const corrections = new CorrectionService(db, passages, profiles, now ?? Date.now);
@@ -573,7 +581,10 @@ export function createServer({
         from: q.from,
         to: q.to,
         q: q.q,
-        view: q.view === "review" || q.view === "sorted" || q.view === "kept" ? q.view : undefined,
+        view:
+          q.view === "pending" || q.view === "review" || q.view === "sorted" || q.view === "kept"
+            ? q.view
+            : undefined,
         limit: q.limit ? Number(q.limit) : undefined,
       }),
     );
@@ -605,6 +616,58 @@ export function createServer({
     return c.json(task, 202);
   });
   // « Ranger ailleurs » depuis l'Activité, et son annulation.
+  // File de validation (mode Avec validation) : accepter applique l'Action enregistrée, après vérification
+  // que l'email est toujours là ; refuser laisse l'email en place et devient une Correction.
+  const proposalIds = z.object({ ids: z.array(z.number().int()).min(1).max(500) });
+  app.get("/api/proposals/count", (c) =>
+    c.json(
+      db.query<{ n: number }, []>("SELECT COUNT(*) AS n FROM decisions WHERE status = 'proposed'").get() ?? {
+        n: 0,
+      },
+    ),
+  );
+  app.post("/api/proposals/accept", async (c) => {
+    const parsed = proposalIds.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "Propositions attendues (ids)." }, 400);
+    const rows = db
+      .query<{ id: number; mailbox_id: number }, number[]>(
+        `SELECT id, mailbox_id FROM decisions WHERE status = 'proposed' AND id IN (${parsed.data.ids.map(() => "?").join(",")})`,
+      )
+      .all(...parsed.data.ids);
+    const total = {
+      applied: 0,
+      kept: 0,
+      movedByUser: 0,
+      failed: 0,
+      stale: parsed.data.ids.length - rows.length,
+    };
+    for (const mailboxId of [...new Set(rows.map((r) => r.mailbox_id))]) {
+      const ids = rows.filter((r) => r.mailbox_id === mailboxId).map((r) => r.id);
+      const q = await viaQueue(mailboxId, () => passages.applySimulated(mailboxId, ids, "proposed"));
+      if (!q.ok) return c.json({ error: q.error }, 409);
+      if (!q.value.ok) return c.json({ error: q.value.error }, q.value.status);
+      for (const k of ["applied", "kept", "movedByUser", "failed"] as const) total[k] += q.value.summary[k];
+    }
+    return c.json(total);
+  });
+  app.post("/api/proposals/reject", async (c) => {
+    const parsed = proposalIds.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "Propositions attendues (ids)." }, 400);
+    const result = { rejected: 0, failed: 0, errors: [] as string[] };
+    for (const id of parsed.data.ids) {
+      const status = db
+        .query<{ status: string }, [number]>("SELECT status FROM decisions WHERE id = ?")
+        .get(id);
+      if (status?.status !== "proposed") continue;
+      const r = await corrections.correct(id, null);
+      if (r.ok) result.rejected++;
+      else {
+        result.failed++;
+        result.errors.push(r.error);
+      }
+    }
+    return c.json(result);
+  });
   app.post("/api/decisions/:id/correct", async (c) => {
     const id = Number(c.req.param("id"));
     const decision = journal.get(id);

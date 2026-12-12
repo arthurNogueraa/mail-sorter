@@ -29,6 +29,8 @@ export type PassageSummary = {
   deferred: boolean;
   /** Passage arrêté à la demande de l'utilisateur : le reste sera examiné au prochain Passage. */
   cancelled?: boolean;
+  /** Décisions proposées à la validation (mode Avec validation). */
+  proposed?: number;
   uidValidityResets: string[];
 };
 
@@ -78,6 +80,8 @@ type Deps = {
   now?: () => number;
   /** Raison de suspension si un Fournisseur du Profil a atteint son budget mensuel. */
   budgetBlock?: (providerIds: number[]) => string | null;
+  /** Nouvelles Propositions à valider (mode Avec validation) après un Passage : notification. */
+  onProposals?: (mailboxId: number, count: number) => void;
 };
 
 /** Fournisseurs utilisés par un Profil : modèle principal et modèle de repli. */
@@ -201,11 +205,13 @@ export class PassageService {
    * Passage sans consommer l'email : il sera repris après l'attente.
    */
   async run(id: number, control: TaskControl = NO_CONTROL): Promise<PassageResult> {
-    return this.withSession(id, control, async (ctx, m) => {
+    const r = await this.withSession(id, control, async (ctx, m) => {
       await this.retryFailed(ctx);
       if (!ctx.summary.deferred)
         await this.examineNew(ctx, JSON.parse(m.watched_folders) as string[], m.passage_limit);
     });
+    if (r.ok && r.summary.proposed) this.deps.onProposals?.(id, r.summary.proposed);
+    return r;
   }
 
   /**
@@ -454,7 +460,9 @@ export class PassageService {
       action && ctx.delimiter !== null
         ? await applyInSelectedFolder(client, { uid, emailKey: key, action, delimiter: ctx.delimiter })
         : null;
-    const status = !r.ok ? "failed" : (outcome?.status ?? ctx.unapplied);
+    // Avec validation, seul un déplacement attend l'accord : « rester en place » n'a rien à valider.
+    const unapplied = ctx.unapplied === "proposed" && action?.kind !== "move" ? "kept" : ctx.unapplied;
+    const status = !r.ok ? "failed" : (outcome?.status ?? unapplied);
     const attempts = (retry?.attempts ?? 0) + 1;
     const abandoned = !r.ok && attempts >= MAX_ATTEMPTS;
     const base = [
@@ -497,6 +505,7 @@ export class PassageService {
         );
         if (outcome?.status === "failed") ctx.summary.failed++;
         else ctx.summary.decided++;
+        if (!outcome && unapplied === "proposed") ctx.summary.proposed = (ctx.summary.proposed ?? 0) + 1;
       } else {
         db.run(
           `INSERT INTO decisions (mailbox_id, folder, uid, email_key, subject, from_text, received_at, profile_id, profile_version,
@@ -633,7 +642,7 @@ export class PassageService {
       }));
   }
 
-  private simulatedRows(id: number, ids?: number[]) {
+  private simulatedRows(id: number, ids?: number[], status: "simulated" | "proposed" = "simulated") {
     type Row = {
       id: number;
       folder: string;
@@ -643,10 +652,10 @@ export class PassageService {
       action: string;
     };
     const rows = this.deps.db
-      .query<Row, [number]>(
-        "SELECT id, folder, uid, email_key, subject, action FROM decisions WHERE mailbox_id = ? AND status = 'simulated' ORDER BY id",
+      .query<Row, [number, string]>(
+        "SELECT id, folder, uid, email_key, subject, action FROM decisions WHERE mailbox_id = ? AND status = ? ORDER BY id",
       )
-      .all(id);
+      .all(id, status);
     return ids ? rows.filter((r) => ids.includes(r.id)) : rows;
   }
 
@@ -713,13 +722,14 @@ export class PassageService {
   async applySimulated(
     id: number,
     ids?: number[],
+    status: "simulated" | "proposed" = "simulated",
   ): Promise<
     | { ok: true; summary: { applied: number; kept: number; movedByUser: number; failed: number } }
     | { ok: false; status: 404 | 502; error: string }
   > {
     const m = this.row(id);
     if (!m) return { ok: false, status: 404, error: "Boîte introuvable." };
-    const rows = this.simulatedRows(id, ids);
+    const rows = this.simulatedRows(id, ids, status);
     const summary = { applied: 0, kept: 0, movedByUser: 0, failed: 0 };
     if (rows.length === 0) return { ok: true, summary };
     const opened = await this.open(m);

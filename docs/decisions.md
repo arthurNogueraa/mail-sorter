@@ -280,3 +280,6 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | Mode de tri en colonne `mode` (simulation/review/auto), colonne `simulation` gardée en miroir | Une base restaurée vers une version antérieure ne déplace rien sans accord (review est vu comme une simulation). Migration : réel donne Automatique. |
 | Fréquence en langage clair (7 choix), cron en option « Personnalisée » | Grand public : pas d'expression cron à écrire ; les utilisateurs avancés gardent toute la souplesse. |
 | Simulation conseillée par défaut à l'activation, mais les trois modes sont proposés | L'utilisateur voit d'abord le tri sur ses vrais emails ; le choix lui reste ouvert dès le départ. |
+| Avec validation : seuls les déplacements sont des Propositions | « Laisser en place » ne change rien dans la Boîte : le faire valider ajouterait du travail sans protéger de rien. |
+| Refuser une Proposition = Correction « laisser dans la boîte » | Le refus améliore les tris suivants, comme toute correction ; un seul mécanisme d'apprentissage. |
+| Accepter rejoue l'Action enregistrée, après vérification de l'email par sa clé | Même garantie que la sortie de simulation : jamais de déplacement à l'aveugle d'un email que l'utilisateur a déjà rangé. |

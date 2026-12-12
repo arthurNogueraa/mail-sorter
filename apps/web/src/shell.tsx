@@ -38,13 +38,23 @@ export const SECTIONS: Section[] = [
 type Dashboard = {
   mailboxes: { active: boolean; state: { status: string }; nextRunAt: string | null }[];
   categoriesToday?: { path: string; count: number }[];
+  pending?: number;
 };
+
+/** Événement émis quand un écran modifie des décisions (compteurs de la barre latérale à rafraîchir). */
+export const DATA_CHANGED = "mail-sorter:data-changed";
+export const notifyDataChanged = () => window.dispatchEvent(new Event(DATA_CHANGED));
 
 /** Catégories du jour et état du tri, rafraîchis à chaque écran et toutes les 30 s. */
 export function useSidebarData(hash: string) {
-  const [data, setData] = useState<{ categories: { path: string; count: number }[]; status: SortingStatus }>({
+  const [data, setData] = useState<{
+    categories: { path: string; count: number }[];
+    status: SortingStatus;
+    pending: number;
+  }>({
     categories: [],
     status: { tone: "off", label: "" },
+    pending: 0,
   });
   useEffect(() => {
     void hash;
@@ -54,11 +64,17 @@ export function useSidebarData(hash: string) {
         setData({
           categories: r.data.categoriesToday ?? [],
           status: sortingStatus(r.data.mailboxes, Date.now()),
+          pending: r.data.pending ?? 0,
         });
       });
     load();
     const t = setInterval(load, 30_000);
-    return () => clearInterval(t);
+    // Un écran a changé des données affichées ici (validation, correction) : on rafraîchit tout de suite.
+    window.addEventListener(DATA_CHANGED, load);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener(DATA_CHANGED, load);
+    };
   }, [hash]);
   return data;
 }
@@ -76,7 +92,7 @@ export function Sidebar({
   onSearch: () => void;
   onLogout?: () => void;
 }) {
-  const { categories, status } = useSidebarData(hash);
+  const { categories, status, pending } = useSidebarData(hash);
   // Les sous-pages des Réglages (#/reglages/…) appartiennent à la section Réglages.
   const sectionOf = (h: string) =>
     SECTIONS.find((s) => s.hash === h || s.children.some((c) => c.hash === h)) ??
@@ -105,6 +121,11 @@ export function Sidebar({
           >
             <Icon name={s.icon} />
             {s.label}
+            {s.hash === "#/" && pending > 0 && (
+              <span className="badge accent" role="img" aria-label={`${pending} à valider`}>
+                {pending}
+              </span>
+            )}
           </a>
           {s.children.map((c) => (
             <a

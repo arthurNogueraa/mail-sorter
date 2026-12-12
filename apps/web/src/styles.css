@@ -2297,3 +2297,61 @@ button[aria-busy="true"] {
     grid-column: auto;
   }
 }
+
+/* File de validation (ticket 06). */
+.badge.accent {
+  background: var(--accent);
+  color: var(--accent-ink);
+  margin-left: auto;
+}
+.count-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  margin-left: 6px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 650;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.bulk-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+}
+.bulk-bar > span {
+  margin-right: auto;
+}
+.proposal-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 10px 0 4px;
+}
+.proposal-actions kbd {
+  font-size: 0.65rem;
+  padding: 1px 4px;
+}
+.dest.pending {
+  color: var(--accent);
+  font-weight: 550;
+}
+.state.pending {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.dest-line.pending {
+  color: var(--ink);
+}
+fieldset.bulk-bar {
+  min-width: 0;
+}

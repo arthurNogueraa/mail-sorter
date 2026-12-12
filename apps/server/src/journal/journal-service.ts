@@ -18,7 +18,7 @@ export type JournalFilters = {
    * Vues de l'Activité : « review » = laissé en place faute de certitude (à vérifier), « sorted » = rangé ou
    * rangeable (simulation), « kept » = laissé en vue parce que sa Catégorie reste en place.
    */
-  view?: "review" | "sorted" | "kept";
+  view?: "pending" | "review" | "sorted" | "kept";
   limit?: number;
 };
 
@@ -109,7 +109,8 @@ export class JournalService {
       where.push("d.created_at < ?");
       params.push(new Date(Date.parse(f.to) + 86_400_000).toISOString());
     }
-    if (f.view === "review")
+    if (f.view === "pending") where.push("d.status = 'proposed'");
+    else if (f.view === "review")
       where.push("d.status IN ('kept', 'simulated') AND json_extract(d.action, '$.reason') = 'uncertain'");
     else if (f.view === "sorted")
       where.push("d.status IN ('applied', 'simulated') AND json_extract(d.action, '$.kind') = 'move'");
@@ -215,6 +216,11 @@ export class JournalService {
       },
       latest: this.list({ from: since, limit: 5 }),
       categoriesToday: this.categoriesSince(since),
+      /** Propositions en attente de validation (toutes dates). */
+      pending:
+        this.db
+          .query<{ n: number }, []>("SELECT COUNT(*) AS n FROM decisions WHERE status = 'proposed'")
+          .get()?.n ?? 0,
       costs: { month: this.costs?.monthTotal() ?? 0 },
     };
   }
