@@ -29,6 +29,7 @@ const TOOL_LABELS: Record<string, string> = {
   create_profile: "a créé une règle de tri",
   update_profile: "a modifié une règle de tri",
   preview_profile: "a lancé un Aperçu",
+  get_improvement: "a lu les pistes d'amélioration",
 };
 
 /** Configurations à copier pour brancher un client, avec le jeton qui vient d'être créé. */

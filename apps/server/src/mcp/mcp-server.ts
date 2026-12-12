@@ -11,6 +11,7 @@ import {
   type ProfileContent,
   profileFromTemplate,
 } from "@mail-sorter/core";
+import type { ImprovementService } from "../improvement/improvement-service";
 import type { MailboxService } from "../mailboxes/mailbox-service";
 import type { PreviewService } from "../passages/preview-service";
 import type { ProfileService, SaveResult } from "../profiles/profile-service";
@@ -34,6 +35,7 @@ type Deps = {
   providers: ProviderService;
   mailboxes: MailboxService;
   previews: PreviewService;
+  improvement: ImprovementService;
   /** Journal : outil appelé, succès, résumé. */
   log: (tool: string, ok: boolean, detail: string) => void;
 };
@@ -168,6 +170,14 @@ const TOOLS = [
     },
     annotations: { readOnlyHint: true, openWorldHint: true },
   },
+  {
+    name: "get_improvement",
+    title: "Lire les pistes d'amélioration",
+    description:
+      "Pour chaque Profil qui a trié ces 30 derniers jours : emails triés, Corrections de l'utilisateur, Annulations, emails laissés « À vérifier », taux d'erreur, Corrections les plus fréquentes (Catégorie choisie → Catégorie voulue, null = laisser dans la boîte) et conseils. Point de départ pour proposer une nouvelle Version avec update_profile.",
+    inputSchema: { type: "object", properties: {} },
+    annotations: { readOnlyHint: true },
+  },
 ] as const;
 
 const text = (value: unknown, isError = false): ToolResult => ({
@@ -211,7 +221,7 @@ export class McpServer {
           capabilities: { tools: { listChanged: false } },
           serverInfo: SERVER_INFO,
           instructions:
-            "Outils pour concevoir les règles de tri (Profils) de mail-sorter. Une Catégorie = un dossier où ranger des emails ; sa description dit au modèle ce qui lui appartient. Étapes conseillées : list_decision_models, list_templates ou list_profiles, puis create_profile / update_profile, puis preview_profile pour essayer sur une Boîte. L'activation d'un Profil sur une Boîte et le mode de tri restent du ressort de l'utilisateur, dans l'application.",
+            "Outils pour concevoir les règles de tri (Profils) de mail-sorter. Une Catégorie = un dossier où ranger des emails ; sa description dit au modèle ce qui lui appartient. Étapes conseillées : list_decision_models, list_templates ou list_profiles (get_improvement pour savoir où un Profil se trompe), puis create_profile / update_profile, puis preview_profile pour essayer sur une Boîte. L'activation d'un Profil sur une Boîte et le mode de tri restent du ressort de l'utilisateur, dans l'application.",
         });
       }
       case "ping":
@@ -238,6 +248,8 @@ export class McpServer {
     const { profiles, providers, mailboxes, previews } = this.d;
     const int = (k: string) => (typeof a[k] === "number" ? Math.trunc(a[k] as number) : Number.NaN);
     switch (name) {
+      case "get_improvement":
+        return text(this.d.improvement.list());
       case "list_profiles":
         return text(
           profiles.list().map((p) => ({

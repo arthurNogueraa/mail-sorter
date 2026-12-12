@@ -32,6 +32,7 @@ import { Prelabeler } from "./datasets/prelabel";
 import { decideEmail } from "./decision/decision-engine";
 import { parseEml } from "./decision/parse-eml";
 import { DesktopService } from "./desktop/desktop-service";
+import { ImprovementService } from "./improvement/improvement-service";
 import { JournalService } from "./journal/journal-service";
 import { DEFAULT_RETENTION_DAYS, runMaintenance } from "./journal/maintenance";
 import { Logger, type LogLevel } from "./logger";
@@ -345,6 +346,7 @@ export function createServer({
     timezone: timezone(),
     journalRetentionDays: settings.get("journal.retentionDays", DEFAULT_RETENTION_DAYS),
     logLevel: settings.get<LogLevel>("logs.level", "info"),
+    showImprovement: settings.get("ui.showImprovement", true),
   });
   app.get("/api/settings/general", (c) => c.json(general()));
   app.put("/api/settings/general", async (c) => {
@@ -352,7 +354,11 @@ export function createServer({
       timezone?: string;
       journalRetentionDays?: number;
       logLevel?: string;
+      showImprovement?: unknown;
     };
+    if (body.showImprovement !== undefined && typeof body.showImprovement !== "boolean") {
+      return c.json({ error: "Affichage de la rubrique Amélioration : vrai ou faux." }, 400);
+    }
     if (body.timezone !== undefined) {
       try {
         new Intl.DateTimeFormat("fr-FR", { timeZone: String(body.timezone) });
@@ -372,6 +378,7 @@ export function createServer({
       return c.json({ error: "Niveau de journal : debug, info, warn ou error." }, 400);
     }
     if (body.logLevel !== undefined) settings.set("logs.level", body.logLevel);
+    if (typeof body.showImprovement === "boolean") settings.set("ui.showImprovement", body.showImprovement);
     if (body.timezone !== undefined) settings.set("general.timezone", body.timezone);
     if (body.journalRetentionDays !== undefined)
       settings.set("journal.retentionDays", body.journalRetentionDays);
@@ -497,6 +504,7 @@ export function createServer({
   });
   // Serveur MCP : Claude (ou un autre client) conçoit les règles de tri. Désactivé par défaut ; chaque client
   // a son jeton, créé et révoqué dans Réglages > Connexions IA.
+  const improvement = new ImprovementService(db, profiles, now ?? Date.now);
   const mcp = new McpService(db, settings, now);
   app.post("/mcp", async (c) => {
     if (!mcp.enabled())
@@ -515,6 +523,7 @@ export function createServer({
       providers,
       mailboxes,
       previews,
+      improvement,
       log: (tool, ok, detail) => mcp.log(token.id, tool, ok, detail),
     });
     const reply = await server.handle(body);
@@ -747,6 +756,7 @@ export function createServer({
     return q.value.ok ? c.json({ ok: true }) : c.json({ error: q.value.error }, q.value.status);
   });
   app.get("/api/dashboard", (c) => c.json(journal.dashboard()));
+  app.get("/api/improvement", (c) => c.json(improvement.list()));
   // App installée : état du menu de l'icône, notifications système, préférences, « Trier maintenant ».
   const desktopService = desktop
     ? new DesktopService({

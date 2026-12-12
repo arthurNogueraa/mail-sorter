@@ -4,36 +4,54 @@ import { createContext, type KeyboardEvent, useEffect, useMemo, useRef, useState
 import { api, listOf } from "./api";
 import { Icon, type IconName } from "./icons";
 import { TaskProgress } from "./loading";
+import { useShowImprovement } from "./preferences";
 import { type SortingStatus, sortingStatus } from "./sorting-status";
 import { cancelTask, type TaskView } from "./tasks";
 
 type Link = { hash: string; label: string };
 type Section = Link & { icon: IconName; children: Link[] };
 
-export const SECTIONS: Section[] = [
-  {
-    hash: "#/",
-    label: "Activité",
-    icon: "activity",
-    children: [{ hash: "#/surveillance", label: "À surveiller" }],
-  },
-  {
-    hash: "#/profils",
-    label: "Règles de tri",
-    icon: "rules",
-    children: [{ hash: "#/banc", label: "Banc d'essai" }],
-  },
-  { hash: "#/boites", label: "Boîtes", icon: "inbox", children: [] },
-  {
-    hash: "#/reglages",
-    label: "Réglages",
-    icon: "settings",
-    children: [
-      { hash: "#/fournisseurs", label: "Fournisseurs" },
-      { hash: "#/securite", label: "Sécurité" },
-    ],
-  },
-];
+/** Sections de la barre latérale. La rubrique « Amélioration » se masque dans Réglages > Général ; masquée, le
+ * Banc d'essai reprend sa place sous les Règles de tri. */
+export function sections(showImprovement: boolean): Section[] {
+  return [
+    {
+      hash: "#/",
+      label: "Activité",
+      icon: "activity",
+      children: [{ hash: "#/surveillance", label: "À surveiller" }],
+    },
+    {
+      hash: "#/profils",
+      label: "Règles de tri",
+      icon: "rules",
+      children: showImprovement ? [] : [{ hash: "#/banc", label: "Banc d'essai" }],
+    },
+    ...(showImprovement
+      ? [
+          {
+            hash: "#/amelioration",
+            label: "Amélioration",
+            icon: "spark" as const,
+            children: [
+              { hash: "#/banc", label: "Banc d'essai" },
+              { hash: "#/amelioration/ia", label: "Connexions IA" },
+            ],
+          },
+        ]
+      : []),
+    { hash: "#/boites", label: "Boîtes", icon: "inbox", children: [] },
+    {
+      hash: "#/reglages",
+      label: "Réglages",
+      icon: "settings",
+      children: [
+        { hash: "#/fournisseurs", label: "Fournisseurs" },
+        { hash: "#/securite", label: "Sécurité" },
+      ],
+    },
+  ];
+}
 
 type Dashboard = {
   mailboxes: { active: boolean; state: { status: string }; nextRunAt: string | null }[];
@@ -93,6 +111,7 @@ export function Sidebar({
   onLogout?: () => void;
 }) {
   const { categories, status, pending } = useSidebarData(hash);
+  const SECTIONS = sections(useShowImprovement());
   // Les sous-pages des Réglages (#/reglages/…) appartiennent à la section Réglages.
   const sectionOf = (h: string) =>
     SECTIONS.find((s) => s.hash === h || s.children.some((c) => c.hash === h)) ??
@@ -187,8 +206,8 @@ export type Command = { id: string; label: string; hint?: string; run: () => voi
 export const ScreenCommands = createContext<(commands: Command[]) => void>(() => {});
 
 /** Commandes de la palette : tous les écrans, plus les actions passées en paramètre. */
-export function navigationCommands(): Command[] {
-  return SECTIONS.flatMap((s) => [
+export function navigationCommands(showImprovement: boolean): Command[] {
+  return sections(showImprovement).flatMap((s) => [
     { id: s.hash, label: s.label, hint: "Aller à", run: () => (window.location.hash = s.hash) },
     ...s.children.map((c) => ({
       id: c.hash,

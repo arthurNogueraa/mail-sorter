@@ -1,6 +1,7 @@
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { api } from "../api";
 import { LoadingPanel } from "../loading";
+import { setShowImprovement, useShowImprovement } from "../preferences";
 import { readTheme, saveTheme, type ThemeChoice } from "../theme";
 import { AutostartSetting } from "./Autostart";
 import { BackupSection } from "./Backup";
@@ -122,6 +123,7 @@ function GeneralSection({ desktop }: { desktop: boolean }) {
         </p>
       )}
       <AppearanceCard />
+      <ImprovementCard />
       <form className="card wide" aria-label="Réglages généraux" onSubmit={saveGeneral}>
         <h2>Général</h2>
         <label>
@@ -269,6 +271,38 @@ const THEMES: { value: ThemeChoice; label: string }[] = [
 ];
 
 /** Apparence : préférence de ce navigateur ou de cette app, appliquée tout de suite. */
+/** Affiche ou masque la rubrique « Amélioration » de la barre latérale (réglage du serveur). */
+function ImprovementCard() {
+  const shown = useShowImprovement();
+  const [error, setError] = useState("");
+  return (
+    <section className="card wide" aria-label="Rubrique Amélioration">
+      <h2>Rubrique Amélioration</h2>
+      <label className="switch">
+        <input
+          type="checkbox"
+          checked={shown}
+          onChange={(e) =>
+            void setShowImprovement(e.target.checked).then((ok) =>
+              setError(ok ? "" : "Enregistrement impossible."),
+            )
+          }
+        />
+        Afficher la rubrique Amélioration
+      </label>
+      <span className="field-help">
+        Pistes pour affiner vos Profils, Banc d'essai et Connexions IA. Masquée, le Banc d'essai reste sous
+        les Règles de tri et le tri continue à l'identique.
+      </span>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
 function AppearanceCard() {
   const [theme, setTheme] = useState<ThemeChoice>(readTheme);
   return (

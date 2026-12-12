@@ -4,11 +4,13 @@ import { BrandTile, Logo } from "./brand";
 import { connection } from "./connection";
 import { Icon } from "./icons";
 import { LoadingPanel } from "./loading";
+import { useShowImprovement } from "./preferences";
 import { ConnectionBanner, ErrorBoundary, useReconnectCount } from "./resilience";
 import { ActivityScreen } from "./screens/Activity";
 import { AutostartProposal } from "./screens/Autostart";
 import { RestoreForm, RotateKey } from "./screens/Backup";
 import { BenchScreen } from "./screens/Bench";
+import { ImprovementAiScreen, ImprovementScreen } from "./screens/Improvement";
 import { Mailboxes } from "./screens/Mailboxes";
 import { OnboardingScreen, type OnboardingState } from "./screens/Onboarding";
 import { Profiles } from "./screens/Profiles";
@@ -238,9 +240,10 @@ function Home({ status, onChange }: { status: AuthStatus; onChange: () => void }
     window.location.hash = h;
   };
   const [screenCommands, setScreenCommands] = useState<Command[]>([]);
+  const showImprovement = useShowImprovement();
   const commands: Command[] = [
     ...screenCommands,
-    ...navigationCommands(),
+    ...navigationCommands(showImprovement),
     ...SETTINGS_SECTIONS.filter((x) => x.hash.startsWith("#/reglages/")).map((x) => ({
       id: x.hash,
       label: x.label,
@@ -308,6 +311,10 @@ function Home({ status, onChange }: { status: AuthStatus; onChange: () => void }
                   <Mailboxes />
                 ) : hash === "#/banc" ? (
                   <BenchScreen />
+                ) : hash === "#/amelioration" ? (
+                  <ImprovementScreen />
+                ) : hash === "#/amelioration/ia" ? (
+                  <ImprovementAiScreen />
                 ) : isSettingsHash(hash) ? (
                   <SettingsScreen
                     hash={hash}

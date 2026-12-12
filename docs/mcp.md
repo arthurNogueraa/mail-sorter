@@ -65,6 +65,7 @@ Hors de la machine locale, placez mail-sorter derrière un reverse proxy HTTPS :
 | `create_profile` | Créer un Profil (depuis un modèle ou avec ses propres Catégories) |
 | `update_profile` | Nouvelle Version d'un Profil (l'ancienne reste restaurable) |
 | `preview_profile` | Essayer un Profil sur les derniers emails d'une Boîte, sans rien déplacer (10 emails au plus) |
+| `get_improvement` | Pistes d'amélioration : où chaque Profil se trompe sur 30 jours (Corrections, Annulations, « À vérifier », Corrections fréquentes) et conseils |
 
 Exemple de demande à Claude : « Regarde mes règles de tri mail-sorter, propose une version qui sépare les
 factures pro et perso, puis essaie-la sur ma Boîte. »

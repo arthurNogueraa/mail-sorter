@@ -102,6 +102,10 @@ _À éviter_ : dry-run, test, mode réel
 Une décision prise en mode Avec validation, dont l'Action n'est exécutée que si l'utilisateur l'accepte ; refusée, elle devient une Correction (« laisser en place »).
 _À éviter_ : suggestion, brouillon
 
+**Piste d'amélioration** :
+Un signe, tiré des 30 derniers jours, qu'un Profil se trompe (Corrections, Annulations, emails À vérifier, deux Catégories souvent confondues), avec l'action conseillée pour l'affiner.
+_À éviter_ : insight, recommandation IA
+
 ## Banc d'essai
 
 **Jeu de données** :

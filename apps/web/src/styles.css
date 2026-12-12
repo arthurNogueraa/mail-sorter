@@ -2473,3 +2473,126 @@ button:active:not(:disabled) {
 .settings-body > .card {
   min-width: 0;
 }
+
+/* Rubrique Amélioration : une carte par Profil, chiffres, Corrections fréquentes, pistes. */
+.improvement-list {
+  display: grid;
+  gap: 16px;
+}
+.improvement-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.improvement-head h2 {
+  margin: 0;
+}
+.health {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.health .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+.health.warn .dot {
+  background: var(--warn);
+}
+.health.err .dot {
+  background: var(--err);
+}
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 1px;
+  margin: 16px 0 4px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.stat-grid > div {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  background: var(--panel);
+}
+.stat-grid dt {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.stat-grid dd {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.confusions,
+.tips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.confusions li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+}
+.confusions svg {
+  color: var(--muted);
+}
+.confusions .count {
+  margin-left: auto;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.tips li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: calc(var(--radius) - 2px);
+}
+.tips li p {
+  margin: 0;
+}
+.tips li a {
+  white-space: nowrap;
+  font-size: 0.85rem;
+}
+.assistant-hint {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.assistant-hint h2 {
+  margin: 0 0 2px;
+}
+.assistant-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 10px;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+@media (max-width: 640px) {
+  .tips li,
+  .assistant-hint {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

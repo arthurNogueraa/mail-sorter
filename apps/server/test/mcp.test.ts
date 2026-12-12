@@ -66,9 +66,13 @@ describe.skipIf(!HAS_DOCKER)("serveur MCP", () => {
       "create_profile",
       "update_profile",
       "preview_profile",
+      "get_improvement",
     ]);
     const call = async (name: string, args: Record<string, unknown> = {}) =>
       (await rpc(token, "tools/call", { name, arguments: args })).json.result;
+
+    // Pistes d'amélioration : rien n'a encore été trié dans ce test.
+    expect((await call("get_improvement")).structuredContent).toEqual({ days: 30, profiles: [] });
 
     const models = (await call("list_decision_models")).structuredContent;
     expect(models[0]).toMatchObject({ providerId: profile.version.content.providerId });
