@@ -1,5 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { api, listOf } from "../api";
+import { dollars } from "./Costs";
 
 type Price = { model: string; inputPerMillion: number; outputPerMillion: number };
 
@@ -36,19 +37,19 @@ export function PricesEditor({ providerId, models }: { providerId: number; model
   }
 
   return (
-    <section aria-label="Prix des modèles">
-      <h3>Prix des modèles ($ par million de jetons)</h3>
+    <section className="provider-section" aria-label="Prix des modèles">
+      <h3>Prix des modèles</h3>
       <p className="muted small">
-        Utilisés quand le Fournisseur n'annonce pas le coût de chaque appel (OpenRouter l'annonce). Sans prix,
-        l'appel est compté « sans prix ».
+        En dollars par million de jetons. Utilisés quand le Fournisseur n'annonce pas le coût de chaque appel
+        (OpenRouter l'annonce) ; sans prix, l'appel est compté « sans prix ».
       </p>
       {prices.length > 0 && (
         <ul className="models">
           {prices.map((p) => (
             <li key={p.model}>
-              <code>{p.model}</code>
-              <span className="muted small">
-                entrée {p.inputPerMillion} $ · sortie {p.outputPerMillion} $
+              <code className="model-name">{p.model}</code>
+              <span className="muted small num">
+                entrée {dollars(p.inputPerMillion)} · sortie {dollars(p.outputPerMillion)}
               </span>
               <button
                 type="button"
@@ -73,11 +74,11 @@ export function PricesEditor({ providerId, models }: { providerId: number; model
           </datalist>
         </label>
         <label>
-          Entrée
+          Entrée ($)
           <input name="input" type="number" min={0} step="any" required />
         </label>
         <label>
-          Sortie
+          Sortie ($)
           <input name="output" type="number" min={0} step="any" required />
         </label>
         <button type="submit" className="secondary">

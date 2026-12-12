@@ -28,3 +28,9 @@ Audit sur une copie des données réelles (captures avant : `.scratch/mail-sorte
 - Une erreur 500 brute quand un secret doit être ressaisi.
 
 Choix : hauteur fixe des contrôles par jeton (`--control-h`), libellés en texte secondaire 13 px, espacement des cartes par la grille (pas de marges propres aux paragraphes), halo du bouton principal réduit à une ombre courte. Le logo et le halo demandés par l'utilisateur sont gardés.
+
+### Suite (demandes du 12/12/2026 : panneau, barres de confiance, Fournisseurs, Sécurité)
+- Liste de l'Activité : la barre de confiance (identique partout) devient un pourcentage lisible, en orange quand le tri a hésité.
+- Panneau de détail : « Annuler le rangement » juste sous la destination (là où on lit où l'email est allé) ; 4 scores affichés, les autres repliés ; fondu en bas pour signaler qu'il défile, avec un retrait qui laisse le dernier élément visible.
+- Fournisseurs : en-tête (nom, type, adresse, actions compactes), alerte en ligne « Ressaisir la clé » au lieu d'une erreur brute répétée, faits clés (clé, coût du mois et jauge de budget), sections Modèles et Prix séparées par un filet, rangées de même hauteur. Coûts du mois : un chiffre principal puis des tableaux compacts, montants alignés à droite sans retour à la ligne.
+- Sécurité : cartes séparées (Accès, Reverse proxy, Renouveler la clé maîtresse), faits en deux colonnes, action sensible en bouton secondaire avec une explication.

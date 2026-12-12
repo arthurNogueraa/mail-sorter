@@ -44,7 +44,7 @@ test("coûts : budget réglé, prix d'un modèle, coût du mois et alerte au tab
   await prices.getByLabel("Entrée").fill("0.4");
   await prices.getByLabel("Sortie").fill("1.6");
   await prices.getByRole("button", { name: "Ajouter ce prix" }).click();
-  await expect(prices).toContainText("entrée 0.4 $ · sortie 1.6 $");
+  await expect(prices).toContainText("entrée 0,40 $ · sortie 1,60 $");
 
   await appendE2E(gm, "INBOX", ["Facture A", "Facture B"]);
   await api("post", `/api/mailboxes/${mailbox.id}/passages`);

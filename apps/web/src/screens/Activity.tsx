@@ -422,11 +422,11 @@ export function ActivityScreen() {
                       <span className="subject">{d.subject}</span>
                       <span className={`dest ${dest.tone}`}>{dest.label}</span>
                       <span
-                        className="conf"
-                        role="img"
+                        className={`conf ${dest.tone === "review" ? "low" : ""}`}
                         aria-label={`Confiance ${Math.round(confidence(d) * 100)} %`}
+                        title="Score de la Catégorie la plus probable"
                       >
-                        <span style={{ width: `${confidence(d) * 100}%` }} />
+                        {d.status === "failed" ? "—" : `${Math.round(confidence(d) * 100)} %`}
                       </span>
                       <time dateTime={d.createdAt}>{shortTime(d.createdAt)}</time>
                     </button>
@@ -463,6 +463,27 @@ export function ActivityScreen() {
       )}
       {toast.view}
     </div>
+  );
+}
+
+/** Scores affichés d'emblée dans le détail ; les suivants sont repliés. */
+const SCORES_SHOWN = 4;
+
+function ScoreList({ scores, paths }: { scores: [string, number][]; paths: Record<string, string> }) {
+  return (
+    <ul className="scores">
+      {scores.map(([cat, score]) => (
+        <li key={cat}>
+          <span className="name" title={paths[cat] ?? cat}>
+            {paths[cat] ?? cat}
+          </span>
+          <span className="bar">
+            <span style={{ width: `${score * 100}%` }} />
+          </span>
+          <span className="pct">{Math.round(score * 100)}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -524,6 +545,25 @@ function DecisionPanel({
           <strong>{dest.label}</strong>
         )}
       </p>
+
+      {d.status === "applied" && (
+        <div className="row panel-undo">
+          {confirm ? (
+            <>
+              <button type="button" className="danger small" onClick={undo}>
+                Confirmer l'annulation
+              </button>
+              <button type="button" className="secondary small" onClick={() => setConfirm(false)}>
+                Garder
+              </button>
+            </>
+          ) : (
+            <button type="button" className="secondary small" onClick={() => setConfirm(true)}>
+              Annuler le rangement
+            </button>
+          )}
+        </div>
+      )}
 
       {d.correctedAt && <p className="tag ok corrected">Corrigé par vous</p>}
 
@@ -591,19 +631,13 @@ function DecisionPanel({
       {scores.length > 0 && (
         <>
           <h3>Scores</h3>
-          <ul className="scores">
-            {scores.map(([cat, score]) => (
-              <li key={cat}>
-                <span className="name" title={d.categoryPaths[cat] ?? cat}>
-                  {d.categoryPaths[cat] ?? cat}
-                </span>
-                <span className="bar">
-                  <span style={{ width: `${score * 100}%` }} />
-                </span>
-                <span className="pct">{Math.round(score * 100)}</span>
-              </li>
-            ))}
-          </ul>
+          <ScoreList scores={scores.slice(0, SCORES_SHOWN)} paths={d.categoryPaths} />
+          {scores.length > SCORES_SHOWN && (
+            <details className="more-scores">
+              <summary>{count(scores.length - SCORES_SHOWN, "autre Catégorie", "autres Catégories")}</summary>
+              <ScoreList scores={scores.slice(SCORES_SHOWN)} paths={d.categoryPaths} />
+            </details>
+          )}
         </>
       )}
 
@@ -611,25 +645,6 @@ function DecisionPanel({
         Version {d.profileVersion} du Profil · {d.model ?? "—"} · {d.durationMs} ms ·{" "}
         {STATUS_LABELS[d.status] ?? d.status}
       </p>
-
-      {d.status === "applied" && (
-        <div className="row">
-          {confirm ? (
-            <>
-              <button type="button" className="danger" onClick={undo}>
-                Confirmer l'annulation
-              </button>
-              <button type="button" className="secondary" onClick={() => setConfirm(false)}>
-                Garder
-              </button>
-            </>
-          ) : (
-            <button type="button" className="secondary" onClick={() => setConfirm(true)}>
-              Annuler le rangement
-            </button>
-          )}
-        </div>
-      )}
 
       {(d.prompt.system || d.prompt.user) && (
         <details className="prompt-details">

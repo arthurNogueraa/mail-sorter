@@ -182,11 +182,11 @@ export function RotateKey({ totp, desktop = false }: { totp: boolean; desktop?: 
     );
   }
   return (
-    <form aria-label="Clé maîtresse" onSubmit={submit}>
-      <h3>Clé maîtresse</h3>
-      <p className="muted small">
-        Renouvelez la clé si le fichier de clé a pu être copié. Pensez ensuite à refaire vos sauvegardes du
-        volume.
+    <form aria-label="Clé maîtresse" className="setting-form" onSubmit={submit}>
+      <h2>Renouveler la clé maîtresse</h2>
+      <p className="muted">
+        À faire si la clé a pu être copiée : tous les secrets sont chiffrés à nouveau avec une clé neuve.
+        Refaites ensuite une sauvegarde complète.
       </p>
       <Reauth totp={totp} desktop={desktop} />
       <button type="submit" className="secondary">

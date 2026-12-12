@@ -886,7 +886,7 @@ form.row > label {
 }
 .models li {
   display: flex;
-  gap: 10px;
+  gap: 12px;
   align-items: center;
   flex-wrap: wrap;
 }
@@ -1327,16 +1327,15 @@ form.row > label {
   background: var(--err);
   color: #fff;
 }
+/* Confiance : score de la Catégorie la plus probable, en chiffres ; en orange quand le tri a hésité. */
 .conf {
-  height: 4px;
-  border-radius: 2px;
-  background: var(--raise);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  text-align: right;
 }
-.conf span {
-  display: block;
-  height: 100%;
-  border-radius: 2px;
-  background: var(--muted);
+.conf.low {
+  color: var(--warn);
 }
 .empty-list {
   padding: 24px;
@@ -1347,20 +1346,35 @@ form.row > label {
   padding: 8px 12px;
   font-size: 0.78rem;
 }
+/* Détail d'un email : défile dans sa colonne ; un fondu en bas signale la suite, et le retrait du bas
+   laisse le dernier élément entièrement visible une fois arrivé au bout. */
 .decision-panel {
   position: sticky;
   top: 16px;
   max-height: calc(100vh - 80px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  padding: 18px;
+  padding: 20px 20px 32px;
   display: grid;
   align-content: start;
-  gap: 6px;
+  gap: 8px;
   min-height: 200px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+}
+.panel-undo {
+  margin-top: 2px;
+}
+.more-scores summary {
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.more-scores[open] summary {
+  margin-bottom: 8px;
 }
 .decision-panel h2 {
   margin: 0;
@@ -2931,5 +2945,187 @@ details > :not(summary) {
   .assistant-hint {
     flex-direction: column;
     align-items: flex-start;
+  }
+}
+
+/* Fournisseurs : en-tête (nom, type, actions), alerte en ligne, faits clés, puis sections séparées par un
+   filet (modèles, prix). Les rangées de modèles et de prix ont toutes la même hauteur. */
+.provider-card {
+  gap: 20px;
+}
+.provider-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.provider-head h2 {
+  margin: 0;
+}
+.provider-head p {
+  margin: 2px 0 0;
+}
+.inline-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 12px 10px 32px;
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--raise);
+  font-size: 13px;
+}
+.inline-alert::before {
+  content: "";
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+.provider-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px 24px;
+  margin: 0;
+}
+.provider-facts dt {
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.provider-facts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.provider-facts progress.budget {
+  margin-top: 8px;
+  max-width: 240px;
+}
+.warn-text {
+  color: var(--warn);
+}
+.provider-section {
+  display: grid;
+  gap: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.provider-section h3 {
+  margin: 0;
+}
+.provider-section p {
+  margin: 0;
+}
+.provider-section .models li {
+  min-height: 40px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+}
+.provider-section .models li:last-child {
+  border-bottom: 0;
+}
+.model-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.provider-section form.row {
+  margin-top: 4px;
+}
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Coûts du mois : un chiffre, puis des tableaux compacts alignés sur une grille. */
+.month-costs h2 {
+  display: grid;
+  gap: 4px;
+}
+.muted-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.figure {
+  font-size: 28px;
+  line-height: 32px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+.cost-tables {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.cost-tables .journal th,
+.cost-tables .journal td {
+  padding: 8px 12px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.cost-tables .journal td:first-child {
+  white-space: normal;
+  width: 100%;
+}
+.cost-tables .journal th {
+  font-size: 12px;
+  font-weight: 500;
+}
+.journal .num {
+  text-align: right;
+}
+
+/* Réglages : faits en deux colonnes (intitulé discret, explication) et formulaires d'action en grille. */
+.setting-facts {
+  display: grid;
+  gap: 0;
+  margin: 0;
+}
+.setting-facts > div {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.setting-facts > div:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.setting-facts dt {
+  font-size: 13px;
+  color: var(--muted);
+}
+.setting-facts dd {
+  margin: 0;
+}
+.setting-form {
+  display: grid;
+  gap: 12px;
+}
+.setting-form h2,
+.setting-form p {
+  margin: 0;
+}
+.setting-form > button {
+  justify-self: start;
+}
+@media (max-width: 640px) {
+  .setting-facts > div {
+    grid-template-columns: 1fr;
+    gap: 4px;
   }
 }

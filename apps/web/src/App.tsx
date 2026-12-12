@@ -371,26 +371,36 @@ function Security({ status, onChange }: { status: AuthStatus; onChange: () => vo
   }
 
   return (
-    <section className="card wide">
-      <h2>Sécurité</h2>
-      {status.desktop ? (
-        <p className="muted">
-          Dans l'application installée, l'accès est protégé par votre session du système : pas de compte ni de
-          double authentification. La clé maîtresse est rangée dans le trousseau du système.
-        </p>
-      ) : (
-        <SecurityAccount
-          status={status}
-          pending={pending}
-          setPending={setPending}
-          confirm={confirm}
-          disable={disable}
-        />
-      )}
+    <>
+      <section className="card wide" aria-label="Accès">
+        <h2>Accès</h2>
+        {status.desktop ? (
+          <dl className="setting-facts">
+            <div>
+              <dt>Ouverture de l'application</dt>
+              <dd>Protégée par votre session du système : ni compte ni double authentification à gérer.</dd>
+            </div>
+            <div>
+              <dt>Clé maîtresse</dt>
+              <dd>Rangée dans le trousseau du système ; elle chiffre mots de passe et clés d'API.</dd>
+            </div>
+          </dl>
+        ) : (
+          <SecurityAccount
+            status={status}
+            pending={pending}
+            setPending={setPending}
+            confirm={confirm}
+            disable={disable}
+          />
+        )}
+        {message && <p role="status">{message}</p>}
+      </section>
       {!status.desktop && <ProxySetting trustProxy={trustProxy} toggleProxy={toggleProxy} />}
-      <RotateKey totp={status.totpEnabled} desktop={status.desktop} />
-      {message && <p role="status">{message}</p>}
-    </section>
+      <section className="card wide" aria-label="Renouvellement de la clé maîtresse">
+        <RotateKey totp={status.totpEnabled} desktop={status.desktop} />
+      </section>
+    </>
   );
 }
 
@@ -462,12 +472,16 @@ function ProxySetting({
   toggleProxy: (v: boolean) => Promise<void>;
 }) {
   return (
-    <>
-      <h3>Reverse proxy</h3>
+    <section className="card wide" aria-label="Reverse proxy">
+      <h2>Reverse proxy</h2>
       <label className="check">
         <input type="checkbox" checked={trustProxy} onChange={(e) => void toggleProxy(e.target.checked)} />
-        Faire confiance aux en-têtes X-Forwarded-* (Krino est derrière un reverse proxy HTTPS)
+        Faire confiance aux en-têtes X-Forwarded-*
       </label>
-    </>
+      <span className="field-help">
+        À cocher seulement si Krino est derrière un reverse proxy HTTPS : l'adresse IP et le HTTPS viennent
+        alors de ses en-têtes.
+      </span>
+    </section>
   );
 }

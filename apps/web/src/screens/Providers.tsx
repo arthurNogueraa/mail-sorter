@@ -215,7 +215,7 @@ function ProviderCard({
   const loadModels = useCallback(async () => {
     const r = await api<ModelOption[] | { error: string }>("GET", `/api/providers/${provider.id}/models`);
     setModels(Array.isArray(r.data) ? r.data : []);
-    if (!Array.isArray(r.data)) setMessage(r.data.error);
+    if (!Array.isArray(r.data) && r.status !== 409) setMessage(r.data.error);
   }, [provider.id]);
   useEffect(() => {
     void loadModels();
@@ -242,78 +242,126 @@ function ProviderCard({
     onDeleted();
   }
 
+  const needsKey = provider.apiKey.status === "needs-reentry";
+  const budget = provider.budget;
+  const used = budget.monthly ? Math.min(1, budget.spent / budget.monthly) : null;
   return (
-    <section className="card wide" aria-label={provider.name}>
-      <div className="row between">
-        <h2>{provider.name}</h2>
+    <section className="card wide provider-card" aria-label={provider.name}>
+      <header className="provider-head">
+        <div>
+          <h2>{provider.name}</h2>
+          <p className="muted small">
+            {provider.kind === "anthropic"
+              ? "Anthropic"
+              : provider.kind === "openrouter-decisions"
+                ? "OpenRouter, modèles de décision"
+                : "OpenAI-compatible"}{" "}
+            · {provider.baseUrl ?? "adresse par défaut"}
+          </p>
+        </div>
         <div className="row">
-          <button type="button" className="secondary" onClick={onEdit}>
+          <button type="button" className="secondary small" onClick={onEdit}>
             Modifier
           </button>
           {confirmDelete ? (
-            <button type="button" className="danger" onClick={remove}>
-              Confirmer la suppression
-            </button>
+            <>
+              <button type="button" className="danger small" onClick={remove}>
+                Confirmer la suppression
+              </button>
+              <button type="button" className="secondary small" onClick={() => setConfirmDelete(false)}>
+                Garder
+              </button>
+            </>
           ) : (
-            <button type="button" className="secondary" onClick={() => setConfirmDelete(true)}>
+            <button type="button" className="secondary small" onClick={() => setConfirmDelete(true)}>
               Supprimer
             </button>
           )}
         </div>
-      </div>
-      <p className="muted">
-        {provider.kind === "anthropic" ? "Anthropic" : "OpenAI-compatible"} ·{" "}
-        {provider.baseUrl ?? "adresse par défaut"} · clé <code>{provider.apiKey.masked || "absente"}</code>
-        {provider.apiKey.status === "needs-reentry" && <strong className="error"> à ressaisir</strong>}
-      </p>
-      <section aria-label="Budget">
-        <p>
-          Ce mois : {dollars(provider.budget.spent)}
-          {provider.budget.monthly !== null && <> sur un budget de {dollars(provider.budget.monthly)}</>}
-          {provider.budget.state === "warning" && (
-            <strong className="error"> · 80 % du budget atteint</strong>
+      </header>
+
+      {needsKey && (
+        <div className="inline-alert" role="alert">
+          <span>
+            La clé d'API doit être ressaisie : la clé qui protège les secrets a été remplacée. Les tris qui
+            utilisent ce Fournisseur sont en pause.
+          </span>
+          <button type="button" className="small" onClick={onEdit}>
+            Ressaisir la clé
+          </button>
+        </div>
+      )}
+
+      <dl className="provider-facts">
+        <div>
+          <dt>Clé d'API</dt>
+          <dd>
+            <code>{provider.apiKey.masked || "absente"}</code>
+          </dd>
+        </div>
+        <div aria-label="Budget">
+          <dt>Ce mois</dt>
+          <dd>
+            <span className="sr-only">Ce mois : </span>
+            {dollars(budget.spent)}
+            {budget.monthly !== null && (
+              <span className="muted"> sur un budget de {dollars(budget.monthly)}</span>
+            )}
+            {budget.state === "warning" && <span className="warn-text"> · 80 % du budget atteint</span>}
+            {budget.state === "exceeded" && (
+              <span className="error"> · budget atteint, Passages suspendus</span>
+            )}
+          </dd>
+          {used !== null && (
+            <progress className={`thin budget ${budget.state}`} max={1} value={used} aria-hidden="true" />
           )}
-          {provider.budget.state === "exceeded" && (
-            <strong className="error"> · budget atteint, Passages suspendus</strong>
-          )}
-        </p>
-      </section>
-      <h3>Modèles de décision</h3>
-      {models === null ? (
-        <p className="muted">Chargement des modèles…</p>
-      ) : models.length === 0 ? (
-        <p className="muted">Aucun modèle de décision proposé par ce Fournisseur.</p>
-      ) : (
-        <ul className="models" aria-label="Modèles">
-          {models.map((m) => (
-            <li key={m.id}>
-              {m.name ? <strong>{modelLabel(m)}</strong> : null}
-              <code>{m.id}</code>
-              <span className={m.selectable ? "tag ok" : "tag"}>
-                {m.selectable ? "choisissable" : "à tester"}
-              </span>
-              <button
-                type="button"
-                className="secondary small"
-                aria-label={`Tester ${m.id}`}
-                onClick={() => test(m.id)}
-              >
-                Tester
-              </button>
-              {!m.selectable && (
+        </div>
+      </dl>
+
+      <section className="provider-section" aria-label="Modèles de décision">
+        <h3>Modèles de décision</h3>
+        {models === null ? (
+          <Skeleton rows={2} label="Chargement des modèles…" />
+        ) : models.length === 0 ? (
+          <p className="muted small">
+            {needsKey
+              ? "La liste des modèles revient une fois la clé ressaisie."
+              : "Aucun modèle de décision proposé par ce Fournisseur."}
+          </p>
+        ) : (
+          <ul className="models" aria-label="Modèles">
+            {models.map((m) => (
+              <li key={m.id}>
+                <span className="model-name">
+                  {m.name ? <strong>{modelLabel(m)}</strong> : null}
+                  <code>{m.id}</code>
+                </span>
+                <span className={`pill ${m.selectable ? "ok" : ""}`}>
+                  {m.selectable ? "choisissable" : "à tester"}
+                </span>
                 <button
                   type="button"
-                  className="small"
-                  aria-label={`Valider ${m.id}`}
-                  onClick={() => validate(m.id)}
+                  className="secondary small"
+                  aria-label={`Tester ${m.id}`}
+                  onClick={() => test(m.id)}
                 >
-                  Valider
+                  Tester
                 </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+                {!m.selectable && (
+                  <button
+                    type="button"
+                    className="small"
+                    aria-label={`Valider ${m.id}`}
+                    onClick={() => validate(m.id)}
+                  >
+                    Valider
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
       <PricesEditor providerId={provider.id} models={(models ?? []).map((m) => m.id)} />
       {message && (
         <p role="status" className="status-line">

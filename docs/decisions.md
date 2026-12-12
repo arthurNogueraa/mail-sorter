@@ -308,3 +308,5 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | Liste déroulante, cases à cocher et radios dessinées dans la charte | Les contrôles natifs n'ont ni la même hauteur ni le même rendu selon le système ; dessinés, ils suivent les thèmes clair et sombre. |
 | États et bannières : surface neutre + pastille de couleur | Les fonds jaunes et rouges empilés criaient ; la couleur ne porte plus que le sens. |
 | Secret à ressaisir : réponse 409 avec un message clair, gestionnaire d'erreurs global | Une clé maîtresse perdue est un état connu, pas une panne : l'utilisateur doit savoir quoi ressaisir. Les autres erreurs inattendues répondent en JSON. |
+| Confiance dans la liste de l'Activité en pourcentage, en orange sous le seuil | Une barre presque pleine partout ne distinguait rien ; un chiffre se compare d'un coup d'œil, la couleur ne marque que l'hésitation. |
+| Détail d'un email : l'annulation sous la destination, 4 scores puis le reste replié, fondu de défilement | L'action suit l'information qu'elle corrige ; la liste complète des scores repoussait tout le reste hors de vue. |

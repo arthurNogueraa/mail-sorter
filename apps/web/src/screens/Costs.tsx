@@ -23,16 +23,16 @@ function CostTable({ title, lines }: { title: string; lines: CostLine[] }) {
       <thead>
         <tr>
           <th>{title}</th>
-          <th>Appels</th>
-          <th>Coût</th>
+          <th className="num">Appels</th>
+          <th className="num">Coût</th>
         </tr>
       </thead>
       <tbody>
         {lines.map((l) => (
           <tr key={l.key}>
             <td>{l.label}</td>
-            <td>{l.calls}</td>
-            <td>{dollars(l.cost)}</td>
+            <td className="num">{l.calls}</td>
+            <td className="num">{dollars(l.cost)}</td>
           </tr>
         ))}
       </tbody>
@@ -47,15 +47,19 @@ export function MonthCosts() {
   }, []);
   if (!costs) return null;
   return (
-    <section className="card wide" aria-label="Coûts du mois">
-      <h2>Coût du mois : {dollars(costs.total)}</h2>
+    <section className="card wide month-costs" aria-label="Coûts du mois">
+      <h2>
+        <span className="muted-label">Coût du mois</span>
+        <span className="sr-only"> : </span>
+        <span className="figure">{dollars(costs.total)}</span>
+      </h2>
       {costs.unpricedCalls > 0 && (
         <p className="muted small">
           {count(costs.unpricedCalls, "appel sans prix", "appels sans prix")} : renseignez les prix des
           modèles ci-dessous.
         </p>
       )}
-      <div className="cards">
+      <div className="cost-tables">
         <CostTable title="Par Fournisseur" lines={costs.byProvider} />
         <CostTable title="Par Boîte" lines={costs.byMailbox} />
         <CostTable title="Par Profil" lines={costs.byProfile} />
