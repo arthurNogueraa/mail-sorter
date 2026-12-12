@@ -89,7 +89,9 @@ test("Premiers pas : Boîte, modèle de langage, règles depuis un modèle, aper
 
   await page.goto(`${app.baseURL}/#/boites`);
   const card = page.getByRole("region", { name: "Perso" });
-  await expect(card.getByRole("checkbox", { name: "Mode simulation" })).toBeChecked();
+  await expect(
+    card.getByRole("group", { name: "Mode de tri" }).getByRole("button", { name: "Simulation" }),
+  ).toHaveAttribute("aria-pressed", "true");
   await expect(card.getByLabel("Profil actif").locator("option:checked")).toHaveText("Mixte");
   await expect(card).toContainText("Simulation");
 });

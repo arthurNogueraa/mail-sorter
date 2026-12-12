@@ -33,9 +33,9 @@ test("sortie du Mode simulation : l'UI propose les décisions encore valables, o
 
   await page.goto(`${app.baseURL}/#/boites`);
   const card = page.getByRole("region", { name: "Perso" });
-  const simulation = card.getByRole("checkbox", { name: "Mode simulation" });
-  await expect(simulation).toBeChecked();
-  await simulation.uncheck();
+  const modes = card.getByRole("group", { name: "Mode de tri" });
+  await expect(modes.getByRole("button", { name: "Simulation" })).toHaveAttribute("aria-pressed", "true");
+  await modes.getByRole("button", { name: "Automatique" }).click();
 
   const proposal = page.getByRole("region", { name: "Décisions simulées à appliquer" });
   await expect(proposal.getByRole("checkbox")).toHaveCount(2);
@@ -44,6 +44,7 @@ test("sortie du Mode simulation : l'UI propose les décisions encore valables, o
   await proposal.getByRole("button", { name: "Appliquer la sélection" }).click();
 
   await expect(card.getByRole("status")).toContainText("1 email rangé");
-  await expect(simulation).not.toBeChecked();
+  await expect(modes.getByRole("button", { name: "Automatique" })).toHaveAttribute("aria-pressed", "true");
+  await expect(card.getByText("Tri automatique")).toBeVisible();
   expect(await subjectsE2E(gm, "INBOX")).toEqual(["Facture février"]);
 });

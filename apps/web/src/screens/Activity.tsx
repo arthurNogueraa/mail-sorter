@@ -8,6 +8,7 @@ import { type ActionView, formatDate, STATUS_LABELS } from "../format";
 import { Icon } from "../icons";
 import { Skeleton } from "../loading";
 import { ScreenCommands } from "../shell";
+import { SORT_MODE_LABELS, type SortMode } from "../sort-modes";
 import { useToast } from "../toast";
 import { AddToDataset } from "./Bench";
 import { type Costs, dollars } from "./Costs";
@@ -39,7 +40,7 @@ type Dashboard = {
     id: number;
     name: string;
     profile: { id: number; name: string } | null;
-    mode: "simulation" | "réel";
+    mode: SortMode;
     nextRunAt: string | null;
     alerts: string[];
   }[];
@@ -260,7 +261,7 @@ export function ActivityScreen() {
             {mailboxes.map((m) => (
               <li key={m.id} aria-label={m.name} className={m.alerts.length ? "warn" : ""}>
                 <strong>{m.name}</strong>
-                <span>{m.mode === "simulation" ? "Mode simulation" : "Mode réel"}</span>
+                <span>{SORT_MODE_LABELS[m.mode]}</span>
                 <span>Profil : {m.profile?.name ?? "aucun"}</span>
                 {m.alerts.map((a) => (
                   <span key={a} className="alert-text">

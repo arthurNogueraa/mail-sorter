@@ -39,7 +39,7 @@ test("Activité : résumé, Boîtes, filtres, recherche, clavier, Pourquoi, annu
   await page.reload();
   await expect(page.getByTestId("today-summary")).toContainText("2 rangés");
   const pill = page.getByRole("list", { name: "Boîtes" }).getByRole("listitem", { name: "Perso" });
-  await expect(pill).toContainText("Mode réel");
+  await expect(pill).toContainText("Automatique");
   await expect(pill).toContainText("Profil : Tri");
 
   // Liste : la plus récente est choisie d'emblée ; j descend d'une ligne.

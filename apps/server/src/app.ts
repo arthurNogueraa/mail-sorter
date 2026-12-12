@@ -100,6 +100,7 @@ const mailboxInput = z.object({
     })
     .optional(),
   simulation: z.boolean().optional(),
+  mode: z.enum(["simulation", "review", "auto"]).optional(),
 });
 
 /** Application HTTP seule (tests) : voir `createServer` pour récupérer aussi le planificateur. */
@@ -461,7 +462,7 @@ export function createServer({
   });
   app.post("/api/mailboxes/:id/activate", async (c) => {
     const r = await passages.activate(Number(c.req.param("id")));
-    return r.ok ? c.json({ simulation: r.simulation }) : c.json({ error: r.error }, r.status);
+    return r.ok ? c.json({ simulation: r.simulation, mode: r.mode }) : c.json({ error: r.error }, r.status);
   });
   // « Trier maintenant » : tâche de fond (l'interface suit la progression et peut l'arrêter). Même file que
   // la Planification : jamais deux Passages simultanés sur une Boîte.

@@ -2244,3 +2244,56 @@ button[aria-busy="true"] {
 .active-tasks .task-progress {
   font-size: 0.8rem;
 }
+
+/* Modes de tri (ticket 05). */
+.mode-cards {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+}
+.mode-card {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.mode-card input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.mode-card strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mode-card.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.mode-card:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.frequency {
+  display: grid;
+  gap: 6px;
+}
+.facts > .span2 {
+  grid-column: span 2;
+}
+@media (max-width: 640px) {
+  .facts > .span2 {
+    grid-column: auto;
+  }
+}

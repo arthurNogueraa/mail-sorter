@@ -15,7 +15,11 @@ export async function runMailboxesCli(
       if (!r.ok) return fail(r.error);
       console.log(
         `Boîte ${action.mailboxId} activée : seuls les emails arrivés à partir de maintenant seront examinés` +
-          (r.simulation ? " (Mode simulation : rien ne sera déplacé)." : "."),
+          (r.mode === "simulation"
+            ? " (Mode simulation : rien ne sera déplacé)."
+            : r.mode === "review"
+              ? " (Avec validation : chaque déplacement attendra votre accord)."
+              : " (Automatique : les emails seront rangés sans validation)."),
       );
       return 0;
     }

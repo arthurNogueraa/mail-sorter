@@ -46,6 +46,8 @@ export type PassageContext = {
   summary: PassageSummary;
   /** Progression et arrêt à la demande (Passage lancé depuis l'interface). */
   control: TaskControl;
+  /** Statut d'une décision non appliquée : « simulated » (simulation) ou « proposed » (Avec validation). */
+  unapplied: "simulated" | "proposed";
 };
 export type PassageResult =
   | { ok: true; summary: PassageSummary }
@@ -64,6 +66,7 @@ export type MailboxRow = {
   active: number;
   passage_limit: number;
   simulation: number;
+  mode: "simulation" | "review" | "auto";
   paused_reason: string | null;
 };
 type Deps = {
@@ -95,7 +98,7 @@ export class PassageService {
     return this.deps.db
       .query<MailboxRow, [number]>(
         `SELECT id, host, port, security, username, pinned_fingerprint, watched_folders, root_folder, profile_id,
-                active, passage_limit, simulation, paused_reason FROM mailboxes WHERE id = ?`,
+                active, passage_limit, simulation, mode, paused_reason FROM mailboxes WHERE id = ?`,
       )
       .get(id);
   }
@@ -137,7 +140,10 @@ export class PassageService {
   /** Fixe le point de départ : seuls les emails arrivés ensuite seront examinés. */
   async activate(
     id: number,
-  ): Promise<{ ok: true; simulation: boolean } | { ok: false; status: 404 | 502; error: string }> {
+  ): Promise<
+    | { ok: true; simulation: boolean; mode: MailboxRow["mode"] }
+    | { ok: false; status: 404 | 502; error: string }
+  > {
     const m = this.row(id);
     if (!m) return { ok: false, status: 404, error: "Boîte introuvable." };
     const opened = await this.open(m);
@@ -156,10 +162,8 @@ export class PassageService {
     } finally {
       await client.logout();
     }
-    const sim = this.deps.db
-      .query<{ s: number }, [number]>("SELECT simulation AS s FROM mailboxes WHERE id = ?")
-      .get(id);
-    return { ok: true, simulation: Boolean(sim?.s) };
+    const mode = this.row(id)?.mode ?? "simulation";
+    return { ok: true, simulation: mode !== "auto", mode };
   }
 
   /** Échec passager (surcharge, réseau) : attente croissante, puis pause après 5 échecs consécutifs. */
@@ -237,6 +241,7 @@ export class PassageService {
       profile,
       rootFolder: m.root_folder,
       delimiter: null,
+      unapplied: "simulated",
       control,
       summary: {
         examined: 0,
@@ -250,8 +255,9 @@ export class PassageService {
       },
     };
     try {
-      // Hors simulation, les Actions sont appliquées : il faut le séparateur de dossiers de la Boîte.
-      ctx.delimiter = m.simulation ? null : await folderDelimiter(client);
+      // Mode automatique, rien n'est appliqué (simulation, ou proposition à valider).
+      ctx.delimiter = m.mode === "auto" ? await folderDelimiter(client) : null;
+      ctx.unapplied = m.mode === "review" ? "proposed" : "simulated";
       await work(ctx, m);
     } catch (e) {
       // Coupure IMAP en cours de session : erreur passagère.
@@ -272,7 +278,7 @@ export class PassageService {
 
   /** Simulation active pour la Boîte ? */
   isSimulation(id: number): boolean {
-    return Boolean(this.row(id)?.simulation);
+    return this.row(id)?.mode !== "auto";
   }
 
   /** Réessai des emails en échec définitif (au plus 3 réessais, puis abandon). */
@@ -448,7 +454,7 @@ export class PassageService {
       action && ctx.delimiter !== null
         ? await applyInSelectedFolder(client, { uid, emailKey: key, action, delimiter: ctx.delimiter })
         : null;
-    const status = !r.ok ? "failed" : (outcome?.status ?? "simulated");
+    const status = !r.ok ? "failed" : (outcome?.status ?? ctx.unapplied);
     const attempts = (retry?.attempts ?? 0) + 1;
     const abandoned = !r.ok && attempts >= MAX_ATTEMPTS;
     const base = [

@@ -3,6 +3,7 @@ import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { api, listOf } from "../api";
 import { BusyButton, LoadingPanel, TaskProgress } from "../loading";
 import { modelLabel } from "../model-label";
+import { SORT_MODE_HELP, SORT_MODE_LABELS, SORT_MODES, type SortMode } from "../sort-modes";
 import { followTask, type TaskView } from "../tasks";
 import { MailboxForm } from "./Mailboxes";
 import { ProviderForm } from "./Providers";
@@ -134,9 +135,9 @@ export function OnboardingScreen({ onChange }: { onChange: () => void }) {
             <section className="card wide done-card" aria-label="Terminé">
               <h2>C'est prêt</h2>
               <p>
-                Votre Boîte est triée en Mode simulation : les décisions apparaissent dans l'Activité sans
-                qu'aucun email ne soit déplacé. Corrigez ce qui ne va pas, puis quittez le Mode simulation
-                depuis l'écran Boîtes quand le tri vous convient.
+                Votre Boîte est activée : chaque décision apparaît dans l'Activité avec sa raison. Corrigez ce
+                qui ne va pas ; le mode de tri (Simulation, Avec validation, Automatique) se change à tout
+                moment depuis l'écran Boîtes.
               </p>
               <div className="row">
                 <button
@@ -298,6 +299,7 @@ function ActivationStep({ onDone }: { onDone: () => void }) {
   const [task, setTask] = useState<TaskView | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState<SortMode>("simulation");
   useEffect(() => {
     void api<MailboxLite[]>("GET", "/api/mailboxes").then((r) => {
       const data = listOf<MailboxLite>(r.data);
@@ -331,8 +333,8 @@ function ActivationStep({ onDone }: { onDone: () => void }) {
     e.preventDefault();
     if (!mailboxId || !profileId) return;
     setBusy(true);
-    // Toujours en Mode simulation d'abord : rien n'est déplacé tant que l'admin n'a pas vu les décisions.
-    await api("PATCH", `/api/mailboxes/${mailboxId}`, { profileId, simulation: true });
+    // Simulation proposée par défaut : rien n'est déplacé tant que l'utilisateur n'a pas vu les décisions.
+    await api("PATCH", `/api/mailboxes/${mailboxId}`, { profileId, mode });
     const r = await api<{ error?: string }>("POST", `/api/mailboxes/${mailboxId}/activate`);
     setBusy(false);
     if (r.status !== 200) return setError(r.data.error ?? "Activation impossible.");
@@ -418,6 +420,18 @@ function ActivationStep({ onDone }: { onDone: () => void }) {
         )}
       </section>
 
+      <fieldset className="mode-cards" aria-label="Mode de tri">
+        {SORT_MODES.map((m) => (
+          <label key={m} className={mode === m ? "mode-card selected" : "mode-card"}>
+            <input type="radio" name="mode" value={m} checked={mode === m} onChange={() => setMode(m)} />
+            <strong>
+              {SORT_MODE_LABELS[m]}
+              {m === "simulation" && <span className="pill sim">Conseillé pour commencer</span>}
+            </strong>
+            <span className="muted small">{SORT_MODE_HELP[m]}</span>
+          </label>
+        ))}
+      </fieldset>
       <p className="muted small">
         L'activation examine les emails qui arrivent à partir de maintenant. L'historique se traite plus tard,
         avec un Rattrapage depuis l'écran Boîtes.
@@ -428,7 +442,11 @@ function ActivationStep({ onDone }: { onDone: () => void }) {
         </p>
       )}
       <button type="submit" disabled={busy}>
-        Activer en Mode simulation
+        {mode === "simulation"
+          ? "Activer en Mode simulation"
+          : mode === "review"
+            ? "Activer avec validation"
+            : "Activer le tri automatique"}
       </button>
     </form>
   );

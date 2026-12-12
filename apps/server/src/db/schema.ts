@@ -73,8 +73,18 @@ export const mailboxes = sqliteTable("mailboxes", {
   profileId: integer("profile_id").references((): AnySQLiteColumn => profiles.id, { onDelete: "set null" }),
   /** Activée : un point de départ est fixé, les Passages peuvent tourner. */
   active: integer("active", { mode: "boolean" }).notNull().default(false),
-  /** Mode simulation : les décisions sont journalisées sans Action. */
+  /**
+   * Obsolète depuis `mode`, tenu à jour (vrai sauf en mode automatique) pour qu'une base ramenée à une
+   * version précédente ne déplace rien sans accord.
+   */
   simulation: integer("simulation", { mode: "boolean" }).notNull().default(true),
+  /**
+   * Mode de tri : « simulation » (rien ne bouge), « review » (Avec validation : les déplacements attendent
+   * l'accord de l'utilisateur), « auto » (Automatique : les déplacements se font sans validation).
+   */
+  mode: text("mode", { enum: ["simulation", "review", "auto"] })
+    .notNull()
+    .default("simulation"),
   /** Nombre maximal d'emails traités par Passage. */
   passageLimit: integer("passage_limit").notNull().default(50),
   /** Planification (expression cron), évaluée dans le fuseau de l'application. */
@@ -153,7 +163,7 @@ export const decisions = sqliteTable("decisions", {
   profileId: integer("profile_id").notNull(),
   profileVersion: integer("profile_version").notNull(),
   status: text("status", {
-    enum: ["simulated", "applied", "kept", "moved_by_user", "failed", "undone"],
+    enum: ["simulated", "proposed", "applied", "kept", "moved_by_user", "failed", "undone", "rejected"],
   }).notNull(),
   retained: text("retained").notNull().default("[]"),
   scores: text("scores").notNull().default("{}"),

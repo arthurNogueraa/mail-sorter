@@ -1,11 +1,13 @@
 import { count } from "@mail-sorter/core";
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useContext, useEffect, useState } from "react";
 import { api, listOf } from "../api";
 import { buildFolderTree, type FlatFolder, type FolderNode } from "../folder-tree";
 import { formatDate } from "../format";
 import { Icon } from "../icons";
 import { imapPresetFor } from "../imap-presets";
 import { BusyButton, Skeleton, TaskProgress } from "../loading";
+import { ScreenCommands } from "../shell";
+import { FREQUENCIES, SORT_MODE_HELP, SORT_MODE_LABELS, SORT_MODES, type SortMode } from "../sort-modes";
 import { cancelTask, followTask, type TaskView } from "../tasks";
 import { BackfillPanel } from "./Backfill";
 
@@ -21,6 +23,8 @@ type Mailbox = {
   rootFolder: string | null;
   profile: { id: number; name: string } | null;
   simulation: boolean;
+  mode: SortMode;
+  schedule: string;
   active: boolean;
   password: { status: string; masked: string };
   state: { status: "active" } | { status: "paused"; reason: string };
@@ -48,6 +52,21 @@ export function Mailboxes() {
   useEffect(() => {
     void load();
   }, [load]);
+  // Palette ⌘K : changer le mode de chaque Boîte sans passer par sa carte.
+  const setCommands = useContext(ScreenCommands);
+  useEffect(() => {
+    setCommands(
+      (mailboxes ?? []).flatMap((m) =>
+        SORT_MODES.filter((mode) => mode !== m.mode).map((mode) => ({
+          id: `mode-${m.id}-${mode}`,
+          label: `${m.name} : passer en ${SORT_MODE_LABELS[mode]}`,
+          hint: "Mode de tri",
+          run: () => void api("PATCH", `/api/mailboxes/${m.id}`, { mode }).then(load),
+        })),
+      ),
+    );
+    return () => setCommands([]);
+  }, [mailboxes, load, setCommands]);
 
   return (
     <>
@@ -379,12 +398,13 @@ function FolderItem({
 }
 
 /** État d'une Boîte en un mot, du plus bloquant au plus normal. */
-function mailboxState(m: Mailbox, simulation: boolean, hasProfile: boolean): { tone: string; label: string } {
+function mailboxState(m: Mailbox, mode: SortMode, hasProfile: boolean): { tone: string; label: string } {
   if (m.state.status === "paused") return { tone: "warn", label: `En pause : ${m.state.reason}` };
   if (!hasProfile) return { tone: "warn", label: "Sans Profil" };
   if (!m.active) return { tone: "off", label: "Non activée" };
-  if (simulation) return { tone: "sim", label: "Simulation" };
-  return { tone: "ok", label: "Tri actif" };
+  if (mode === "simulation") return { tone: "sim", label: "Simulation" };
+  if (mode === "review") return { tone: "sim", label: "Avec validation" };
+  return { tone: "ok", label: "Tri automatique" };
 }
 
 function MailboxCard({
@@ -416,15 +436,23 @@ function MailboxCard({
     setProfile(r.data.profile);
   }
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [simulation, setSimulation] = useState(mailbox.simulation);
+  const [mode, setMode] = useState<SortMode>(mailbox.mode);
+  const [schedule, setSchedule] = useState(mailbox.schedule);
   const [pending, setPending] = useState<SimulatedItem[] | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
 
-  async function toggleSimulation(on: boolean) {
-    setSimulation(on);
-    const r = await api<Mailbox>("PATCH", `/api/mailboxes/${mailbox.id}`, { simulation: on });
-    setSimulation(r.data.simulation);
-    if (on) return setPending(null);
+  async function chooseMode(next: SortMode) {
+    const before = mode;
+    setMode(next);
+    const r = await api<Mailbox & { error?: string }>("PATCH", `/api/mailboxes/${mailbox.id}`, {
+      mode: next,
+    });
+    if (r.status !== 200) {
+      setMode(before);
+      return setMessage(r.data.error ?? "Changement de mode impossible.");
+    }
+    setMode(r.data.mode);
+    if (next === "simulation" || before !== "simulation") return setPending(null);
     // En quittant la simulation, proposer d'appliquer les décisions simulées encore valables.
     setMessage("Recherche des décisions simulées…");
     const list = await api<SimulatedItem[]>("GET", `/api/mailboxes/${mailbox.id}/simulated`);
@@ -479,7 +507,19 @@ function MailboxCard({
     await api("DELETE", `/api/mailboxes/${mailbox.id}`);
     onChanged();
   }
-  const state = mailboxState(mailbox, simulation, Boolean(profile));
+  async function chooseSchedule(cron: string) {
+    const before = schedule;
+    setSchedule(cron);
+    const r = await api<Mailbox & { error?: string }>("PATCH", `/api/mailboxes/${mailbox.id}`, {
+      schedule: cron,
+    });
+    if (r.status !== 200) {
+      setSchedule(before);
+      return setMessage(r.data.error ?? "Fréquence invalide.");
+    }
+    onChanged();
+  }
+  const state = mailboxState(mailbox, mode, Boolean(profile));
   return (
     <section className="card wide mailbox-card" aria-label={mailbox.name}>
       <header className="mailbox-head">
@@ -514,20 +554,23 @@ function MailboxCard({
             </select>
           </dd>
         </div>
-        <div>
-          <dt>Mode</dt>
+        <div className="span2">
+          <dt>Mode de tri</dt>
           <dd>
-            <label className="switch">
-              <input
-                type="checkbox"
-                checked={simulation}
-                onChange={(e) => void toggleSimulation(e.target.checked)}
-              />
-              Mode simulation
-            </label>
-            <span className="muted small">
-              {simulation ? "Rien n'est déplacé" : "Les emails sont rangés"}
-            </span>
+            <fieldset className="segmented" aria-label="Mode de tri">
+              {SORT_MODES.map((m) => (
+                <button key={m} type="button" aria-pressed={mode === m} onClick={() => void chooseMode(m)}>
+                  {SORT_MODE_LABELS[m]}
+                </button>
+              ))}
+            </fieldset>
+            <span className="muted small">{SORT_MODE_HELP[mode]}</span>
+          </dd>
+        </div>
+        <div>
+          <dt>Fréquence</dt>
+          <dd>
+            <FrequencyPicker value={schedule} onChange={(v) => void chooseSchedule(v)} />
           </dd>
         </div>
         <div>
@@ -548,8 +591,8 @@ function MailboxCard({
       {pending && (
         <section className="proposal" aria-label="Décisions simulées à appliquer">
           <p>
-            Vous quittez le Mode simulation. Voulez-vous appliquer les décisions prises pendant la simulation
-            ? Les emails déplacés entre-temps ne peuvent plus l'être.
+            Vous quittez la simulation. Voulez-vous appliquer les décisions prises pendant la simulation ? Les
+            emails déplacés entre-temps ne peuvent plus l'être.
           </p>
           <ul className="models">
             {pending.map((d) => (
@@ -634,5 +677,52 @@ function MailboxCard({
         )}
       </footer>
     </section>
+  );
+}
+
+/** Fréquence de tri en langage clair ; une expression cron reste possible (« Personnalisée… »). */
+function FrequencyPicker({ value, onChange }: { value: string; onChange: (cron: string) => void }) {
+  const known = FREQUENCIES.some((f) => f.cron === value.trim());
+  const [custom, setCustom] = useState(!known);
+  const [draft, setDraft] = useState(value);
+  return (
+    <div className="frequency">
+      <select
+        aria-label="Fréquence de tri"
+        value={custom ? "custom" : value}
+        onChange={(e) => {
+          if (e.target.value === "custom") return setCustom(true);
+          setCustom(false);
+          onChange(e.target.value);
+        }}
+      >
+        {FREQUENCIES.map((f) => (
+          <option key={f.cron} value={f.cron}>
+            {f.label}
+          </option>
+        ))}
+        <option value="custom">Personnalisée (cron)…</option>
+      </select>
+      {custom && (
+        <form
+          className="row"
+          onSubmit={(e) => {
+            e.preventDefault();
+            onChange(draft.trim());
+          }}
+        >
+          <input
+            aria-label="Expression cron"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder="*/15 * * * *"
+            spellCheck={false}
+          />
+          <button type="submit" className="secondary small">
+            Appliquer
+          </button>
+        </form>
+      )}
+    </div>
   );
 }

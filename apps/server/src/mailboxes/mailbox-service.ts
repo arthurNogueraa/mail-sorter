@@ -14,9 +14,14 @@ export type MailboxInput = {
   rootFolder?: string | null;
   profileId?: number | null;
   passageLimit?: number;
+  /** Ancien réglage, accepté pour compatibilité : vrai = « simulation », faux = « auto ». */
   simulation?: boolean;
+  mode?: SortMode;
   schedule?: string;
 };
+/** Mode de tri d'une Boîte (voir CONTEXT.md). */
+export type SortMode = "simulation" | "review" | "auto";
+export const SORT_MODES: readonly SortMode[] = ["simulation", "review", "auto"];
 export type MailboxState = { status: "active" } | { status: "paused"; reason: string };
 /** Vue publique d'une Boîte : jamais de mot de passe en clair. */
 export type MailboxView = Omit<
@@ -28,6 +33,7 @@ export type MailboxView = Omit<
   | "profileId"
   | "passageLimit"
   | "simulation"
+  | "mode"
   | "schedule"
 > & {
   id: number;
@@ -37,7 +43,9 @@ export type MailboxView = Omit<
   /** Échecs passagers consécutifs et fin de l'attente en cours. */
   backoff: { failures: number; until: string | null };
   active: boolean;
+  /** Vrai tant que rien n'est déplacé sans accord (modes « simulation » et « review »). */
   simulation: boolean;
+  mode: SortMode;
   passageLimit: number;
   profile: { id: number; name: string } | null;
   pinnedFingerprint: string | null;
@@ -60,6 +68,7 @@ type Row = {
   profile_id: number | null;
   active: number;
   simulation: number;
+  mode: SortMode;
   passage_limit: number;
   schedule: string;
   last_slot_at: string | null;
@@ -68,7 +77,7 @@ type Row = {
   backoff_until: string | null;
 };
 const COLUMNS =
-  "id, name, host, port, security, username, pinned_fingerprint, watched_folders, root_folder, profile_id, active, simulation, passage_limit, schedule, last_slot_at, paused_reason, transient_failures, backoff_until";
+  "id, name, host, port, security, username, pinned_fingerprint, watched_folders, root_folder, profile_id, active, simulation, mode, passage_limit, schedule, last_slot_at, paused_reason, transient_failures, backoff_until";
 export const passwordRef = (id: number) => `mailbox:${id}:password`;
 
 export class MailboxService {
@@ -103,7 +112,8 @@ export class MailboxService {
       watchedFolders: JSON.parse(r.watched_folders) as string[],
       rootFolder: r.root_folder,
       active: Boolean(r.active),
-      simulation: Boolean(r.simulation),
+      simulation: r.mode !== "auto",
+      mode: r.mode,
       passageLimit: r.passage_limit,
       schedule: r.schedule,
       backoff: { failures: r.transient_failures, until: r.backoff_until },
@@ -157,11 +167,13 @@ export class MailboxService {
   update(id: number, patch: Partial<MailboxInput>): MailboxView | null {
     const r = this.row(id);
     if (!r) return null;
+    const mode: SortMode =
+      patch.mode ?? (patch.simulation === undefined ? r.mode : patch.simulation ? "simulation" : "auto");
     this.db.transaction(() => {
       this.db.run(
         `UPDATE mailboxes SET name = ?, host = ?, port = ?, security = ?, username = ?,
            pinned_fingerprint = ?, watched_folders = ?, root_folder = ?, profile_id = ?, passage_limit = ?,
-           simulation = ?, schedule = ? WHERE id = ?`,
+           simulation = ?, mode = ?, schedule = ? WHERE id = ?`,
         [
           patch.name ?? r.name,
           patch.host ?? r.host,
@@ -173,7 +185,8 @@ export class MailboxService {
           patch.rootFolder === undefined ? r.root_folder : patch.rootFolder,
           patch.profileId === undefined ? r.profile_id : patch.profileId,
           patch.passageLimit ?? r.passage_limit,
-          patch.simulation === undefined ? r.simulation : patch.simulation ? 1 : 0,
+          mode === "auto" ? 0 : 1,
+          mode,
           patch.schedule ?? r.schedule,
           id,
         ],

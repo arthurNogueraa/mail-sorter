@@ -94,9 +94,13 @@ _À éviter_ : incertain, en attente
 Le classement, par un Profil, des derniers emails d'une Boîte avant son activation : rien n'est déplacé ni enregistré, seuls les appels au modèle ont lieu.
 _À éviter_ : prévisualisation, test à blanc
 
-**Mode simulation** :
-État d'une Boîte où les décisions sont journalisées sans qu'aucune Action ne soit exécutée.
-_À éviter_ : dry-run, test
+**Mode de tri** :
+Ce que fait une Boîte de ses décisions. **Simulation** : elles sont journalisées sans qu'aucune Action ne soit exécutée. **Avec validation** : chaque Action devient une Proposition qui attend l'accord de l'utilisateur. **Automatique** : les Actions sont exécutées sans validation, à chaque Passage planifié ; un email À vérifier reste en place.
+_À éviter_ : dry-run, test, mode réel
+
+**Proposition** :
+Une décision prise en mode Avec validation, dont l'Action n'est exécutée que si l'utilisateur l'accepte ; refusée, elle devient une Correction (« laisser en place »).
+_À éviter_ : suggestion, brouillon
 
 ## Banc d'essai
 

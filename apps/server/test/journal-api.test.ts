@@ -38,9 +38,9 @@ async function seeded() {
     [2, "Pro"],
   ] as const) {
     db.run(
-      `INSERT INTO mailboxes (id, name, host, port, security, username, created_at, profile_id, active, simulation)
-       VALUES (?, ?, 'h', 993, 'tls', 'u', 'x', 1, 1, ?)`,
-      [id, name, id === 1 ? 0 : 1],
+      `INSERT INTO mailboxes (id, name, host, port, security, username, created_at, profile_id, active, simulation, mode)
+       VALUES (?, ?, 'h', 993, 'tls', 'u', 'x', 1, 1, ?, ?)`,
+      [id, name, id === 1 ? 0 : 1, id === 1 ? "auto" : "simulation"],
     );
   }
   const insert = (d: {
@@ -199,7 +199,7 @@ describe("tableau de bord", () => {
     const res = await a.call("GET", "/api/dashboard");
     expect(res.status).toBe(200);
     expect(res.json.mailboxes.map((m: { name: string; mode: string }) => [m.name, m.mode])).toEqual([
-      ["Perso", "réel"],
+      ["Perso", "auto"],
       ["Pro", "simulation"],
     ]);
     expect(res.json.mailboxes[0]).toMatchObject({

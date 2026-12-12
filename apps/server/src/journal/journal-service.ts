@@ -197,7 +197,7 @@ export class JournalService {
         id: m.id,
         name: m.name,
         profile: m.profile,
-        mode: m.simulation ? "simulation" : "réel",
+        mode: m.mode,
         active: m.active,
         state: m.state,
         lastPassageAt: last?.at ?? null,
