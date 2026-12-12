@@ -1,5 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { type AuthStatus, api } from "./api";
+import { BrandTile, Logo } from "./brand";
 import { connection } from "./connection";
 import { Icon } from "./icons";
 import { ConnectionBanner, ErrorBoundary, useReconnectCount } from "./resilience";
@@ -105,7 +106,7 @@ function Setup({ onDone }: { onDone: () => void }) {
   return (
     <main className="center">
       <form className="card" onSubmit={submit}>
-        <span className="brand-mark" aria-hidden="true" />
+        <BrandTile />
         <h1>Bienvenue dans mail-sorter</h1>
         <p className="muted">
           Créez le compte qui protège l'accès à l'application. Le code de configuration s'affiche au démarrage
@@ -154,6 +155,7 @@ function Login({ onDone }: { onDone: () => void }) {
   return (
     <main className="center">
       <form className="card" onSubmit={submit}>
+        <BrandTile />
         <h1>Connexion</h1>
         <label>
           Mot de passe
@@ -260,7 +262,7 @@ function Home({ status, onChange }: { status: AuthStatus; onChange: () => void }
   return (
     <div className="shell" data-menu={menu ? "open" : undefined}>
       <header className="topbar">
-        <strong>mail-sorter</strong>
+        <Logo />
         <button
           type="button"
           className="secondary small menu-button"

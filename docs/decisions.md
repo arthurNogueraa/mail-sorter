@@ -271,3 +271,6 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | Le client d'API ne lève jamais d'exception (statut 0 hors ligne, `data.error` lisible) | Une exception non rattrapée laissait un bouton « en cours » bloqué ou effaçait l'écran. Un seul point de gestion pour toute l'interface. |
 | Filet d'erreur par écran + à la racine | Une erreur d'affichage n'efface que l'écran concerné ; la navigation reste disponible pour repartir. |
 | Coquille de bureau : relance automatique du serveur (5 fois en 5 min au plus) | Un serveur arrêté rendait la fenêtre blanche jusqu'au redémarrage de l'app. La limite évite une boucle sur un serveur qui ne démarre plus. |
+| Identité « Premium sombre » : signe « rabat + lignes rangées », accent champagne, sombre par défaut | Choix de l'utilisateur (ambiance premium sombre). Le champagne se distingue des accents violets ou bleus habituels et reste lisible en clair (version assombrie). |
+| Polices du système, aucune police embarquée ni téléchargée | L'app doit fonctionner hors ligne et rester légère. Le logo ne dépend d'aucune police. |
+| Thème mémorisé sur l'appareil (stockage local), pas dans les Réglages du serveur | C'est une préférence d'affichage propre à chaque écran ; un serveur Docker peut être ouvert depuis plusieurs appareils. |

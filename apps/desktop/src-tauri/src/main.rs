@@ -26,7 +26,12 @@ const POLL_EVERY: Duration = Duration::from_secs(15);
 /// Recherche d'une nouvelle version de l'app : peu après le lancement, puis toutes les 6 h.
 const UPDATE_FIRST: Duration = Duration::from_secs(60);
 const UPDATE_EVERY: Duration = Duration::from_secs(6 * 3600);
+// macOS : icône « modèle » monochrome que le système adapte au thème de la barre de menus. Ailleurs (zone de
+// notification souvent sombre) : le signe aux couleurs de la marque.
+#[cfg(target_os = "macos")]
 const TRAY_ICON: &[u8] = include_bytes!("../icons/tray.png");
+#[cfg(not(target_os = "macos"))]
+const TRAY_ICON: &[u8] = include_bytes!("../icons/tray-color.png");
 const TRAY_ALERT_ICON: &[u8] = include_bytes!("../icons/tray-alert.png");
 
 /// Relances automatiques du serveur s'il s'arrête de lui-même : au plus tant dans la fenêtre de temps.
@@ -144,7 +149,7 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
         ],
     )?;
     let tray = TrayIconBuilder::with_id("main")
-        .icon(Image::from_bytes(TRAY_ICON)?)
+        .icon_templated(Image::from_bytes(TRAY_ICON)?)
         .tooltip("mail-sorter")
         .menu(&menu)
         .show_menu_on_left_click(cfg!(target_os = "macos"))
@@ -205,7 +210,13 @@ fn poll(app: &AppHandle, status: &MenuItem<tauri::Wry>, tray: &tauri::tray::Tray
             let alert = state["alert"].as_bool().unwrap_or(false);
             let icon = if alert { TRAY_ALERT_ICON } else { TRAY_ICON };
             if let Ok(image) = Image::from_bytes(icon) {
-                let _ = tray.set_icon(Some(image));
+                // La pastille d'alerte est en couleur : l'icône n'est « modèle » qu'au repos (macOS ;
+                // ailleurs, `icon_templated` équivaut à `icon`).
+                let _ = if alert {
+                    tray.set_icon(Some(image))
+                } else {
+                    tray.set_icon_templated(Some(image))
+                };
             }
             server.tray_hint_shown.store(
                 state["trayHintShown"].as_bool().unwrap_or(false),

@@ -1,43 +1,86 @@
-/* Langage visuel « Console » (voir .scratch/mail-sorter-ux) : dense, précis, une couleur d'accent, clavier d'abord.
-   Thème sombre et thème clair de même structure, selon la préférence du système. */
-:root {
-  --bg: #f7f7f8;
-  --panel: #ffffff;
-  --raise: #f0f0f3;
-  --line: #e4e4e9;
-  --ink: #17171c;
-  --muted: #6b6b76;
-  --accent: #5b5bd6;
-  --accent-ink: #ffffff;
-  --accent-soft: rgba(91, 91, 214, 0.1);
-  --ok: #1f9d55;
-  --warn: #b7791f;
-  --warn-bg: #fff7e6;
-  --warn-ink: #8a5a00;
-  --err: #d93036;
-  --err-soft: rgba(217, 48, 54, 0.08);
-  --shadow: 0 1px 2px rgba(16, 16, 24, 0.04), 0 4px 16px rgba(16, 16, 24, 0.04);
-  --radius: 8px;
-  color-scheme: light dark;
+/* Identité « Premium sombre » (charte : docs/charte.md) sur la structure « Console » : dense, précis, clavier
+   d'abord. Sombre par défaut ; clair ou thème du système au choix (Réglages > Général > Apparence). */
+:root,
+:root[data-theme="dark"] {
+  --bg: #0a0c12;
+  --bg-glow:
+    radial-gradient(1100px 520px at 12% -8%, rgba(227, 194, 133, 0.07), transparent 62%),
+    radial-gradient(900px 480px at 100% 0%, rgba(92, 108, 160, 0.08), transparent 60%);
+  --panel: #11141c;
+  --panel-grad: linear-gradient(180deg, rgba(255, 255, 255, 0.025), rgba(255, 255, 255, 0) 120px);
+  --raise: #181c27;
+  --line: #232837;
+  --line-strong: #2e3446;
+  --ink: #ece9e2;
+  --muted: #8c90a0;
+  --accent: #e3c285;
+  --accent-ink: #17130a;
+  --accent-soft: rgba(227, 194, 133, 0.12);
+  --accent-grad: linear-gradient(135deg, #f3dda8, #c9964b);
+  --brand-from: #f3dda8;
+  --brand-to: #c9964b;
+  --tile: linear-gradient(150deg, #262b3d, #0a0c12);
+  --ok: #4fd18b;
+  --warn: #f2b652;
+  --warn-bg: rgba(242, 182, 82, 0.09);
+  --warn-ink: #f6c978;
+  --err: #f0625f;
+  --err-soft: rgba(240, 98, 95, 0.1);
+  --shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 10px 30px rgba(0, 0, 0, 0.35);
+  --radius: 10px;
+  color-scheme: dark;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0b0b0d;
-    --panel: #111114;
-    --raise: #18181c;
-    --line: #24242a;
-    --ink: #ececf1;
-    --muted: #8a8a93;
-    --accent: #7c7cff;
-    --accent-ink: #0b0b0d;
-    --accent-soft: rgba(124, 124, 255, 0.12);
-    --ok: #3ddc84;
-    --warn: #ffcc4d;
-    --warn-bg: rgba(255, 204, 77, 0.08);
-    --warn-ink: #ffd877;
-    --err: #ff6b6b;
-    --err-soft: rgba(255, 107, 107, 0.1);
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+:root[data-theme="light"] {
+  --bg: #f6f4ef;
+  --bg-glow: radial-gradient(1100px 520px at 12% -8%, rgba(201, 150, 75, 0.08), transparent 62%);
+  --panel: #ffffff;
+  --panel-grad: none;
+  --raise: #efece5;
+  --line: #e3ded3;
+  --line-strong: #d4cdbf;
+  --ink: #17181f;
+  --muted: #6a6e7c;
+  --accent: #8a6421;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(138, 100, 33, 0.1);
+  --accent-grad: linear-gradient(135deg, #a77a2c, #7a5518);
+  --brand-from: #c9964b;
+  --brand-to: #8a6421;
+  --tile: linear-gradient(150deg, #262b3d, #0a0c12);
+  --ok: #1d8a4e;
+  --warn: #a8690f;
+  --warn-bg: #fbf1de;
+  --warn-ink: #7d4f06;
+  --err: #c9302c;
+  --err-soft: rgba(201, 48, 44, 0.08);
+  --shadow: 0 1px 2px rgba(23, 24, 31, 0.05), 0 6px 20px rgba(23, 24, 31, 0.05);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] {
+    --bg: #f6f4ef;
+    --bg-glow: radial-gradient(1100px 520px at 12% -8%, rgba(201, 150, 75, 0.08), transparent 62%);
+    --panel: #ffffff;
+    --panel-grad: none;
+    --raise: #efece5;
+    --line: #e3ded3;
+    --line-strong: #d4cdbf;
+    --ink: #17181f;
+    --muted: #6a6e7c;
+    --accent: #8a6421;
+    --accent-ink: #ffffff;
+    --accent-soft: rgba(138, 100, 33, 0.1);
+    --accent-grad: linear-gradient(135deg, #a77a2c, #7a5518);
+    --brand-from: #c9964b;
+    --brand-to: #8a6421;
+    --ok: #1d8a4e;
+    --warn: #a8690f;
+    --warn-bg: #fbf1de;
+    --warn-ink: #7d4f06;
+    --err: #c9302c;
+    --err-soft: rgba(201, 48, 44, 0.08);
+    --shadow: 0 1px 2px rgba(23, 24, 31, 0.05), 0 6px 20px rgba(23, 24, 31, 0.05);
+    color-scheme: light;
   }
 }
 
@@ -55,8 +98,10 @@ body {
     sans-serif;
   font-feature-settings: "tnum", "cv11";
   -webkit-font-smoothing: antialiased;
-  background: var(--bg);
+  background: var(--bg-glow), var(--bg);
+  background-attachment: fixed;
   color: var(--ink);
+  min-height: 100vh;
 }
 ::selection {
   background: var(--accent-soft);
@@ -175,9 +220,9 @@ a.button {
   justify-content: center;
   gap: 6px;
   padding: 7px 14px;
-  border-radius: 6px;
-  border: 1px solid var(--accent);
-  background: var(--accent);
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: var(--accent-grad);
   color: var(--accent-ink);
   cursor: pointer;
   transition:
@@ -186,7 +231,14 @@ a.button {
     opacity 0.12s;
 }
 button:hover {
-  background: color-mix(in srgb, var(--accent) 88%, var(--ink));
+  filter: brightness(1.07);
+}
+/* Bouton principal : relief discret et halo de l'accent. */
+button.primary,
+:where(form, .card, .empty-state, .row, header, .proposal, .editor) > button:not([class]) {
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.28) inset,
+    0 4px 14px color-mix(in srgb, var(--accent) 20%, transparent);
 }
 button:disabled {
   opacity: 0.5;
@@ -197,6 +249,7 @@ a.button {
   background: var(--panel);
   border-color: var(--line);
   color: var(--ink);
+  filter: none;
 }
 button.secondary:hover,
 a.button:hover {
@@ -292,20 +345,17 @@ kbd {
   height: 48px;
   padding: 0 20px;
   border-bottom: 1px solid var(--line);
-  background: var(--panel);
+  background: color-mix(in srgb, var(--panel) 82%, transparent);
+  backdrop-filter: blur(14px) saturate(1.2);
+  position: sticky;
+  top: 0;
+  z-index: 40;
 }
 .topbar strong {
   display: flex;
   align-items: center;
   gap: 8px;
   letter-spacing: -0.01em;
-}
-.topbar strong::before {
-  content: "";
-  width: 18px;
-  height: 18px;
-  border-radius: 5px;
-  background: var(--accent);
 }
 .layout {
   display: grid;
@@ -318,9 +368,9 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  background: var(--panel);
+  background: color-mix(in srgb, var(--panel) 70%, transparent);
   position: sticky;
-  top: 0;
+  top: 48px;
   height: calc(100vh - 48px);
   overflow-y: auto;
 }
@@ -557,7 +607,7 @@ kbd {
 
 /* ───── Cartes ───── */
 .card {
-  background: var(--panel);
+  background: var(--panel-grad), var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
@@ -1217,6 +1267,9 @@ kbd {
 }
 .empty-state p {
   max-width: 420px;
+}
+.empty-state > button {
+  justify-self: center;
 }
 a.button.primary {
   background: var(--accent);
@@ -1945,12 +1998,39 @@ button.danger-link {
     position: static;
   }
 }
-.brand-mark {
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-  background: var(--accent);
-  box-shadow: 0 6px 20px color-mix(in srgb, var(--accent) 40%, transparent);
+/* Marque : signe, logo et tuile d'app. */
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+.logo-word {
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  font-size: 0.98rem;
+  color: var(--ink);
+}
+.logo-word span {
+  color: var(--muted);
+  font-weight: 500;
+  margin-left: 1px;
+}
+.brand-glyph {
+  flex: none;
+  display: block;
+}
+.brand-tile {
+  display: inline-grid;
+  place-items: center;
+  border-radius: 24%;
+  background: var(--tile);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.07) inset,
+    0 12px 30px rgba(0, 0, 0, 0.35),
+    0 0 40px rgba(227, 194, 133, 0.12);
+}
+.theme-choice {
+  justify-self: start;
 }
 
 /* Filets de sécurité : écran en erreur et coupure du serveur. */

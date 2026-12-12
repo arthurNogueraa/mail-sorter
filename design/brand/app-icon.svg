@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="linear-gradient-1" x1="230.599" y1="24.599" x2="793.401" y2="999.401" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#262b3d"/>
+      <stop offset="1" stop-color="#0a0c12"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-2" x1="264" y1="378" x2="760" y2="378" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f3dda8"/>
+      <stop offset="1" stop-color="#c9964b"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-3" x1="264" y1="560" x2="760" y2="560" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f3dda8"/>
+      <stop offset="1" stop-color="#c9964b"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-4" x1="264" y1="646" x2="640" y2="646" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f3dda8"/>
+      <stop offset="1" stop-color="#c9964b"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-5" x1="264" y1="732" x2="520" y2="732" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f3dda8"/>
+      <stop offset="1" stop-color="#c9964b"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-6" x1="512" y1="100.5" x2="512" y2="923.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#262b3d"/>
+    </linearGradient>
+  </defs>
+  <title>mail-sorter-brand</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="fond" d="M286 100 L738 100 C840.725 100 924 183.275 924 286 L924 738 C924 840.725 840.725 924 738 924 L286 924 C183.275 924 100 840.725 100 738 L100 286 C100 183.275 183.275 100 286 100 Z" fill="url(#linear-gradient-1)"/>
+    <polyline id="rabat" points="292,300 512,456 732,300" fill="none" stroke="url(#linear-gradient-2)" stroke-width="56" stroke-linecap="round" stroke-linejoin="round"/>
+    <line id="ligne1" x1="292" y1="560" x2="732" y2="560" fill="none" stroke="url(#linear-gradient-3)" stroke-width="56" stroke-linecap="round" stroke-miterlimit="10"/>
+    <line id="ligne2" x1="292" y1="646" x2="612" y2="646" fill="none" stroke="url(#linear-gradient-4)" stroke-width="56" stroke-linecap="round" stroke-miterlimit="10" opacity="0.6"/>
+    <line id="ligne3" x1="292" y1="732" x2="492" y2="732" fill="none" stroke="url(#linear-gradient-5)" stroke-width="56" stroke-linecap="round" stroke-miterlimit="10" opacity="0.3"/>
+    <path id="liseré" d="M286 102 L738 102 C839.62 102 922 184.38 922 286 L922 738 C922 839.62 839.62 922 738 922 L286 922 C184.38 922 102 839.62 102 738 L102 286 C102 184.38 184.38 102 286 102 Z" fill="none" stroke="url(#linear-gradient-6)" stroke-width="3" stroke-miterlimit="10" opacity="0.22"/>
+  </g>
+</svg>

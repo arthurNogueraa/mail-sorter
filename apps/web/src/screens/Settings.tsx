@@ -1,5 +1,6 @@
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { api } from "../api";
+import { readTheme, saveTheme, type ThemeChoice } from "../theme";
 import { AutostartSetting } from "./Autostart";
 import { BackupSection } from "./Backup";
 import { Providers } from "./Providers";
@@ -115,6 +116,7 @@ function GeneralSection({ desktop }: { desktop: boolean }) {
           {error}
         </p>
       )}
+      <AppearanceCard />
       <form className="card wide" aria-label="Réglages généraux" onSubmit={saveGeneral}>
         <h2>Général</h2>
         <label>
@@ -252,5 +254,37 @@ function AlertsSection() {
         </div>
       </form>
     </>
+  );
+}
+
+const THEMES: { value: ThemeChoice; label: string }[] = [
+  { value: "dark", label: "Sombre" },
+  { value: "light", label: "Clair" },
+  { value: "system", label: "Comme le système" },
+];
+
+/** Apparence : préférence de ce navigateur ou de cette app, appliquée tout de suite. */
+function AppearanceCard() {
+  const [theme, setTheme] = useState<ThemeChoice>(readTheme);
+  return (
+    <section className="card wide" aria-label="Apparence">
+      <h2>Apparence</h2>
+      <div className="segmented theme-choice" role="group" aria-label="Thème">
+        {THEMES.map((t) => (
+          <button
+            key={t.value}
+            type="button"
+            aria-pressed={theme === t.value}
+            onClick={() => {
+              saveTheme(t.value);
+              setTheme(t.value);
+            }}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <span className="field-help">Sombre par défaut. Ce choix vaut pour cet appareil.</span>
+    </section>
   );
 }
