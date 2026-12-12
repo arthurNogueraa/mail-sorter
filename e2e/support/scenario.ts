@@ -22,8 +22,18 @@ export async function prepareMailbox(
   fake: FakeLlmE2E,
   opts: { simulation?: boolean } = {},
 ) {
-  const api = (method: "post" | "patch", path: string, data?: unknown) =>
-    page.request[method](`${app.baseURL}${path}`, data ? { data } : undefined).then((r) => r.json());
+  // Une réponse 202 annonce une tâche de fond (« Trier maintenant »…) : on attend sa fin et on renvoie son
+  // résultat, comme le fait l'interface.
+  const api = async (method: "post" | "patch", path: string, data?: unknown) => {
+    const r = await page.request[method](`${app.baseURL}${path}`, data ? { data } : undefined);
+    const body = await r.json();
+    if (r.status() !== 202 || !body?.id) return body;
+    for (;;) {
+      const t = await (await page.request.get(`${app.baseURL}/api/tasks/${body.id}`)).json();
+      if (t.status !== "running") return t.httpStatus === 200 ? t.result : { error: t.error };
+      await new Promise((res) => setTimeout(res, 50));
+    }
+  };
   const provider = await api("post", "/api/providers", {
     name: "OR",
     kind: "openai-compatible",

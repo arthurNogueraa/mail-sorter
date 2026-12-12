@@ -7,6 +7,7 @@ import { decideEmail } from "../decision/decision-engine";
 import { parseEml } from "../decision/parse-eml";
 import type { ProfileService } from "../profiles/profile-service";
 import type { ProviderService } from "../providers/provider-service";
+import { NO_CONTROL, type TaskControl } from "../tasks/task-service";
 import type { PassageService } from "./passage-service";
 
 /** Au plus autant d'emails par aperçu : un aperçu coûte un appel au modèle par email. */
@@ -34,6 +35,7 @@ export class PreviewService {
     mailboxId: number,
     profileId: number,
     limit: number,
+    control: TaskControl = NO_CONTROL,
   ): Promise<
     { ok: true; folder: string; items: PreviewItem[] } | { ok: false; status: 404 | 502; error: string }
   > {
@@ -67,7 +69,10 @@ export class PreviewService {
     if (!r.ok) return r;
 
     const items: PreviewItem[] = [];
+    control.progress(0, r.value.length);
     for (const { source } of r.value) {
+      // Arrêt demandé : on garde ce qui a déjà été analysé.
+      if (control.signal.aborted) break;
       const email = await parseEml(source);
       const d = await decideEmail({
         profile: content,
@@ -83,6 +88,7 @@ export class PreviewService {
         justification: d.ok ? d.justification : "",
         error: d.ok ? null : d.error,
       });
+      control.progress(items.length, r.value.length);
     }
     return { ok: true, folder, items };
   }

@@ -8,10 +8,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { api, listOf } from "../api";
+import { api, apiForm, listOf } from "../api";
 import { FilePicker } from "../file-picker";
 import { type ActionView, describeAction } from "../format";
-import { BusyButton, LoadingPanel, Skeleton } from "../loading";
+import { BusyButton, LoadingPanel, Skeleton, TaskProgress } from "../loading";
+import { cancelTask, followTask, type TaskView } from "../tasks";
 import { ComparisonPanel } from "./Comparison";
 
 type Dataset = {
@@ -452,6 +453,7 @@ function ImportPanel({
   const [tab, setTab] = useState<"files" | "mailbox" | "search">("files");
   const [mailboxes, setMailboxes] = useState<Lite[]>([]);
   const [busy, setBusy] = useState(false);
+  const [task, setTask] = useState<TaskView | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
     void api<Lite[]>("GET", "/api/mailboxes").then((r) => setMailboxes(listOf<Lite>(r.data)));
@@ -465,20 +467,15 @@ function ImportPanel({
     const f = new FormData(form);
     setBusy(true);
     setError("");
-    let status: number;
-    let data: { added: number; duplicates: number; error?: string };
+    setTask(null);
+    type Imported = { added: number; duplicates: number; error?: string };
+    let start: { status: number; data: unknown };
     if (tab === "files") {
-      const res = await fetch(`/api/datasets/${datasetId}/import/files`, {
-        method: "POST",
-        body: f,
-        credentials: "same-origin",
-      });
-      status = res.status;
-      data = await res.json();
+      start = await apiForm(`/api/datasets/${datasetId}/import/files`, f);
     } else {
       const num = (k: string) => (f.get(k) ? Number(f.get(k)) : undefined);
       const str = (k: string) => (f.get(k) ? String(f.get(k)) : undefined);
-      const r = await api<typeof data>("POST", `/api/datasets/${datasetId}/import/${tab}`, {
+      start = await api("POST", `/api/datasets/${datasetId}/import/${tab}`, {
         mailboxId: num("mailboxId"),
         folder: str("folder") ?? "INBOX",
         ...(tab === "mailbox"
@@ -490,11 +487,13 @@ function ImportPanel({
             }
           : { query: str("query") }),
       });
-      status = r.status;
-      data = r.data;
     }
+    // Import en tâche de fond : l'écran reste utilisable, la progression s'affiche.
+    const { status, data, task: last } = await followTask<Imported>(start, setTask);
     setBusy(false);
+    setTask(null);
     if (status !== 200) return setError(data.error ?? "Import impossible.");
+    if (last?.status === "cancelled") return onImported(`Import arrêté : ${report(data)}`);
     form.reset();
     onImported(report(data));
   }
@@ -567,9 +566,17 @@ function ImportPanel({
             )}
           </>
         )}
-        <BusyButton type="submit" busy={busy} busyLabel="Import en cours…">
-          Importer
-        </BusyButton>
+        {busy ? (
+          <TaskProgress
+            task={task}
+            label="Import en cours"
+            onCancel={task ? () => void cancelTask(task.id) : undefined}
+          />
+        ) : (
+          <BusyButton type="submit" busy={false}>
+            Importer
+          </BusyButton>
+        )}
       </form>
       {error && (
         <p className="error" role="alert">

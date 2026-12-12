@@ -1,9 +1,11 @@
 // Coquille de l'app : barre latérale à 4 entrées (Activité, Règles de tri, Boîtes, Réglages), Catégories du
 // jour, état du tri, et palette de commandes ⌘K pour aller partout au clavier.
 import { createContext, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
-import { api } from "./api";
+import { api, listOf } from "./api";
 import { Icon, type IconName } from "./icons";
+import { TaskProgress } from "./loading";
 import { type SortingStatus, sortingStatus } from "./sorting-status";
+import { cancelTask, type TaskView } from "./tasks";
 
 type Link = { hash: string; label: string };
 type Section = Link & { icon: IconName; children: Link[] };
@@ -140,6 +142,7 @@ export function Sidebar({
         </section>
       )}
       <footer className="sidebar-foot">
+        <ActiveTasks />
         {status.label && (
           <p className={`status ${status.tone}`} data-testid="sorting-status">
             <span className="dot" aria-hidden="true" />
@@ -280,4 +283,32 @@ export function usePaletteShortcut(toggle: () => void) {
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
   }, [toggle]);
+}
+
+/** Tâches de fond en cours (tri, aperçu, import), visibles depuis n'importe quel écran. */
+function ActiveTasks() {
+  const [running, setRunning] = useState<TaskView[]>([]);
+  useEffect(() => {
+    let stop = false;
+    const load = async () => {
+      const r = await api<TaskView[]>("GET", "/api/tasks");
+      if (!stop) setRunning(listOf<TaskView>(r.data).filter((t) => t.status === "running"));
+    };
+    void load();
+    const t = setInterval(load, 3000);
+    return () => {
+      stop = true;
+      clearInterval(t);
+    };
+  }, []);
+  if (running.length === 0) return null;
+  return (
+    <ul className="active-tasks" aria-label="Tâches en cours">
+      {running.map((t) => (
+        <li key={t.id}>
+          <TaskProgress task={t} label={t.label} onCancel={() => void cancelTask(t.id)} />
+        </li>
+      ))}
+    </ul>
+  );
 }

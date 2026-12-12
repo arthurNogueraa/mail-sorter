@@ -69,6 +69,27 @@ export async function datasetSetup() {
 }
 
 describe("Jeux de données", () => {
+  test("gros .mbox : import en tâche de fond, progression visible, serveur disponible", async () => {
+    const { a, dataset } = await datasetSetup();
+    const one = (i: number) =>
+      `From x Mon Dec  1 10:00:00 2026\n${eml(`Lettre ${i}`, `m${i}`).replace(/\r\n/g, "\n")}`;
+    const form = new FormData();
+    form.append("files", new File([Array.from({ length: 400 }, (_, i) => one(i)).join("\n")], "gros.mbox"));
+    const started = await a.callForm(`/api/datasets/${dataset.id}/import/files`, form, { noWait: true });
+    expect(started.status).toBe(202);
+    const seen: { done: number; total: number | null }[] = [];
+    let task = started.json;
+    while (task.status === "running") {
+      // Comme un navigateur qui interroge à intervalle : on laisse la boucle du serveur tourner entre deux appels.
+      await Bun.sleep(2);
+      task = (await a.call("GET", `/api/tasks/${task.id}`)).json;
+      seen.push(task.progress);
+    }
+    // L'API a répondu pendant l'import : on a vu une progression intermédiaire.
+    expect(seen.some((p) => p.done > 0 && p.done < 400)).toBe(true);
+    expect(task).toMatchObject({ status: "done", result: { added: 400, duplicates: 0, failed: 0 } });
+  });
+
   test("import de fichiers .eml et .mbox, doublons écartés, tableur selon l'arbre de Catégories", async () => {
     const { a, dataset } = await datasetSetup();
     expect(dataset).toMatchObject({

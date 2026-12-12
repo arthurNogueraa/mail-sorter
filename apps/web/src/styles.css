@@ -2182,3 +2182,65 @@ button[aria-busy="true"] {
   align-items: center;
   gap: 8px;
 }
+
+/* Tâches de fond (ticket 04) : progression, arrêt, liste dans la barre latérale. */
+.task-progress {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 0.85rem;
+}
+.task-progress progress,
+.task-progress .indeterminate {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  width: 100%;
+}
+.task-progress > button {
+  grid-column: 3;
+  grid-row: 1;
+}
+.indeterminate {
+  display: block;
+  height: 3px;
+  border-radius: 999px;
+  background:
+    linear-gradient(90deg, transparent, var(--accent), transparent) 0 0 / 40% 100% no-repeat,
+    var(--raise);
+  animation: indeterminate 1.4s ease-in-out infinite;
+}
+@keyframes indeterminate {
+  from {
+    background-position:
+      -40% 0,
+      0 0;
+  }
+  to {
+    background-position:
+      140% 0,
+      0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .indeterminate {
+    animation: none;
+    background: var(--accent-soft);
+  }
+}
+.active-tasks {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 10px;
+  display: grid;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raise);
+}
+.mailbox-actions .task-progress {
+  min-width: 220px;
+}
+.active-tasks .task-progress {
+  font-size: 0.8rem;
+}

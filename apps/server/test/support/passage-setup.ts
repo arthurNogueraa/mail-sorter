@@ -22,10 +22,17 @@ export type PassageFixture = Awaited<ReturnType<typeof setupPassage>>;
 export async function setupPassage(
   gm: GreenMail,
   account: { user: string; password: string },
-  opts: { reply?: string | ((body: unknown) => string); watched?: string[]; categories?: CategoryDef[] } = {},
+  opts: {
+    reply?: string | ((body: unknown) => string);
+    watched?: string[];
+    categories?: CategoryDef[];
+    /** Délai de réponse du faux modèle, pour observer un Passage en cours. */
+    delayMs?: number;
+  } = {},
 ) {
   const fake: FakeLlm = startFakeLlm({
     apiKey: "k",
+    delayMs: opts.delayMs,
     reply: opts.reply ?? decisionReply({ pro: 0.7, pro_factures: 0.92 }, "Facture EDF."),
     models: [
       {

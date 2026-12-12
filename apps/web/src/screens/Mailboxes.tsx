@@ -5,7 +5,8 @@ import { buildFolderTree, type FlatFolder, type FolderNode } from "../folder-tre
 import { formatDate } from "../format";
 import { Icon } from "../icons";
 import { imapPresetFor } from "../imap-presets";
-import { BusyButton, Skeleton } from "../loading";
+import { BusyButton, Skeleton, TaskProgress } from "../loading";
+import { cancelTask, followTask, type TaskView } from "../tasks";
 import { BackfillPanel } from "./Backfill";
 
 type Mailbox = {
@@ -399,6 +400,7 @@ function MailboxCard({
   const [profiles, setProfiles] = useState<{ id: number; name: string }[]>([]);
   const [profile, setProfile] = useState(mailbox.profile);
   const [running, setRunning] = useState(false);
+  const [task, setTask] = useState<TaskView | null>(null);
   const [testing, setTesting] = useState(false);
   const [backfillOpen, setBackfillOpen] = useState(false);
   useEffect(() => {
@@ -458,14 +460,17 @@ function MailboxCard({
   async function sortNow() {
     setRunning(true);
     setMessage("");
-    const r = await api<{ examined?: number; decided?: number; error?: string }>(
-      "POST",
-      `/api/mailboxes/${mailbox.id}/passages`,
+    // Tri en tâche de fond : l'app reste utilisable, la progression s'affiche, on peut l'arrêter.
+    const r = await followTask<{ examined?: number; decided?: number; remaining?: number; error?: string }>(
+      await api("POST", `/api/mailboxes/${mailbox.id}/passages`),
+      setTask,
     );
     setRunning(false);
+    setTask(null);
+    const stopped = r.task?.status === "cancelled";
     setMessage(
       r.status === 200
-        ? `Passage terminé : ${count(r.data.examined ?? 0, "email examiné", "emails examinés")}, ${count(r.data.decided ?? 0, "classé", "classés")}.`
+        ? `${stopped ? "Tri arrêté" : "Passage terminé"} : ${count(r.data.examined ?? 0, "email examiné", "emails examinés")}, ${count(r.data.decided ?? 0, "classé", "classés")}.${stopped && r.data.remaining ? ` ${count(r.data.remaining, "email reste", "emails restent")} pour le prochain tri.` : ""}`
         : `Tri impossible : ${r.data.error}`,
     );
     onChanged();
@@ -590,10 +595,17 @@ function MailboxCard({
         <BackfillPanel mailboxId={mailbox.id} active={mailbox.active} />
       </details>
       <footer className="row mailbox-actions">
-        {mailbox.active && profile && (
-          <BusyButton className="secondary" onClick={sortNow} busy={running} busyLabel="Tri en cours…">
+        {mailbox.active && profile && !running && (
+          <button type="button" className="secondary" onClick={sortNow}>
             Trier maintenant
-          </BusyButton>
+          </button>
+        )}
+        {running && (
+          <TaskProgress
+            task={task}
+            label="Tri en cours"
+            onCancel={task ? () => void cancelTask(task.id) : undefined}
+          />
         )}
         <BusyButton className="secondary" onClick={test} busy={testing} busyLabel="Test en cours…">
           Tester

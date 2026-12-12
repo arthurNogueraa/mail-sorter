@@ -2,6 +2,7 @@
 // montre qu'il travaille. Les animations s'arrêtent quand le système demande de réduire les animations.
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { MARK } from "./brand";
+import { progressText, type TaskView } from "./tasks";
 
 /** Le signe animé : le rabat se trace, puis les trois lignes se rangent l'une après l'autre. */
 export function Loader({ size = 32, label }: { size?: number; label?: string }) {
@@ -78,5 +79,37 @@ export function BusyButton({
       {busy && <Loader size={15} />}
       {busy ? (busyLabel ?? children) : children}
     </button>
+  );
+}
+
+/** Progression d'une tâche de fond : loader, « 3 sur 12 », barre, et « Arrêter » si possible. */
+export function TaskProgress({
+  task,
+  label,
+  onCancel,
+}: {
+  task: TaskView | null;
+  label: string;
+  onCancel?: () => void;
+}) {
+  const total = task?.progress.total ?? null;
+  return (
+    <div className="task-progress" role="status" aria-label={label}>
+      <Loader size={16} />
+      <span>
+        {label}
+        {progressText(task) && <span className="muted"> · {progressText(task)}</span>}
+      </span>
+      {total ? (
+        <progress className="thin" max={total} value={task?.progress.done ?? 0} />
+      ) : (
+        <span className="indeterminate" aria-hidden="true" />
+      )}
+      {onCancel && task?.status === "running" && (
+        <button type="button" className="secondary small" onClick={onCancel}>
+          Arrêter
+        </button>
+      )}
+    </div>
   );
 }

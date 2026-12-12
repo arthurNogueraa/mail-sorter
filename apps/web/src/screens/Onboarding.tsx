@@ -1,8 +1,9 @@
 import { count } from "@mail-sorter/core";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { api, listOf } from "../api";
-import { BusyButton, LoadingPanel } from "../loading";
+import { BusyButton, LoadingPanel, TaskProgress } from "../loading";
 import { modelLabel } from "../model-label";
+import { followTask, type TaskView } from "../tasks";
 import { MailboxForm } from "./Mailboxes";
 import { ProviderForm } from "./Providers";
 
@@ -294,6 +295,7 @@ function ActivationStep({ onDone }: { onDone: () => void }) {
   const [profileId, setProfileId] = useState<number | null>(null);
   const [preview, setPreview] = useState<PreviewItem[] | null>(null);
   const [previewing, setPreviewing] = useState(false);
+  const [task, setTask] = useState<TaskView | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -316,15 +318,12 @@ function ActivationStep({ onDone }: { onDone: () => void }) {
     if (!mailboxId || !profileId) return;
     setPreviewing(true);
     setError("");
-    const r = await api<{ items: PreviewItem[]; error?: string }>(
-      "POST",
-      `/api/mailboxes/${mailboxId}/preview`,
-      {
-        profileId,
-        limit: PREVIEW_SIZE,
-      },
+    const r = await followTask<{ items: PreviewItem[]; error?: string }>(
+      await api("POST", `/api/mailboxes/${mailboxId}/preview`, { profileId, limit: PREVIEW_SIZE }),
+      setTask,
     );
     setPreviewing(false);
+    setTask(null);
     if (r.status !== 200) return setError(r.data.error ?? "Aperçu impossible.");
     setPreview(r.data.items);
   }
@@ -387,6 +386,7 @@ function ActivationStep({ onDone }: { onDone: () => void }) {
             {preview ? "Relancer l'aperçu" : "Voir l'aperçu"}
           </BusyButton>
         </div>
+        {previewing && <TaskProgress task={task} label="Analyse des emails" />}
         <p className="muted small">
           Rien n'est déplacé ni enregistré. Chaque email analysé est un appel au modèle, compté dans les
           coûts.

@@ -275,3 +275,5 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | Polices du système, aucune police embarquée ni téléchargée | L'app doit fonctionner hors ligne et rester légère. Le logo ne dépend d'aucune police. |
 | Thème mémorisé sur l'appareil (stockage local), pas dans les Réglages du serveur | C'est une préférence d'affichage propre à chaque écran ; un serveur Docker peut être ouvert depuis plusieurs appareils. |
 | Loader = le signe de la marque qui se dessine (SVG + CSS, sans bibliothèque) | Attente reconnaissable et légère. Une seule géométrie pour le logo et le loader. Arrêt automatique si « réduire les animations ». |
+| Traitements longs lancés depuis l'interface = tâches de fond en mémoire (202 + suivi + arrêt) | La requête ne bloque plus l'interface ni le serveur. En mémoire suffit : le travail est enregistré au fil de l'eau, seul le suivi est perdu en cas de redémarrage. La Planification et le Rattrapage gardent leur file persistante. |
+| Arrêt d'un tri = arrêt avant l'email suivant, jamais au milieu d'un email | Pas d'état incohérent : un email est soit traité et enregistré, soit laissé pour le prochain Passage. |

@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { buildDecisionRequest, prepareEmailInput } from "@mail-sorter/core";
+import { NO_CONTROL } from "../tasks/task-service";
 import type { PassageContext, PassageService } from "./passage-service";
 
 type Item = { folder: string; uidValidity: string; uid: number };
@@ -142,7 +143,7 @@ export class BackfillService {
 
   async estimate(mailboxId: number, since: string): Promise<{ ok: true; estimate: BackfillEstimate } | Fail> {
     let estimate: BackfillEstimate | null = null;
-    const r = await this.passages.withSession(mailboxId, async (ctx) => {
+    const r = await this.passages.withSession(mailboxId, NO_CONTROL, async (ctx) => {
       const items = await this.collect(ctx, since);
       estimate = {
         count: items.length,
@@ -163,7 +164,7 @@ export class BackfillService {
     if (this.hasActive(mailboxId))
       return { ok: false, status: 409, error: "Un Rattrapage est déjà en cours pour cette Boîte." };
     let items: Item[] | null = null;
-    const r = await this.passages.withSession(mailboxId, async (ctx) => {
+    const r = await this.passages.withSession(mailboxId, NO_CONTROL, async (ctx) => {
       items = await this.collect(ctx, input.since);
     });
     if (!r.ok) return r;
@@ -227,7 +228,7 @@ export class BackfillService {
     const b = this.row(id);
     if (b?.status !== "running") return;
     const items = JSON.parse(b.items) as Item[];
-    const r = await this.passages.withSession(b.mailbox_id, async (ctx) => {
+    const r = await this.passages.withSession(b.mailbox_id, NO_CONTROL, async (ctx) => {
       let position = b.position;
       const end = Math.min(items.length, position + b.batch_size);
       while (position < end) {

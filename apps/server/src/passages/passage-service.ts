@@ -14,6 +14,7 @@ import { type MailboxService, passwordRef } from "../mailboxes/mailbox-service";
 import type { ProfileService } from "../profiles/profile-service";
 import type { ProviderService } from "../providers/provider-service";
 import type { SecretVault } from "../secrets/secret-vault";
+import { NO_CONTROL, type TaskControl } from "../tasks/task-service";
 import { applyInSelectedFolder, folderDelimiter } from "./action-executor";
 
 export type PassageSummary = {
@@ -26,6 +27,8 @@ export type PassageSummary = {
   remaining: number;
   /** Passage interrompu par une erreur passagère : le reste sera repris après l'attente. */
   deferred: boolean;
+  /** Passage arrêté à la demande de l'utilisateur : le reste sera examiné au prochain Passage. */
+  cancelled?: boolean;
   uidValidityResets: string[];
 };
 
@@ -41,6 +44,8 @@ export type PassageContext = {
   /** null = Mode simulation (rien n'est appliqué). */
   delimiter: string | null;
   summary: PassageSummary;
+  /** Progression et arrêt à la demande (Passage lancé depuis l'interface). */
+  control: TaskControl;
 };
 export type PassageResult =
   | { ok: true; summary: PassageSummary }
@@ -191,8 +196,8 @@ export class PassageService {
    * les nouveaux emails des Dossiers surveillés, dans la limite du plafond. Une erreur passagère arrête le
    * Passage sans consommer l'email : il sera repris après l'attente.
    */
-  async run(id: number): Promise<PassageResult> {
-    return this.withSession(id, async (ctx, m) => {
+  async run(id: number, control: TaskControl = NO_CONTROL): Promise<PassageResult> {
+    return this.withSession(id, control, async (ctx, m) => {
       await this.retryFailed(ctx);
       if (!ctx.summary.deferred)
         await this.examineNew(ctx, JSON.parse(m.watched_folders) as string[], m.passage_limit);
@@ -205,6 +210,7 @@ export class PassageService {
    */
   async withSession(
     id: number,
+    control: TaskControl,
     work: (ctx: PassageContext, m: MailboxRow) => Promise<void>,
   ): Promise<PassageResult> {
     const m = this.row(id);
@@ -231,6 +237,7 @@ export class PassageService {
       profile,
       rootFolder: m.root_folder,
       delimiter: null,
+      control,
       summary: {
         examined: 0,
         decided: 0,
@@ -284,6 +291,10 @@ export class PassageService {
       try {
         for (const r of rows.filter((x) => x.folder === folder)) {
           if (ctx.summary.deferred) return;
+          if (ctx.control.signal.aborted) {
+            ctx.summary.cancelled = true;
+            return;
+          }
           const sameFolder =
             lock && ctx.client.mailbox && String(ctx.client.mailbox.uidValidity) === r.uid_validity;
           if (!sameFolder) {
@@ -306,6 +317,7 @@ export class PassageService {
     const { db } = this.deps;
     const id = ctx.mailboxId;
     let budget = limit;
+    let total = 0;
     for (const folder of folders) {
       if (ctx.summary.deferred) return;
       const lock = await ctx.client.getMailboxLock(folder);
@@ -342,7 +354,15 @@ export class PassageService {
           .sort((a, b) => a - b);
         const now = uids.slice(0, Math.max(0, budget));
         ctx.summary.remaining += uids.length - now.length;
+        total += now.length;
+        ctx.control.progress(ctx.summary.examined, total);
         for (const uid of now) {
+          if (ctx.control.signal.aborted) {
+            // Arrêt demandé : les emails restants seront examinés au prochain Passage.
+            ctx.summary.cancelled = true;
+            ctx.summary.remaining += now.length - now.indexOf(uid);
+            return;
+          }
           budget--;
           ctx.summary.examined++;
           await this.handle(ctx, folder, uid, uidValidity, null);
@@ -356,6 +376,7 @@ export class PassageService {
             id,
             folder,
           ]);
+          ctx.control.progress(ctx.summary.examined, total);
         }
       } finally {
         lock.release();

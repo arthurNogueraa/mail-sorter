@@ -72,7 +72,13 @@ async function prepare(page: import("@playwright/test").Page, app: import("./bin
   });
   for (const f of files) {
     multipart.files = f;
-    await page.request.post(`${app.baseURL}/api/datasets/${dataset.id}/import/files`, { multipart });
+    const task = await (
+      await page.request.post(`${app.baseURL}/api/datasets/${dataset.id}/import/files`, { multipart })
+    ).json();
+    // Import en tâche de fond : on attend qu'il soit fini avant de lire le Jeu de données.
+    await expect
+      .poll(async () => (await (await page.request.get(`${app.baseURL}/api/tasks/${task.id}`)).json()).status)
+      .toBe("done");
   }
   const { rows } = await (await page.request.get(`${app.baseURL}/api/datasets/${dataset.id}/rows`)).json();
   for (const r of rows as { id: number; subject: string }[]) {

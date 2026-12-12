@@ -11,6 +11,7 @@ import {
 } from "@mail-sorter/core";
 import { parseEml } from "../decision/parse-eml";
 import type { ProfileService, SaveResult } from "../profiles/profile-service";
+import { NO_CONTROL, type TaskControl } from "../tasks/task-service";
 
 export type DatasetSource = "mailbox" | "search" | "journal" | "file";
 export type Suggestion = { labels: string[]; profileId: number; version: number };
@@ -212,19 +213,31 @@ export class DatasetService {
   }
 
   /** Import de fichiers .eml (un email) et .mbox (plusieurs). */
-  async importFiles(datasetId: number, files: { name: string; bytes: Uint8Array }[]) {
+  async importFiles(
+    datasetId: number,
+    files: { name: string; bytes: Uint8Array }[],
+    control: TaskControl = NO_CONTROL,
+  ) {
     const parsed: NewEmail[] = [];
     let failed = 0;
-    for (const f of files) {
-      const sources = /\.mbox$/i.test(f.name) ? splitMbox(new TextDecoder().decode(f.bytes)) : [f.bytes];
-      for (const src of sources) {
-        try {
-          parsed.push({ ...(await parseForDataset(src)), source: "file" });
-        } catch {
-          failed++;
-        }
+    const all = files.flatMap((f): (string | Uint8Array)[] =>
+      /\.mbox$/i.test(f.name) ? splitMbox(new TextDecoder().decode(f.bytes)) : [f.bytes],
+    );
+    control.progress(0, all.length);
+    for (const [i, src] of all.entries()) {
+      if (control.signal.aborted) break;
+      try {
+        parsed.push({ ...(await parseForDataset(src)), source: "file" });
+      } catch {
+        failed++;
+      }
+      // Un gros .mbox ne doit pas accaparer le serveur : on rend la main régulièrement.
+      if (i % 20 === 19) {
+        control.progress(i + 1, all.length);
+        await control.breathe();
       }
     }
+    control.progress(all.length, all.length);
     return { ...this.add(datasetId, parsed), failed };
   }
 

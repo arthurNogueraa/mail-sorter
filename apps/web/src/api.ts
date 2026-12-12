@@ -50,6 +50,30 @@ export async function api<T = unknown>(
   }
 }
 
+/** Envoi de fichiers (multipart), avec la même gestion d'erreur que `api`. */
+export async function apiForm<T = unknown>(
+  path: string,
+  form: FormData,
+): Promise<{ status: number; data: T }> {
+  let res: Response;
+  try {
+    res = await fetch(path, { method: "POST", body: form, credentials: "same-origin" });
+  } catch {
+    connection.reportFailure();
+    return {
+      status: NO_RESPONSE,
+      data: { error: "Le serveur ne répond pas. Réessayez dans un instant." } as T,
+    };
+  }
+  connection.reportSuccess();
+  const text = await res.text().catch(() => "");
+  try {
+    return { status: res.status, data: (text ? JSON.parse(text) : undefined) as T };
+  } catch {
+    return { status: 502, data: { error: `Réponse inattendue du serveur (code ${res.status}).` } as T };
+  }
+}
+
 /** La réponse est-elle une liste ? (une erreur renvoie un objet `{ error }`, jamais un tableau). */
 export function listOf<T>(data: unknown): T[] {
   return Array.isArray(data) ? (data as T[]) : [];

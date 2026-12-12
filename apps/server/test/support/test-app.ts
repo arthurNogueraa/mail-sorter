@@ -42,8 +42,35 @@ export function startTestApp(
   };
   let { db, app, scheduler, background } = boot();
   let cookie: string | undefined;
-  /** Appel HTTP ; garde le cookie de session comme un navigateur (sauf `anonymous`). */
+  /**
+   * Appel HTTP ; garde le cookie de session comme un navigateur (sauf `anonymous`). Une réponse 202 qui
+   * annonce une tâche de fond est suivie jusqu'à la fin de la tâche (sauf `noWait`) : le test reçoit alors
+   * le résultat comme une réponse ordinaire (code de la tâche, résultat ou `{ error }`).
+   */
   const call = async (
+    method: string,
+    path: string,
+    body?: unknown,
+    opts: { anonymous?: boolean; headers?: Record<string, string>; origin?: string; noWait?: boolean } = {},
+  ): Promise<{ status: number; text: string; setCookie: string | null; json: any }> => {
+    const r = await rawCall(method, path, body, opts);
+    if (r.status !== 202 || opts.noWait || !isTask(r.json)) return r;
+    return awaitTask(r.json.id);
+  };
+  const isTask = (j: unknown): j is { id: string } =>
+    typeof j === "object" && j !== null && "id" in j && "httpStatus" in j && "progress" in j;
+  const awaitTask = async (id: string) => {
+    for (;;) {
+      const t = await rawCall("GET", `/api/tasks/${id}`);
+      if (t.json?.status !== "running") {
+        const ok = t.json.httpStatus === 200;
+        const json = ok ? t.json.result : { error: t.json.error };
+        return { status: t.json.httpStatus as number, text: JSON.stringify(json), setCookie: null, json };
+      }
+      await new Promise((r) => setTimeout(r, 5));
+    }
+  };
+  const rawCall = async (
     method: string,
     path: string,
     body?: unknown,
@@ -66,17 +93,19 @@ export function startTestApp(
     return { status: res.status, text, setCookie, json: isJson && text ? JSON.parse(text) : undefined };
   };
   /** Requête multipart (envoi de fichier), avec le cookie de session ; renvoie aussi le corps binaire. */
-  const callForm = async (path: string, form: FormData) => {
+  const callForm = async (path: string, form: FormData, opts: { noWait?: boolean } = {}) => {
     const headers: Record<string, string> = {};
     if (cookie) headers.cookie = cookie;
     const res = await app.fetch(
       new Request(`http://localhost${path}`, { method: "POST", headers, body: form }),
     );
     const text = await res.text();
-    return {
-      status: res.status,
-      json: res.headers.get("content-type")?.includes("json") ? JSON.parse(text) : undefined,
-    };
+    const json = res.headers.get("content-type")?.includes("json") ? JSON.parse(text) : undefined;
+    if (res.status === 202 && isTask(json) && !opts.noWait) {
+      const t = await awaitTask(json.id);
+      return { status: t.status, json: t.json };
+    }
+    return { status: res.status, json };
   };
   /** Requête JSON dont la réponse est binaire (téléchargement). */
   const download = async (path: string, body: unknown) => {

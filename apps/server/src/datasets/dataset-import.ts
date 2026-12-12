@@ -3,6 +3,7 @@ import { emailKey } from "@mail-sorter/core";
 import type { FetchMessageObject, ImapFlow } from "imapflow";
 import { parseEml } from "../decision/parse-eml";
 import type { PassageService } from "../passages/passage-service";
+import { NO_CONTROL, type TaskControl } from "../tasks/task-service";
 import type { DatasetService, NewEmail, Suggestion } from "./dataset-service";
 
 export type ImportResult = { added: number; duplicates: number; missing: number };
@@ -22,22 +23,32 @@ const keyOf = (m: FetchMessageObject) =>
     size: m.size,
   });
 
+/** Récupère les emails par lots : progression visible, arrêt possible entre deux lots, serveur disponible. */
 async function fetchEmails(
   client: ImapFlow,
   uids: number[],
   source: NewEmail["source"],
+  control: TaskControl,
 ): Promise<NewEmail[]> {
   if (uids.length === 0) return [];
   const out: NewEmail[] = [];
-  for await (const m of client.fetch(
-    uids.join(","),
-    { uid: true, envelope: true, size: true, source: true },
-    { uid: true },
-  )) {
-    if (m.source) out.push({ email: await parseEml(m.source), key: keyOf(m), source });
+  control.progress(0, uids.length);
+  for (let i = 0; i < uids.length; i += FETCH_BATCH) {
+    if (control.signal.aborted) break;
+    for await (const m of client.fetch(
+      uids.slice(i, i + FETCH_BATCH).join(","),
+      { uid: true, envelope: true, size: true, source: true },
+      { uid: true },
+    )) {
+      if (m.source) out.push({ email: await parseEml(m.source), key: keyOf(m), source });
+    }
+    control.progress(Math.min(i + FETCH_BATCH, uids.length), uids.length);
+    await control.breathe();
   }
   return out;
 }
+
+const FETCH_BATCH = 25;
 
 /** Import d'emails dans un Jeu de données depuis une Boîte (dossier et période, recherche) ou depuis le journal. */
 export class DatasetImporter {
@@ -68,6 +79,7 @@ export class DatasetImporter {
       perSenderCap?: number;
       limit: number;
     },
+    control: TaskControl = NO_CONTROL,
   ): Promise<{ ok: true; result: ImportResult } | Fail> {
     const r = await this.withMailbox(o.mailboxId, async (client) => {
       const lock = await client.getMailboxLock(o.folder);
@@ -98,7 +110,7 @@ export class DatasetImporter {
           perSender.set(e.from, n + 1);
           picked.push(e.uid);
         }
-        return fetchEmails(client, picked, "mailbox");
+        return fetchEmails(client, picked, "mailbox", control);
       } finally {
         lock.release();
       }
@@ -111,13 +123,14 @@ export class DatasetImporter {
   async fromSearch(
     datasetId: number,
     o: { mailboxId: number; folder: string; query: string; limit: number },
+    control: TaskControl = NO_CONTROL,
   ): Promise<{ ok: true; result: ImportResult } | Fail> {
     const r = await this.withMailbox(o.mailboxId, async (client) => {
       const lock = await client.getMailboxLock(o.folder);
       try {
         const uids =
           (await client.search({ or: [{ subject: o.query }, { from: o.query }] }, { uid: true })) || [];
-        return fetchEmails(client, uids.sort((a, b) => b - a).slice(0, o.limit), "search");
+        return fetchEmails(client, uids.sort((a, b) => b - a).slice(0, o.limit), "search", control);
       } finally {
         lock.release();
       }
@@ -173,7 +186,7 @@ export class DatasetImporter {
           const lock = await client.getMailboxLock(where.folder).catch(() => null);
           if (!lock) continue;
           try {
-            const [email] = await fetchEmails(client, [where.uid], "journal");
+            const [email] = await fetchEmails(client, [where.uid], "journal", NO_CONTROL);
             if (email && email.key === x.d.email_key) found.push({ email, item: x.item, d: x.d });
           } finally {
             lock.release();

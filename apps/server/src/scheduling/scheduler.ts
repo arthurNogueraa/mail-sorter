@@ -95,7 +95,8 @@ export class Scheduler {
     };
   }
 
-  private busy(mailboxId: number): boolean {
+  /** Un Passage (ou un travail IMAP) est-il en cours ou en file pour cette Boîte ? */
+  busy(mailboxId: number): boolean {
     return this.running.has(mailboxId) || this.queue.some((q) => q.mailboxId === mailboxId);
   }
 

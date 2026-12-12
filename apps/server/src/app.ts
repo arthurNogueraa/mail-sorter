@@ -49,6 +49,7 @@ import { ProviderService } from "./providers/provider-service";
 import { Scheduler } from "./scheduling/scheduler";
 import type { SecretVault } from "./secrets/secret-vault";
 import { Settings } from "./settings";
+import { type TaskOutcome, TaskService } from "./tasks/task-service";
 import { UpdateService } from "./updates/update-service";
 
 export type AppOptions = {
@@ -274,6 +275,7 @@ export function createServer({
   const backfills = new BackfillService(db, passages, now);
   const corrections = new CorrectionService(db, passages, profiles, now ?? Date.now);
   const previews = new PreviewService(db, passages, profiles, providers);
+  const tasks = new TaskService();
   /** Budget atteint pour un Fournisseur du Profil actif de la Boîte : le créneau est sauté. */
   const mailboxBudgetBlock = (mailboxId: number) => {
     const profileId = mailboxes.get(mailboxId)?.profile?.id;
@@ -461,21 +463,34 @@ export function createServer({
     const r = await passages.activate(Number(c.req.param("id")));
     return r.ok ? c.json({ simulation: r.simulation }) : c.json({ error: r.error }, r.status);
   });
-  app.post("/api/mailboxes/:id/passages", async (c) => {
+  // « Trier maintenant » : tâche de fond (l'interface suit la progression et peut l'arrêter). Même file que
+  // la Planification : jamais deux Passages simultanés sur une Boîte.
+  app.post("/api/mailboxes/:id/passages", (c) => {
     const id = Number(c.req.param("id"));
-    // Même file que la Planification : jamais deux Passages simultanés sur une Boîte.
-    let refused: { error: string; status: 404 | 409 | 502 } | null = null;
-    const r = await scheduler.runNow(id, async () => {
-      const res = await passages.run(id);
-      if (!res.ok) refused = { error: res.error, status: res.status };
-      return res.ok ? res.summary : null;
+    // La tâche démarre au tour suivant : on vérifie aussi les tâches lancées mais pas encore en file.
+    if (scheduler.busy(id) || tasks.running("passage", id))
+      return c.json({ error: "Un Passage est déjà en cours pour cette Boîte." }, 409);
+    const task = tasks.start({ kind: "passage", label: "Tri", mailboxId: id }, async (control) => {
+      let out: TaskOutcome = { ok: false, status: 409, error: "Passage impossible." };
+      const r = await scheduler.runNow(id, async () => {
+        const res = await passages.run(id, control);
+        out = res.ok
+          ? { ok: true, result: res.summary }
+          : { ok: false, status: res.status, error: res.error };
+        return res.ok ? res.summary : null;
+      });
+      return r.ok ? out : { ok: false, status: 409, error: r.error };
     });
-    if (!r.ok) return c.json({ error: r.error }, 409);
-    if (refused) {
-      const { error, status } = refused as { error: string; status: 404 | 409 | 502 };
-      return c.json({ error }, status);
-    }
-    return c.json(r.result);
+    return c.json(task, 202);
+  });
+  app.get("/api/tasks", (c) => c.json(tasks.list()));
+  app.get("/api/tasks/:id", (c) => {
+    const t = tasks.get(c.req.param("id"));
+    return t ? c.json(t) : c.json({ error: "Tâche introuvable (terminée depuis longtemps ?)." }, 404);
+  });
+  app.post("/api/tasks/:id/cancel", (c) => {
+    const t = tasks.cancel(c.req.param("id"));
+    return t ? c.json(t) : c.json({ error: "Tâche introuvable." }, 404);
   });
   // Sortie du Mode simulation : passe par la file de la Boîte (une seule connexion IMAP à la fois).
   const viaQueue = async <T>(id: number, work: () => Promise<T>) => {
@@ -578,8 +593,15 @@ export function createServer({
   app.post("/api/mailboxes/:id/preview", async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { profileId?: unknown; limit?: unknown };
     if (typeof body.profileId !== "number") return c.json({ error: "« profileId » attendu." }, 400);
-    const r = await previews.preview(Number(c.req.param("id")), body.profileId, Number(body.limit ?? 10));
-    return r.ok ? c.json({ folder: r.folder, items: r.items }) : c.json({ error: r.error }, r.status);
+    const id = Number(c.req.param("id"));
+    const profileId = body.profileId;
+    const task = tasks.start({ kind: "preview", label: "Aperçu", mailboxId: id }, async (control) => {
+      const r = await previews.preview(id, profileId, Number(body.limit ?? 10), control);
+      return r.ok
+        ? { ok: true, result: { folder: r.folder, items: r.items } }
+        : { ok: false, status: r.status, error: r.error };
+    });
+    return c.json(task, 202);
   });
   // « Ranger ailleurs » depuis l'Activité, et son annulation.
   app.post("/api/decisions/:id/correct", async (c) => {
@@ -875,7 +897,13 @@ export function createServer({
     const loaded = await Promise.all(
       files.map(async (f) => ({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) })),
     );
-    return c.json(await datasets.importFiles(id, loaded));
+    return c.json(
+      tasks.start({ kind: "import", label: "Import de fichiers" }, async (control) => ({
+        ok: true,
+        result: await datasets.importFiles(id, loaded, control),
+      })),
+      202,
+    );
   });
   const importer = new DatasetImporter(db, datasets, passages, viaQueue);
   const reply = (
@@ -901,7 +929,13 @@ export function createServer({
     if (!datasets.get(id)) return c.json({ error: "Jeu de données introuvable." }, 404);
     const parsed = mailboxImport.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "Import invalide", issues: parsed.error.issues }, 400);
-    return reply(c, await importer.fromMailbox(id, parsed.data));
+    const o = parsed.data;
+    return c.json(
+      tasks.start({ kind: "import", label: "Import depuis la Boîte", mailboxId: o.mailboxId }, (control) =>
+        importer.fromMailbox(id, o, control),
+      ),
+      202,
+    );
   });
   const searchImport = z.object({
     mailboxId: z.number().int(),
@@ -914,7 +948,13 @@ export function createServer({
     if (!datasets.get(id)) return c.json({ error: "Jeu de données introuvable." }, 404);
     const parsed = searchImport.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "Recherche invalide", issues: parsed.error.issues }, 400);
-    return reply(c, await importer.fromSearch(id, parsed.data));
+    const o = parsed.data;
+    return c.json(
+      tasks.start({ kind: "import", label: "Import par recherche", mailboxId: o.mailboxId }, (control) =>
+        importer.fromSearch(id, o, control),
+      ),
+      202,
+    );
   });
   const decisionsImport = z.object({
     items: z

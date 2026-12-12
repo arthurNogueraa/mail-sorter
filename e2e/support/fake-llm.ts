@@ -15,17 +15,21 @@ export async function startFakeLlm(opts: {
    * chemin de la Catégorie). Par défaut 0.
    */
   decide?: (instructions: string, body: Record<string, unknown>) => number;
+  /** Délai avant chaque réponse de décision, pour observer un tri en cours. */
+  delayMs?: number;
 }): Promise<FakeLlmE2E> {
   const server = createServer((req, res) => {
     let raw = "";
     req.on("data", (c) => {
       raw += c;
     });
-    req.on("end", () => {
+    req.on("end", async () => {
       const send = (status: number, body: unknown) => {
         res.writeHead(status, { "content-type": "application/json" });
         res.end(JSON.stringify(body));
       };
+      const deciding = req.url?.endsWith("/api/alpha/decisions") || req.url?.endsWith("/chat/completions");
+      if (deciding && opts.delayMs) await new Promise((r) => setTimeout(r, opts.delayMs));
       if (!req.headers.authorization?.includes(opts.apiKey))
         return send(401, { error: { message: "Invalid API key" } });
       if (req.url?.includes("/models")) return send(200, { object: "list", data: opts.models });
