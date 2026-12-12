@@ -722,6 +722,10 @@ kbd {
 .row.between {
   justify-content: space-between;
 }
+.row > h1,
+.row > h2 {
+  margin: 0;
+}
 /* Formulaire en ligne : champs et bouton alignés sur la ligne de base des contrôles. */
 form.row {
   align-items: flex-end;
@@ -1071,13 +1075,20 @@ form.row > label {
   .sidebar {
     display: none;
   }
+  /* Menu ouvert : panneau opaque (la barre latérale est translucide sur grand écran, pas ici). */
   .shell[data-menu="open"] .sidebar {
     display: flex;
     position: fixed;
     inset: 48px 0 0;
     z-index: 40;
     height: auto;
+    padding: 12px 16px 24px;
     border-right: none;
+    background: var(--panel);
+    animation: fade-in var(--dur) var(--ease-out) backwards;
+  }
+  .shell[data-menu="open"] .topbar {
+    background: var(--panel);
   }
   .content {
     padding: 16px 16px 48px;
@@ -1999,19 +2010,20 @@ button.danger-link {
   gap: 16px;
   min-width: 0;
 }
+/* Onglets : le texte du premier est aligné sur le titre ; le soulignement suit la largeur du libellé. */
 .settings-nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px;
+  gap: 4px 24px;
   border-bottom: 1px solid var(--line);
 }
 .settings-nav a {
-  padding: 7px 12px;
+  padding: 8px 0 10px;
   margin-bottom: -1px;
   border-bottom: 2px solid transparent;
   color: var(--muted);
   font-weight: 500;
-  font-size: 0.9rem;
+  font-size: 14px;
 }
 .settings-nav a:hover {
   color: var(--ink);
@@ -2021,10 +2033,15 @@ button.danger-link {
   color: var(--ink);
   border-bottom-color: var(--accent);
 }
+/* Le contenu des Réglages occupe la même largeur que l'en-tête et les onglets ; seuls les champs gardent une
+   largeur de lecture. */
 .settings-body {
   display: grid;
   gap: 16px;
-  max-width: 760px;
+}
+.settings-body :where(form, .card) > label:not(.check):not(.switch),
+.settings-body .field-help {
+  max-width: 560px;
 }
 .field-help {
   font-weight: 400;
