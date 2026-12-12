@@ -267,3 +267,4 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | Clés de question courtes (`c1`, `c2`…) | L'API limite les clés à 64 caractères ; les identifiants de Catégorie s'allongent avec la profondeur de l'arbre. |
 | Question refusée par le modèle = score 0 (« pas répondu »), jamais « non » | Recommandation de la documentation OpenRouter. |
 | Tests de bout en bout : un binaire compilé par worker Playwright | Deux workers compilaient au même chemin ; l'un lançait le fichier pendant que l'autre l'écrivait (ETXTBSY en CI). |
+| Script de dev `scripts/seed-test-mailbox.ts` : 46 emails fictifs (domaines `.example`) déposés par APPEND dans une Boîte de test | Essayer le tri en conditions réelles sans exposer de vrais emails. Les identifiants viennent d'un fichier `*.local.json` ignoré par git, et le mot de passe n'est jamais affiché. |
