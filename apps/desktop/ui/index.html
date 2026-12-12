@@ -2,11 +2,16 @@
 <html lang="fr">
   <head>
     <meta charset="utf-8" />
-    <title>mail-sorter</title>
+    <title>Krino</title>
     <style>
-      /* Écran de démarrage, affiché le temps que le serveur local réponde. Charte : docs/charte.md. */
+      /* Écran d'ouverture, affiché le temps que le serveur local réponde. Charte : docs/charte.md. Un liseré de
+         lumière fait le tour de la tuile, un halo bleu la suit ; tout s'arrête si le système demande de réduire
+         les animations. */
       :root {
         color-scheme: dark;
+        --accent: #6b97ff;
+        --ease: cubic-bezier(0.32, 0.72, 0, 1);
+        --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
       }
       body {
         margin: 0;
@@ -14,72 +19,122 @@
         display: grid;
         place-items: center;
         font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-        color: #8c90a0;
+        color: #8b94a7;
         background:
-          radial-gradient(900px 480px at 15% -10%, rgba(227, 194, 133, 0.08), transparent 62%),
-          radial-gradient(700px 420px at 100% 0%, rgba(92, 108, 160, 0.09), transparent 60%),
-          #0a0c12;
+          radial-gradient(1000px 520px at 50% -12%, rgba(63, 116, 255, 0.1), transparent 65%),
+          #07090f;
         -webkit-font-smoothing: antialiased;
         user-select: none;
       }
       main {
         display: grid;
         justify-items: center;
-        gap: 18px;
+        gap: 22px;
         text-align: center;
         padding: 24px;
+        animation: rise 0.55s var(--ease) backwards;
+      }
+      @keyframes rise {
+        from {
+          opacity: 0;
+          transform: translateY(10px);
+          filter: blur(3px);
+        }
+      }
+      .halo {
+        position: relative;
+        display: grid;
+        place-items: center;
+        isolation: isolate;
+      }
+      .halo::after {
+        content: "";
+        position: absolute;
+        inset: -20%;
+        z-index: -2;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(107, 151, 255, 0.16), transparent 70%);
+      }
+      .orbit {
+        position: absolute;
+        inset: -38%;
+        z-index: -1;
+        animation: orbit 2.8s var(--ease-in-out) infinite;
+      }
+      .orbit::before {
+        content: "";
+        position: absolute;
+        left: 50%;
+        top: 4%;
+        width: 56%;
+        height: 56%;
+        transform: translateX(-50%);
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(107, 151, 255, 0.75), transparent 68%);
+        filter: blur(10px);
+      }
+      @keyframes orbit {
+        to {
+          transform: rotate(1turn);
+        }
       }
       .tile {
+        position: relative;
         width: 96px;
         height: 96px;
         border-radius: 24%;
         display: grid;
         place-items: center;
-        background: linear-gradient(150deg, #262b3d, #0a0c12);
+        background: linear-gradient(180deg, #151c30, #05070d);
         box-shadow:
           0 0 0 1px rgba(255, 255, 255, 0.07) inset,
-          0 18px 40px rgba(0, 0, 0, 0.45),
-          0 0 60px rgba(227, 194, 133, 0.14);
+          0 18px 40px rgba(0, 0, 0, 0.45);
       }
-      svg path {
-        stroke-dasharray: 100;
-        stroke-dashoffset: 100;
-        animation: draw 1.8s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+      @property --rim-angle {
+        syntax: "<angle>";
+        inherits: false;
+        initial-value: 0deg;
       }
-      svg path:nth-child(2) {
-        animation-delay: 0.18s;
+      .tile::before {
+        content: "";
+        position: absolute;
+        inset: -1px;
+        padding: 1.5px;
+        border-radius: inherit;
+        background: conic-gradient(
+          from var(--rim-angle),
+          transparent 0 62%,
+          rgba(107, 151, 255, 0.8) 78%,
+          #d6e4ff 86%,
+          transparent 96%
+        );
+        -webkit-mask:
+          linear-gradient(#000 0 0) content-box,
+          linear-gradient(#000 0 0);
+        -webkit-mask-composite: xor;
+        mask:
+          linear-gradient(#000 0 0) content-box exclude,
+          linear-gradient(#000 0 0);
+        animation: rim 2.8s var(--ease-in-out) infinite;
       }
-      svg path:nth-child(3) {
-        animation-delay: 0.3s;
-      }
-      svg path:nth-child(4) {
-        animation-delay: 0.42s;
-      }
-      @keyframes draw {
-        45%,
-        70% {
-          stroke-dashoffset: 0;
-        }
-        100% {
-          stroke-dashoffset: -100;
+      @keyframes rim {
+        to {
+          --rim-angle: 360deg;
         }
       }
       @media (prefers-reduced-motion: reduce) {
-        svg path {
+        main,
+        .orbit,
+        .tile::before {
           animation: none;
-          stroke-dashoffset: 0;
         }
       }
       h1 {
         margin: 0;
-        font-size: 1.15rem;
+        font-size: 1.25rem;
         font-weight: 650;
         letter-spacing: -0.02em;
-        color: #ece9e2;
-      }
-      h1 span {
-        color: #8c90a0;
-        font-weight: 500;
+        color: #e9edf5;
       }
       p {
         margin: 0;
@@ -90,23 +145,30 @@
   </head>
   <body>
     <main>
-      <div class="tile" aria-hidden="true">
-        <svg width="58" height="58" viewBox="0 0 64 64" aria-hidden="true">
-          <defs>
-            <linearGradient id="g" x1="0" y1="0" x2="64" y2="0" gradientUnits="userSpaceOnUse">
-              <stop offset="0" stop-color="#f3dda8" />
-              <stop offset="1" stop-color="#c9964b" />
-            </linearGradient>
-          </defs>
-          <g fill="none" stroke="url(#g)" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M7 9.5 L32 27 L57 9.5" pathLength="100" />
-            <path d="M7 38.5 H57" pathLength="100" />
-            <path d="M7 48.5 H43" pathLength="100" opacity="0.6" />
-            <path d="M7 58.5 H30" pathLength="100" opacity="0.3" />
-          </g>
-        </svg>
+      <div class="halo" aria-hidden="true">
+        <span class="orbit"></span>
+        <div class="tile">
+          <svg width="58" height="60" viewBox="0 0 64 66" aria-hidden="true">
+            <defs>
+              <linearGradient id="g" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+                <stop offset="0" stop-color="#b9d3ff" />
+                <stop offset="1" stop-color="#4c7dff" />
+              </linearGradient>
+            </defs>
+            <g fill="none" stroke="url(#g)" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M7 9.5 L32 27 L57 9.5" />
+              <path d="M7 38.5 H57" />
+              <path d="M7 48.5 H43" opacity="0.62" />
+              <path d="M7 58.5 H30" opacity="0.34" />
+            </g>
+            <path
+              d="M44 51.5 C44.6 56.2 46.3 57.9 51 58.5 C46.3 59.1 44.6 60.8 44 65.5 C43.4 60.8 41.7 59.1 37 58.5 C41.7 57.9 43.4 56.2 44 51.5 Z"
+              fill="#e3edff"
+            />
+          </svg>
+        </div>
       </div>
-      <h1>mail<span>sorter</span></h1>
+      <h1>Krino</h1>
       <p role="status">Démarrage…</p>
       <p>
         Si le système demande l'accès au trousseau pour « mail-sorter », choisissez « Toujours autoriser » : la clé

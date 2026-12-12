@@ -1,7 +1,8 @@
-// États d'attente de la marque : le signe qui se dessine (loader), des squelettes de liste, et un bouton qui
+// États d'attente de la marque : le signe qui se dessine (loader), un halo bleu qui en fait le tour (attente d'un
+// écran), l'écran d'ouverture (tuile au liseré de lumière tournant), des squelettes de liste et un bouton qui
 // montre qu'il travaille. Les animations s'arrêtent quand le système demande de réduire les animations.
 import type { ButtonHTMLAttributes, ReactNode } from "react";
-import { MARK } from "./brand";
+import { BrandTile, MARK } from "./brand";
 import { progressText, type TaskView } from "./tasks";
 
 /** Le signe animé : le rabat se trace, puis les trois lignes se rangent l'une après l'autre. */
@@ -28,15 +29,46 @@ export function Loader({ size = 32, label }: { size?: number; label?: string }) 
           />
         ))}
       </g>
+      <path className="loader-spark" d={MARK.spark} />
     </svg>
   );
 }
 
-/** Attente d'un écran ou d'un panneau entier. */
-export function LoadingPanel({ label = "Chargement…", full = false }: { label?: string; full?: boolean }) {
+/** Le signe qui se dessine, avec un halo bleu qui en fait le tour. */
+export function HaloLoader({ size = 36 }: { size?: number }) {
   return (
-    <div className={full ? "loading-panel full" : "loading-panel"} role="status">
-      <Loader size={full ? 56 : 36} />
+    <span className="halo-loader" style={{ width: size, height: size }} aria-hidden="true">
+      <span className="halo-orbit" />
+      <Loader size={size} />
+    </span>
+  );
+}
+
+/** Ouverture de l'app : la tuile, un liseré de lumière qui tourne autour, un halo qui la suit, le nom. */
+export function Splash({ label }: { label: string }) {
+  return (
+    <div className="splash" role="status" aria-label={label}>
+      <span className="halo-loader">
+        <span className="halo-orbit" />
+        <BrandTile size={88} />
+      </span>
+      <span className="logo-word">Krino</span>
+      <span className="muted small">{label}</span>
+    </div>
+  );
+}
+
+/** Attente d'un écran ou d'un panneau entier (`full` : ouverture de l'app). */
+export function LoadingPanel({ label = "Chargement…", full = false }: { label?: string; full?: boolean }) {
+  if (full)
+    return (
+      <div className="loading-panel full">
+        <Splash label={label} />
+      </div>
+    );
+  return (
+    <div className="loading-panel" role="status">
+      <HaloLoader size={36} />
       <span>{label}</span>
     </div>
   );

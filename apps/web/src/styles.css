@@ -96,6 +96,16 @@
   }
 }
 
+/* Mouvement (ticket 11) : courbes « ressort » douces à la Apple, durées communes. */
+:root {
+  --ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-fast: 0.15s;
+  --dur: 0.28s;
+  --dur-slow: 0.55s;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -542,13 +552,8 @@ kbd {
   border-radius: 12px;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35);
   overflow: hidden;
-  animation: palette-in 0.12s ease-out;
-}
-@keyframes palette-in {
-  from {
-    opacity: 0;
-    transform: translateY(-6px) scale(0.99);
-  }
+  animation: palette-in var(--dur) var(--ease) backwards;
+  transform-origin: 50% 0;
 }
 .palette input {
   width: 100%;
@@ -1326,7 +1331,13 @@ a.button.primary {
   background: var(--ink);
   color: var(--bg);
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
-  animation: palette-in 0.15s ease-out;
+  animation: toast-in var(--dur-slow) var(--ease) backwards;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
 }
 .toast button.link {
   color: var(--accent);
@@ -2114,8 +2125,35 @@ button.danger-link {
     stroke-dashoffset: -100;
   }
 }
+.loader-spark {
+  fill: var(--brand-from);
+  stroke: none;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: loader-spark 1.8s var(--ease-in-out) infinite;
+}
+@keyframes loader-spark {
+  0%,
+  40% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  58%,
+  72% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
 button .loader {
   stroke: currentColor;
+}
+button .loader-spark {
+  fill: currentColor;
 }
 .loading-panel {
   display: grid;
@@ -2192,6 +2230,10 @@ button[aria-busy="true"] {
   .loader-line {
     animation: none;
     stroke-dashoffset: 0;
+  }
+  .loader-spark {
+    animation: none;
+    opacity: 1;
   }
   .loader {
     animation: loader-breathe 2s ease-in-out infinite;
@@ -2396,65 +2438,181 @@ fieldset.bulk-bar {
   display: block;
   margin-bottom: -6px;
 }
-.twinkle {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: twinkle 3.2s ease-in-out infinite;
-}
-.twinkle.late {
-  animation-delay: 1.4s;
-}
-@keyframes twinkle {
-  0%,
-  100% {
-    opacity: 0.35;
-    transform: scale(0.8);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.05);
-  }
-}
-/* L'écran courant garde la mise en page de la zone de contenu (grille espacée), avec une entrée douce. */
+/* L'écran courant garde la mise en page de la zone de contenu (grille espacée). Ses blocs entrent l'un après
+   l'autre : léger glissement, fondu et mise au point, sur une courbe ressort. */
 .screen {
   display: grid;
   align-content: start;
   gap: 16px;
   min-width: 0;
-  animation: screen-in 0.22s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
-@keyframes screen-in {
+.screen > * {
+  animation: rise var(--dur-slow) var(--ease) backwards;
+}
+.screen > :nth-child(2) {
+  animation-delay: 40ms;
+}
+.screen > :nth-child(3) {
+  animation-delay: 80ms;
+}
+.screen > :nth-child(4) {
+  animation-delay: 120ms;
+}
+.screen > :nth-child(n + 5) {
+  animation-delay: 160ms;
+}
+@keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(10px);
+    filter: blur(3px);
+  }
+}
+.shell {
+  animation: fade-in var(--dur-slow) var(--ease-out) backwards;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
   }
 }
 .card {
   transition:
-    border-color 0.18s,
-    box-shadow 0.18s;
+    border-color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease),
+    transform var(--dur) var(--ease);
 }
 .mailbox-card:hover,
 .card.wide:focus-within {
   border-color: var(--line-strong);
 }
-button:active:not(:disabled) {
-  transform: translateY(1px);
+/* Appui : le bouton s'enfonce légèrement et revient en ressort. */
+button:active:not(:disabled),
+a.button:active {
+  transform: scale(0.97);
 }
 .decision-row {
-  transition: background 0.12s;
+  transition: background var(--dur-fast) var(--ease);
 }
 .nav-link {
   transition:
-    background 0.12s,
-    color 0.12s;
+    background var(--dur) var(--ease),
+    color var(--dur) var(--ease);
 }
+.palette-backdrop {
+  animation: fade-in var(--dur) var(--ease-out) backwards;
+}
+@keyframes palette-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.97);
+  }
+}
+details > :not(summary) {
+  animation: rise var(--dur) var(--ease) backwards;
+}
+
+/* Loader à halo : un halo bleu fait le tour du signe (attente d'un écran), un liseré de lumière tourne autour de
+   la tuile (ouverture de l'app). */
+.halo-loader {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  isolation: isolate;
+}
+.halo-orbit {
+  position: absolute;
+  inset: -38%;
+  z-index: -1;
+  animation: orbit 2.8s var(--ease-in-out) infinite;
+}
+.halo-orbit::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 4%;
+  width: 56%;
+  height: 56%;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 75%, transparent), transparent 68%);
+  filter: blur(10px);
+}
+.halo-loader::after {
+  content: "";
+  position: absolute;
+  inset: -20%;
+  z-index: -2;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%);
+}
+@keyframes orbit {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.halo-loader .brand-tile {
+  position: relative;
+}
+/* Liseré lumineux : dégradé conique qui tourne, découpé en anneau fin sur le bord de la tuile. */
+.halo-loader .brand-tile::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  padding: 1.5px;
+  border-radius: inherit;
+  background: conic-gradient(
+    from var(--rim-angle, 0deg),
+    transparent 0 62%,
+    color-mix(in srgb, var(--accent) 80%, transparent) 78%,
+    #d6e4ff 86%,
+    transparent 96%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  animation: rim 2.8s var(--ease-in-out) infinite;
+}
+@property --rim-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes rim {
+  to {
+    --rim-angle: 360deg;
+  }
+}
+.splash {
+  display: grid;
+  justify-items: center;
+  gap: 22px;
+  animation: rise var(--dur-slow) var(--ease) backwards;
+}
+.splash .logo-word {
+  font-size: 1.25rem;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .twinkle,
-  .screen {
+  .screen > *,
+  .shell,
+  .palette,
+  .palette-backdrop,
+  .toast,
+  .splash,
+  details > :not(summary) {
     animation: none;
   }
-  button:active:not(:disabled) {
+  .halo-orbit,
+  .halo-loader .brand-tile::before {
+    animation: none;
+  }
+  button:active:not(:disabled),
+  a.button:active {
     transform: none;
   }
 }

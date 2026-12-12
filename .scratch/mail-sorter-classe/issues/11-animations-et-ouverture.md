@@ -7,11 +7,15 @@ de réduire les animations.
 
 **Blocked by:** 10 : Identité « bleu IA »
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Courbes et durées communes (jetons CSS), appliquées aux écrans, panneaux, menus, boutons, listes
-- [ ] Écran d'ouverture : logo + halo qui tourne autour, puis fondu vers l'app (bureau et web)
-- [ ] Le loader des écrans reprend le halo mobile
-- [ ] « Réduire les animations » respecté partout
+- [x] Courbes et durées communes (jetons CSS), appliquées aux écrans, panneaux, menus, boutons, listes
+- [x] Écran d'ouverture : logo + halo qui tourne autour, puis fondu vers l'app (bureau et web)
+- [x] Le loader des écrans reprend le halo mobile
+- [x] « Réduire les animations » respecté partout
 
 ## Comments
+- Jetons de mouvement dans `styles.css` (`--ease`, `--ease-out`, `--ease-in-out`, `--dur-*`) ; entrée échelonnée des blocs de l'écran (40 ms d'écart, 160 ms au plus) ; palette, toasts, détails, coquille en fondu.
+- `HaloLoader` (attente d'écran) et `Splash` (ouverture web) dans `loading.tsx` ; écran d'ouverture du bureau refait dans `apps/desktop/ui/index.html` avec le même effet.
+- Animations d'entrée en `backwards` pour ne pas casser les éléments en position fixe après la fin.
+- Captures : `.scratch/mail-sorter-classe/captures-11/` (dont `splash-*.png`).
