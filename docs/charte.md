@@ -54,6 +54,17 @@ assombri en thème clair pour rester lisible sur blanc.
 Police du système (Inter si installée, sinon San Francisco, Segoe UI…) : aucune police n'est téléchargée, l'app
 fonctionne hors ligne. Les titres sont serrés (−0,015 em), les chiffres à chasse fixe (`tnum`).
 
+## Contrôles
+
+- Champs, listes déroulantes et boutons : **36 px** de haut, retrait 12 px, rayon 8 px ; version compacte
+  (`.small`, rangées de liste, segments) : **28 px**. Une ligne ne mélange jamais deux hauteurs.
+- Libellé au-dessus du champ, 13 px en texte secondaire, 6 px d'écart ; aide en dessous, 13 px discrète.
+- Formulaires en ligne : champs et bouton alignés sur le bas des contrôles.
+- Navigation : rangées de 32 px, sous-rangées de 28 px.
+- Texte : titre de page 24, titre de carte 16, corps 14, intertitres et libellés 13, méta 12. Trois rôles :
+  principal, secondaire, discret.
+- États : pastille de couleur + texte, sur surface neutre. Montants au format français (`1,20 $`).
+
 ## Usages
 
 - **Un seul bouton principal par zone** : bleu, reflet fin en haut et léger halo bleu, un peu plus présent au

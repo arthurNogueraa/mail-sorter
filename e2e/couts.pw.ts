@@ -49,7 +49,7 @@ test("coûts : budget réglé, prix d'un modèle, coût du mois et alerte au tab
   await appendE2E(gm, "INBOX", ["Facture A", "Facture B"]);
   await api("post", `/api/mailboxes/${mailbox.id}/passages`);
   await page.reload();
-  await expect(card.getByLabel("Budget")).toContainText("Ce mois : 1.00 $ sur un budget de 1.20 $");
+  await expect(card.getByLabel("Budget")).toContainText("Ce mois : 1,00 $ sur un budget de 1,20 $");
   await expect(card.getByLabel("Budget")).toContainText("80 % du budget atteint");
 
   // Détail des coûts à côté des prix et budgets ; résumé et alerte de budget dans l'Activité.

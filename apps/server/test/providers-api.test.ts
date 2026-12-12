@@ -147,4 +147,18 @@ describe("API des Fournisseurs", () => {
     expect(res.json.error).toContain("modèle de décision");
     expect((await app.call("GET", `/api/providers/${p.id}/models`)).json[0].selectable).toBe(false);
   });
+
+  test("clé à ressaisir (clé maîtresse perdue) : message clair et code 409, jamais une erreur 500", async () => {
+    app = await startSignedInApp();
+    const { json: created } = await app.call("POST", "/api/providers", {
+      name: "OpenRouter",
+      kind: "openai-compatible",
+      baseUrl: "https://openrouter.ai/api/v1",
+      apiKey: API_KEY,
+    });
+    app.db().run("UPDATE secrets SET needs_reentry = 1");
+    const r = await app.call("GET", `/api/providers/${created.id}/models`);
+    expect(r.status).toBe(409);
+    expect(r.json.error).toContain("ressaisi");
+  });
 });

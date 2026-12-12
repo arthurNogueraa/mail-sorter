@@ -18,7 +18,7 @@ export function UpdateBanner({ desktop }: { desktop: boolean }) {
   }, []);
   if (!u?.available || !u.latest) return null;
   return (
-    <section className="banner" aria-label="Nouvelle version">
+    <section className="banner info" aria-label="Nouvelle version">
       Nouvelle version {u.latest.version} disponible (vous avez la {u.current}).{" "}
       <a href={u.latest.url} target="_blank" rel="noopener noreferrer">
         Notes de version

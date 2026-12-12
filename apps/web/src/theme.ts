@@ -1,4 +1,4 @@
-// Thème de l'interface : sombre par défaut (identité « Premium sombre »), clair ou celui du système au choix.
+// Thème de l'interface : sombre par défaut (charte Krino), clair ou celui du système au choix.
 // Préférence d'affichage propre à ce navigateur : gardée en stockage local, sans incidence si indisponible.
 export type ThemeChoice = "dark" | "light" | "system";
 const KEY = "mail-sorter.theme";

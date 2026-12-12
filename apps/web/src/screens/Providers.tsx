@@ -2,7 +2,7 @@ import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { api, listOf } from "../api";
 import { Loader, Skeleton } from "../loading";
 import { modelLabel } from "../model-label";
-import { MonthCosts } from "./Costs";
+import { dollars, MonthCosts } from "./Costs";
 import { PricesEditor } from "./Prices";
 
 type Provider = {
@@ -268,8 +268,8 @@ function ProviderCard({
       </p>
       <section aria-label="Budget">
         <p>
-          Ce mois : {provider.budget.spent.toFixed(2)} $
-          {provider.budget.monthly !== null && <> sur un budget de {provider.budget.monthly.toFixed(2)} $</>}
+          Ce mois : {dollars(provider.budget.spent)}
+          {provider.budget.monthly !== null && <> sur un budget de {dollars(provider.budget.monthly)}</>}
           {provider.budget.state === "warning" && (
             <strong className="error"> · 80 % du budget atteint</strong>
           )}

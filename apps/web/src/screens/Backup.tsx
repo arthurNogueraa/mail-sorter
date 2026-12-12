@@ -189,7 +189,9 @@ export function RotateKey({ totp, desktop = false }: { totp: boolean; desktop?: 
         volume.
       </p>
       <Reauth totp={totp} desktop={desktop} />
-      <button type="submit">Renouveler la clé maîtresse</button>
+      <button type="submit" className="secondary">
+        Renouveler la clé maîtresse
+      </button>
       {message && <p role="status">{message}</p>}
     </form>
   );

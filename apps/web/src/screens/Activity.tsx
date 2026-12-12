@@ -307,7 +307,7 @@ export function ActivityScreen() {
                 <span>Profil : {m.profile?.name ?? "aucun"}</span>
                 {m.alerts.map((a) => (
                   <span key={a} className="alert-text">
-                    {a}
+                    {a.replace(/\.$/, "")}
                   </span>
                 ))}
               </li>

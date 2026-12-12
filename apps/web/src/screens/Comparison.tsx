@@ -1,6 +1,7 @@
 import { count } from "@mail-sorter/core";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { api, listOf } from "../api";
+import { dollars } from "./Costs";
 
 type Score = { value: number; low: number; high: number };
 type ProfileResult = {
@@ -229,7 +230,8 @@ function Results({ c, onRetryWithPasses }: { c: Comparison; onRetryWithPasses: (
                 <td>{p.failed}</td>
                 {c.passes > 1 && <td>{p.stability === null ? "—" : pct(p.stability)}</td>}
                 <td>
-                  {p.cost.toFixed(4)} ${p.costComplete ? "" : " (incomplet)"}
+                  {dollars(p.cost)}
+                  {p.costComplete ? "" : " (incomplet)"}
                 </td>
                 <td>{p.avgLatencyMs} ms</td>
               </tr>

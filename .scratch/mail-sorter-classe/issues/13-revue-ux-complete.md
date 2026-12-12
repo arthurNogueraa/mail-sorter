@@ -1,0 +1,30 @@
+# 13 : Revue UX complète (contrôles, espacements, états)
+
+**What to build:** une interface au niveau professionnel : tous les champs, listes et boutons d'une même ligne ont la même hauteur et le même retrait, les écrans suivent une échelle d'espacement et de texte, les états (pause, alerte, mise à jour) sont lisibles sans crier.
+
+**Blocked by:** 10, 11, 12
+
+**Status:** done
+
+- [x] Contrôles : 36 px (champs, listes, boutons), 28 px en compact ; retrait 12 px ; rayon 8 px
+- [x] Liste déroulante dessinée (chevron), cases à cocher et radios dans la charte
+- [x] Formulaires en ligne alignés sur le bas des contrôles
+- [x] Échelle de texte (24 / 16 / 14 / 13 / 12) et trois rôles de texte (principal, secondaire, discret)
+- [x] Navigation : rangées de 32 px, sous-rangées de 28 px
+- [x] Bannières et états : surface neutre + pastille de couleur, plus de fonds jaunes ou rouges
+- [x] Cartes alignées sur l'en-tête de page ; Réglages limités à 760 px de large
+- [x] Montants au format français partout
+- [x] Erreur « secret à ressaisir » : 409 avec un message clair au lieu d'une erreur 500
+
+## Comments
+
+Audit sur une copie des données réelles (captures avant : `.scratch/mail-sorter-classe/ux/avant/`, après : `ux/apres/`, thème clair : `ux/clair/`). Constats de départ :
+- Hauteurs : listes déroulantes natives ~30 px, champs ~37 px, boutons ~37 px, boutons « small » ~27 px, contrôle segmenté ~32 px, sur les mêmes lignes.
+- Cartes larges plafonnées à 1 040 px quand l'en-tête et ses boutons occupent toute la largeur ; champs des Réglages étirés sur ~1 000 px.
+- Bannières à fond jaune ou rouge et bordure colorée, empilées.
+- Pastilles d'état à fond coloré, points finaux sur des libellés.
+- Montants « 0.00 $ » à côté de « 0,0018 $ ».
+- Bouton principal bleu pour « Renouveler la clé maîtresse » (action sensible) : passé en secondaire.
+- Une erreur 500 brute quand un secret doit être ressaisi.
+
+Choix : hauteur fixe des contrôles par jeton (`--control-h`), libellés en texte secondaire 13 px, espacement des cartes par la grille (pas de marges propres aux paragraphes), halo du bouton principal réduit à une ombre courte. Le logo et le halo demandés par l'utilisateur sont gardés.

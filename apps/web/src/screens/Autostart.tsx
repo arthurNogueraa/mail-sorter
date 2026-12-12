@@ -17,7 +17,7 @@ export function AutostartProposal({ refreshKey }: { refreshKey: string }) {
     setState((await api<Autostart>("PUT", "/api/desktop/autostart", { enabled })).data);
   }
   return (
-    <section className="banner" aria-label="Lancement à l'ouverture de session">
+    <section className="banner info" aria-label="Lancement à l'ouverture de session">
       Lancer Krino à l'ouverture de session, pour que le tri tourne même si vous oubliez de l'ouvrir ?{" "}
       <button type="button" className="small" onClick={() => choose(true)}>
         Oui

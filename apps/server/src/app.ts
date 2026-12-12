@@ -50,7 +50,7 @@ import { ProfileTransfer } from "./profiles/profile-transfer";
 import type { ProviderClient, ProviderConnection } from "./providers/provider-client";
 import { ProviderService } from "./providers/provider-service";
 import { Scheduler } from "./scheduling/scheduler";
-import type { SecretVault } from "./secrets/secret-vault";
+import { SecretNeedsReentryError, type SecretVault } from "./secrets/secret-vault";
 import { Settings } from "./settings";
 import { type TaskOutcome, TaskService } from "./tasks/task-service";
 import { UpdateService } from "./updates/update-service";
@@ -129,6 +129,19 @@ export function createServer({
 } {
   const logger = givenLogger ?? Logger.silent();
   const app = new Hono();
+  // Un secret illisible depuis la perte de la clé maîtresse n'est pas une panne : on dit quoi ressaisir.
+  app.onError((err, c) => {
+    if (err instanceof SecretNeedsReentryError)
+      return c.json(
+        {
+          error:
+            "Un identifiant doit être ressaisi (la clé qui protège les secrets a été perdue ou remplacée) : ressaisissez la clé du Fournisseur ou le mot de passe de la Boîte.",
+        },
+        409,
+      );
+    console.error(err);
+    return c.json({ error: "Erreur interne du serveur." }, 500);
+  });
   const auth = new AuthService(db, vault, now);
   const limiter = new AttemptLimiter(now ?? Date.now);
   const settings = new Settings(db, now);

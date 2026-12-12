@@ -400,7 +400,8 @@ function FolderItem({
 
 /** État d'une Boîte en un mot, du plus bloquant au plus normal. */
 function mailboxState(m: Mailbox, mode: SortMode, hasProfile: boolean): { tone: string; label: string } {
-  if (m.state.status === "paused") return { tone: "warn", label: `En pause : ${m.state.reason}` };
+  if (m.state.status === "paused")
+    return { tone: "warn", label: `En pause : ${m.state.reason.replace(/\.$/, "")}` };
   if (!hasProfile) return { tone: "warn", label: "Sans Profil" };
   if (!m.active) return { tone: "off", label: "Non activée" };
   if (mode === "simulation") return { tone: "sim", label: "Simulation" };

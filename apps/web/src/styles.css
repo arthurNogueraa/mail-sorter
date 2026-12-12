@@ -11,6 +11,8 @@
   --line: #1b2232;
   --line-strong: #283246;
   --ink: #e9edf5;
+  --ink-2: #b3bac8;
+  --field: #07090f;
   --muted: #8b94a7;
   --accent: #6b97ff;
   --accent-ink: #ffffff;
@@ -22,7 +24,7 @@
   --glass: rgba(255, 255, 255, 0.055);
   --glass-hover: rgba(255, 255, 255, 0.09);
   --glass-line: rgba(255, 255, 255, 0.11);
-  --halo: 0 6px 20px -6px rgba(76, 125, 255, 0.65);
+  --halo: 0 1px 2px rgba(0, 0, 0, 0.35), 0 4px 14px -6px rgba(76, 125, 255, 0.5);
   --ok: #3fcf8e;
   --warn: #f5b74f;
   --warn-bg: rgba(245, 183, 79, 0.09);
@@ -42,6 +44,8 @@
   --line: #e2e7ef;
   --line-strong: #cfd6e2;
   --ink: #0e1526;
+  --ink-2: #3a4457;
+  --field: #ffffff;
   --muted: #5c667a;
   --accent: #2f66f5;
   --accent-ink: #ffffff;
@@ -53,7 +57,7 @@
   --glass: rgba(255, 255, 255, 0.65);
   --glass-hover: rgba(255, 255, 255, 0.9);
   --glass-line: rgba(14, 21, 38, 0.1);
-  --halo: 0 6px 18px -6px rgba(47, 102, 245, 0.45);
+  --halo: 0 1px 2px rgba(14, 21, 38, 0.12), 0 4px 12px -6px rgba(47, 102, 245, 0.4);
   --ok: #1a8a55;
   --warn: #a8690f;
   --warn-bg: #fbf1de;
@@ -73,6 +77,8 @@
     --line: #e2e7ef;
     --line-strong: #cfd6e2;
     --ink: #0e1526;
+    --ink-2: #3a4457;
+    --field: #ffffff;
     --muted: #5c667a;
     --accent: #2f66f5;
     --accent-ink: #ffffff;
@@ -84,7 +90,7 @@
     --glass: rgba(255, 255, 255, 0.65);
     --glass-hover: rgba(255, 255, 255, 0.9);
     --glass-line: rgba(14, 21, 38, 0.1);
-    --halo: 0 6px 18px -6px rgba(47, 102, 245, 0.45);
+    --halo: 0 1px 2px rgba(14, 21, 38, 0.12), 0 4px 12px -6px rgba(47, 102, 245, 0.4);
     --ok: #1a8a55;
     --warn: #a8690f;
     --warn-bg: #fbf1de;
@@ -104,6 +110,11 @@
   --dur-fast: 0.15s;
   --dur: 0.28s;
   --dur-slow: 0.55s;
+  /* Contrôles : une hauteur pour tous les champs et boutons d'une même ligne, une hauteur compacte. */
+  --control-h: 36px;
+  --control-h-sm: 28px;
+  --control-radius: 8px;
+  --control-px: 12px;
 }
 
 * {
@@ -128,23 +139,26 @@ body {
 ::selection {
   background: var(--accent-soft);
 }
+/* Échelle de texte : titre de page 24, titre de carte 16, intertitre 13 (secondaire), corps 14, méta 12-13. */
 h1 {
-  font-size: 1.35rem;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-  margin: 0 0 0.5rem;
-}
-h2 {
-  font-size: 1.05rem;
+  font-size: 24px;
+  line-height: 32px;
   font-weight: 600;
   letter-spacing: -0.01em;
-  margin: 0 0 0.75rem;
+  margin: 0 0 8px;
+}
+h2 {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  margin: 0 0 12px;
 }
 h3 {
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--muted);
-  margin: 1.25rem 0 0.5rem;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--ink-2);
+  margin: 20px 0 8px;
 }
 p {
   margin: 0.4rem 0;
@@ -164,36 +178,71 @@ a:hover {
   outline-offset: 2px;
 }
 
-/* ───── Formulaires ───── */
+/* ───── Formulaires ─────
+   Un champ = libellé (13 px, texte secondaire) au-dessus, 6 px d'écart, contrôle de 36 px, aide en dessous.
+   Champs, listes et boutons partagent la même hauteur, le même rayon et le même retrait intérieur. */
 label {
   display: grid;
-  gap: 5px;
+  gap: 6px;
   font-weight: 500;
-  font-size: 0.9rem;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink-2);
 }
 label.check {
   display: flex;
   gap: 8px;
   align-items: center;
   font-weight: 400;
+  font-size: 14px;
+  color: var(--ink);
 }
 input,
 select,
 textarea {
   font: inherit;
-  padding: 7px 10px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--panel);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  height: var(--control-h);
+  padding: 0 var(--control-px);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--control-radius);
+  background-color: var(--field);
   color: var(--ink);
+  min-width: 0;
   transition:
-    border-color 0.12s,
-    box-shadow 0.12s;
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+input::placeholder,
+textarea::placeholder {
+  color: color-mix(in srgb, var(--muted) 80%, transparent);
+}
+/* Liste déroulante dessinée : même rendu sur tous les systèmes, chevron aligné sur le retrait. */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%238b94a7' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.5 6.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 16px;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+textarea {
+  height: auto;
+  min-height: 88px;
+  padding: 8px var(--control-px);
+  width: 100%;
+  resize: vertical;
 }
 input:hover,
 select:hover,
 textarea:hover {
-  border-color: color-mix(in srgb, var(--muted) 45%, var(--line));
+  border-color: color-mix(in srgb, var(--muted) 55%, var(--line-strong));
 }
 input:focus,
 select:focus,
@@ -202,89 +251,118 @@ textarea:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
+input:disabled,
+select:disabled,
+textarea:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+/* Case à cocher et bouton radio dans la charte (16 px), coche dessinée. */
 input[type="checkbox"],
 input[type="radio"] {
-  accent-color: var(--accent);
-  width: 15px;
-  height: 15px;
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  width: 16px;
+  height: 16px;
   padding: 0;
+  margin: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--field) center / 12px no-repeat;
+  cursor: pointer;
 }
-textarea {
-  width: 100%;
+input[type="radio"] {
+  border-radius: 50%;
+}
+input[type="checkbox"]:checked {
+  border-color: var(--accent);
+  background-color: var(--accent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 6.2 2.4 2.4 4.6-5'/%3E%3C/svg%3E");
+}
+input[type="radio"]:checked {
+  border-color: var(--accent);
+  background: radial-gradient(circle, var(--accent) 0 4px, var(--field) 4.5px);
 }
 input[type="file"] {
-  padding: 5px;
+  height: var(--control-h);
+  padding: 3px;
   background: var(--raise);
 }
 input[type="file"]::file-selector-button {
   font: inherit;
   font-weight: 500;
+  height: var(--control-h-sm);
   margin-right: 10px;
-  padding: 4px 10px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
   background: var(--panel);
   color: var(--ink);
   cursor: pointer;
+}
+input[type="range"] {
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  accent-color: var(--accent);
 }
 progress {
   accent-color: var(--accent);
   width: 100%;
 }
 
-/* ───── Boutons : principal (défaut), secondaire, discret (.link), danger ───── */
+/* ───── Boutons : principal (défaut), secondaire (verre), discret (.link), danger ─────
+   36 px comme les champs ; .small = 28 px. Le texte est centré par la hauteur, pas par le retrait. */
 button,
 a.button {
   font: inherit;
+  font-size: 14px;
   font-weight: 500;
+  line-height: 20px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 7px 15px;
-  border-radius: 9px;
+  gap: 8px;
+  min-height: var(--control-h);
+  padding: 0 14px;
+  border-radius: var(--control-radius);
   white-space: nowrap;
   border: 1px solid transparent;
   background: var(--accent-grad);
   color: var(--accent-ink);
   cursor: pointer;
   transition:
-    background var(--dur-fast, 0.15s) ease,
-    border-color var(--dur-fast, 0.15s) ease,
-    box-shadow var(--dur, 0.25s) ease,
-    opacity var(--dur-fast, 0.15s) ease,
-    transform var(--dur-fast, 0.15s) ease;
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
 }
 button:hover {
   filter: brightness(1.06);
 }
-/* Bouton principal : bleu, reflet fin en haut et léger halo, un peu plus présent au survol. */
+/* Bouton principal : bleu, reflet fin en haut et léger halo. */
 button.primary,
 :where(form, .card, .empty-state, .row, header, .proposal, .editor) > button:not([class]) {
   box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.22) inset,
+    0 1px 0 rgba(255, 255, 255, 0.18) inset,
     var(--halo);
 }
-button.primary:hover:not(:disabled),
-:where(form, .card, .empty-state, .row, header, .proposal, .editor)
-  > button:not([class]):hover:not(:disabled) {
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.22) inset,
-    0 8px 26px -6px color-mix(in srgb, var(--accent) 75%, transparent);
-}
 button:disabled {
-  opacity: 0.5;
-  cursor: default;
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: none;
 }
-/* Bouton secondaire : verre (fond translucide flouté, bord fin). */
+/* Bouton secondaire : verre (fond translucide, bord fin, reflet en haut). */
 button.secondary,
 a.button {
   background: var(--glass);
   border-color: var(--glass-line);
   color: var(--ink);
   filter: none;
-  -webkit-backdrop-filter: blur(12px) saturate(1.4);
-  backdrop-filter: blur(12px) saturate(1.4);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset;
 }
 button.secondary:hover,
 a.button:hover {
@@ -292,29 +370,36 @@ a.button:hover {
   text-decoration: none;
 }
 button.link {
+  min-height: 0;
   background: none;
   border: none;
   color: var(--accent);
   padding: 0;
   font-weight: 500;
+  box-shadow: none;
 }
 button.link:hover {
   background: none;
+  filter: none;
   text-decoration: underline;
 }
 button.danger {
   background: var(--err);
   border-color: var(--err);
   color: #fff;
+  box-shadow: none;
 }
 /* Dans une grille (cartes, formulaires), un bouton garde sa largeur au lieu de s'étirer. */
 :where(.card, form, .editor, .proposal, section) > button {
   justify-self: start;
 }
 button.small,
-a.button {
-  padding: 3px 10px;
-  font-size: 0.85rem;
+a.button.small {
+  min-height: var(--control-h-sm);
+  padding: 0 10px;
+  font-size: 13px;
+  border-radius: 6px;
+  gap: 6px;
 }
 
 /* ───── Texte ───── */
@@ -412,8 +497,11 @@ kbd {
 .sidebar .search {
   justify-content: flex-start;
   gap: 8px;
-  margin-bottom: 10px;
-  padding: 6px 8px;
+  min-height: 32px;
+  margin-bottom: 12px;
+  padding: 0 8px 0 10px;
+  font-size: 13px;
+  box-shadow: none;
   border: 1px solid var(--line);
   background: var(--bg);
   color: var(--muted);
@@ -428,17 +516,21 @@ kbd {
 }
 .nav-group {
   display: grid;
-  gap: 1px;
-  margin-bottom: 4px;
+  gap: 2px;
+  margin-bottom: 8px;
 }
 .nav-link {
   display: flex;
   align-items: center;
-  gap: 9px;
-  color: var(--muted);
-  padding: 6px 10px;
+  gap: 10px;
+  height: 32px;
+  color: var(--ink-2);
+  padding: 0 10px;
   border-radius: 6px;
   font-weight: 500;
+}
+.nav-link svg {
+  color: var(--muted);
 }
 .nav-link:hover {
   background: var(--raise);
@@ -454,9 +546,14 @@ kbd {
   color: var(--accent);
 }
 .nav-link.sub {
-  padding: 4px 10px 4px 35px;
-  font-size: 0.85rem;
+  height: 28px;
+  padding: 0 10px 0 36px;
+  font-size: 13px;
   font-weight: 400;
+  color: var(--muted);
+}
+.nav-link.sub[aria-current="page"] {
+  color: var(--ink);
 }
 .sidebar .today h3 {
   margin: 16px 10px 4px;
@@ -625,6 +722,22 @@ kbd {
 .row.between {
   justify-content: space-between;
 }
+/* Formulaire en ligne : champs et bouton alignés sur la ligne de base des contrôles. */
+form.row {
+  align-items: flex-end;
+}
+form.row > label {
+  flex: 1 1 160px;
+}
+/* Dans une carte, l'écart de la grille fait l'espacement : pas de marges propres aux paragraphes, et
+   un intertitre plus proche de ce qu'il annonce que de ce qui le précède. */
+.card > p,
+.card > div > p {
+  margin: 0;
+}
+.card > h3 {
+  margin: 8px 0 -8px;
+}
 .grid2 {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -635,25 +748,24 @@ kbd {
   gap: 14px;
 }
 
-/* ───── Cartes ───── */
+/* ───── Cartes ─────
+   Retrait 24 px, rayon 12 px, filet discret. Les cartes larges occupent la colonne, alignées sur l'en-tête. */
 .card {
-  background: var(--panel-grad), var(--panel);
+  background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  padding: 20px;
+  padding: 24px;
   width: 100%;
-  max-width: 420px;
+  max-width: 440px;
   display: grid;
   align-content: start;
-  gap: 12px;
+  gap: 16px;
 }
 .card.wide {
-  max-width: 1040px;
-  gap: 10px;
-  margin-bottom: 4px;
+  max-width: none;
 }
-.card.wide h2 {
+.card.wide h2,
+.card h2 {
   margin: 0;
 }
 .cards {
@@ -680,18 +792,32 @@ kbd {
 }
 
 /* ───── Signaux ───── */
+/* Bannière : surface neutre, pastille colorée, texte normal ; la couleur ne porte que l'état. */
 .banner {
-  margin-bottom: 0.5rem;
-  padding: 9px 14px;
-  border-radius: var(--radius);
-  background: var(--warn-bg);
-  color: var(--warn-ink);
-  border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
+  position: relative;
+  padding: 10px 14px 10px 32px;
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 20px;
 }
-.banner.error {
-  background: var(--err-soft);
-  color: var(--err);
-  border-color: color-mix(in srgb, var(--err) 35%, transparent);
+.banner::before {
+  content: "";
+  position: absolute;
+  left: 14px;
+  top: 16px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+.banner.error::before {
+  background: var(--err);
+}
+.banner.info::before {
+  background: var(--accent);
 }
 .alert {
   border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
@@ -725,10 +851,11 @@ kbd {
 .tag {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 0.78rem;
-  padding: 1px 8px;
-  border-radius: 999px;
+  gap: 6px;
+  height: 22px;
+  font-size: 12px;
+  padding: 0 8px;
+  border-radius: 6px;
   border: 1px solid var(--line);
   background: var(--raise);
   color: var(--muted);
@@ -1032,22 +1159,31 @@ kbd {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 10px;
-  padding: 6px 12px;
+  gap: 4px 12px;
+  min-height: 32px;
+  padding: 4px 12px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--control-radius);
   background: var(--panel);
-  font-size: 0.8rem;
+  font-size: 13px;
   color: var(--muted);
 }
 .mailbox-pills li strong {
   color: var(--ink);
-}
-.mailbox-pills li.warn {
-  border-color: color-mix(in srgb, var(--warn) 45%, transparent);
+  font-weight: 500;
 }
 .mailbox-pills .alert-text {
-  color: var(--warn-ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+}
+.mailbox-pills .alert-text::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warn);
 }
 .activity-body {
   display: grid;
@@ -1083,28 +1219,38 @@ kbd {
   padding: 5px 8px;
 }
 .segmented {
-  display: flex;
+  display: inline-flex;
+  justify-self: start;
+  align-self: start;
+  width: max-content;
   gap: 2px;
-  padding: 2px;
-  border-radius: 7px;
-  background: var(--raise);
+  height: var(--control-h);
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  background: var(--bg);
 }
 .segmented button {
-  padding: 4px 10px;
+  min-height: 0;
+  height: 100%;
+  padding: 0 12px;
   border: 0;
   border-radius: 5px;
   background: transparent;
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: 13px;
+  box-shadow: none;
 }
 .segmented button:hover {
   background: transparent;
   color: var(--ink);
 }
 .segmented button[aria-pressed="true"] {
-  background: var(--panel);
+  background: var(--raise);
   color: var(--ink);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  box-shadow:
+    0 0 0 1px var(--line-strong) inset,
+    0 1px 2px rgba(0, 0, 0, 0.2);
 }
 .rows {
   list-style: none;
@@ -1403,8 +1549,9 @@ fieldset.segmented {
   gap: 6px;
 }
 .move-buttons button {
-  padding: 4px 10px;
-  font-size: 0.85rem;
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 13px;
 }
 .move-buttons button kbd {
   font-size: 0.65rem;
@@ -1474,7 +1621,7 @@ progress.thin::-moz-progress-bar {
   list-style: none;
   margin: 0;
   padding: 0;
-  max-width: 1040px;
+  max-width: none;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -1517,7 +1664,7 @@ progress.thin::-moz-progress-bar {
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 10px;
-  max-width: 1040px;
+  max-width: none;
   padding: 14px 16px;
   border: 1px dashed var(--line);
   border-radius: var(--radius);
@@ -1669,26 +1816,31 @@ label.inline select {
 .dot.sim {
   background: var(--accent);
 }
+/* État : pastille de couleur + texte secondaire, sans fond ; la couleur ne porte que le sens. */
 .pill {
   flex: none;
-  font-size: 0.78rem;
-  font-weight: 600;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--raise);
-  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-2);
 }
-.pill.ok {
-  color: var(--ok);
-  background: color-mix(in srgb, var(--ok) 12%, transparent);
+.pill::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
 }
-.pill.warn {
-  color: var(--warn-ink);
-  background: var(--warn-bg);
+.pill.ok::before {
+  background: var(--ok);
 }
-.pill.sim {
-  color: var(--accent);
-  background: var(--accent-soft);
+.pill.warn::before {
+  background: var(--warn);
+}
+.pill.sim::before {
+  background: var(--accent);
 }
 .facts {
   display: grid;
@@ -1858,7 +2010,7 @@ button.danger-link {
 .settings-body {
   display: grid;
   gap: 16px;
-  max-width: 1040px;
+  max-width: 760px;
 }
 .field-help {
   font-weight: 400;
@@ -2696,7 +2848,7 @@ details > :not(summary) {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
   gap: 1px;
-  margin: 16px 0 4px;
+  margin: 0;
   background: var(--line);
   border: 1px solid var(--line);
   border-radius: var(--radius);

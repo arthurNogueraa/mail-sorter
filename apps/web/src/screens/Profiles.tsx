@@ -136,7 +136,7 @@ export function Profiles() {
                 <span className="tag">Version {p.version.number}</span>
                 <span className="muted small mono">{p.version.content.model}</span>
                 <ExportLink profileId={p.id} label="Exporter" />
-                <button type="button" className="secondary" onClick={() => setEditing(p)}>
+                <button type="button" className="secondary small" onClick={() => setEditing(p)}>
                   Modifier
                 </button>
               </section>
