@@ -423,9 +423,9 @@ export function ActivityScreen() {
                       <span className={`dest ${dest.tone}`}>{dest.label}</span>
                       <span
                         className={`conf ${dest.tone === "review" ? "low" : ""}`}
-                        aria-label={`Confiance ${Math.round(confidence(d) * 100)} %`}
                         title="Score de la Catégorie la plus probable"
                       >
+                        <span className="sr-only">Confiance </span>
                         {d.status === "failed" ? "—" : `${Math.round(confidence(d) * 100)} %`}
                       </span>
                       <time dateTime={d.createdAt}>{shortTime(d.createdAt)}</time>

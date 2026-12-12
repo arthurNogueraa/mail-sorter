@@ -299,22 +299,24 @@ function ProviderCard({
             <code>{provider.apiKey.masked || "absente"}</code>
           </dd>
         </div>
-        <div aria-label="Budget">
+        <div>
           <dt>Ce mois</dt>
           <dd>
-            <span className="sr-only">Ce mois : </span>
-            {dollars(budget.spent)}
-            {budget.monthly !== null && (
-              <span className="muted"> sur un budget de {dollars(budget.monthly)}</span>
-            )}
-            {budget.state === "warning" && <span className="warn-text"> · 80 % du budget atteint</span>}
-            {budget.state === "exceeded" && (
-              <span className="error"> · budget atteint, Passages suspendus</span>
+            <section aria-label="Budget">
+              <span className="sr-only">Ce mois : </span>
+              {dollars(budget.spent)}
+              {budget.monthly !== null && (
+                <span className="muted"> sur un budget de {dollars(budget.monthly)}</span>
+              )}
+              {budget.state === "warning" && <span className="warn-text"> · 80 % du budget atteint</span>}
+              {budget.state === "exceeded" && (
+                <span className="error"> · budget atteint, Passages suspendus</span>
+              )}
+            </section>
+            {used !== null && (
+              <progress className={`thin budget ${budget.state}`} max={1} value={used} aria-hidden="true" />
             )}
           </dd>
-          {used !== null && (
-            <progress className={`thin budget ${budget.state}`} max={1} value={used} aria-hidden="true" />
-          )}
         </div>
       </dl>
 
