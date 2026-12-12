@@ -36,8 +36,7 @@ export async function relay(
   }
   const fail = (message: string) =>
     id === null ? null : JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32000, message } });
-  if (!o.endpoint)
-    return fail("mail-sorter n'a jamais démarré sur ce dossier de données : ouvrez l'application.");
+  if (!o.endpoint) return fail("Krino n'a jamais démarré sur ce dossier de données : ouvrez l'application.");
   try {
     const res = await (o.fetchImpl ?? fetch)(o.endpoint, {
       method: "POST",
@@ -54,11 +53,9 @@ export async function relay(
         return undefined;
       }
     })();
-    return fail(error ?? `mail-sorter a répondu ${res.status}.`);
+    return fail(error ?? `Krino a répondu ${res.status}.`);
   } catch {
-    return fail(
-      "mail-sorter ne répond pas : ouvrez l'application (elle peut rester dans la barre de menus).",
-    );
+    return fail("Krino ne répond pas : ouvrez l'application (elle peut rester dans la barre de menus).");
   }
 }
 

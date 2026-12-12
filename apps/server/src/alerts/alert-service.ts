@@ -208,7 +208,7 @@ export class AlertService {
   }
 
   test() {
-    return this.send(this.envelope("test", "mail-sorter : test du webhook d'alertes.", {}));
+    return this.send(this.envelope("test", "Krino : test du webhook d'alertes.", {}));
   }
 
   /** Envoie les alertes dues : au plus une fois par heure et par problème (même si l'envoi échoue). */
@@ -232,9 +232,8 @@ export class AlertService {
         alert.key,
         new Date(now).toISOString(),
       ]);
-      this.d.desktopNotifications?.push({ title: "mail-sorter", body: alert.message });
-      if (this.hasWebhook())
-        await this.send(this.envelope("alert", `mail-sorter : ${alert.message}`, { alert }));
+      this.d.desktopNotifications?.push({ title: "Krino", body: alert.message });
+      if (this.hasWebhook()) await this.send(this.envelope("alert", `Krino : ${alert.message}`, { alert }));
     }
   }
 
@@ -254,14 +253,14 @@ export class AlertService {
       ...m.byCategory.map((c) => `  ${c.category} : ${c.count}`),
     ]);
     const text = [
-      `mail-sorter : résumé du ${date}`,
+      `Krino : résumé du ${date}`,
       ...lines,
       `Coût du jour : ${summary.costOfDay.toFixed(2)} $`,
     ].join("\n");
     const sorted = summary.mailboxes.reduce((n, m) => n + m.sorted, 0);
     const kept = summary.mailboxes.reduce((n, m) => n + m.keptInPlace, 0);
     this.d.desktopNotifications?.push({
-      title: "mail-sorter : résumé du jour",
+      title: "Krino : résumé du jour",
       body: `${count(sorted, "email rangé", "emails rangés")}, ${count(kept, "laissé", "laissés")} en place · coût ${summary.costOfDay.toFixed(2)} $`,
     });
     if (this.hasWebhook()) await this.send(this.envelope("daily-summary", text, { date, ...summary }));

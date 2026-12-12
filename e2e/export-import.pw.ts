@@ -45,7 +45,7 @@ test("Profils : export YAML puis import comme nouvelle Version ou nouveau Profil
   const download = page.waitForEvent("download");
   await card.getByRole("link", { name: "Exporter" }).click();
   const file = await download;
-  expect(file.suggestedFilename()).toBe("tri-v1.mail-sorter.yaml");
+  expect(file.suggestedFilename()).toBe("tri-v1.krino.yaml");
   const path = join(info.outputDir, "tri.yaml");
   await file.saveAs(path);
   const yaml = readFileSync(path, "utf8");

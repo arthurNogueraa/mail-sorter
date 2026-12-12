@@ -78,9 +78,7 @@ describe("vie en arrière-plan de l'app installée", () => {
     await pausedMailbox(app);
     await app.background();
     const first = (await app.call("GET", "/api/desktop/notifications")).json;
-    expect(first).toEqual([
-      { title: "mail-sorter", body: expect.stringContaining("Boîte « Perso » en pause") },
-    ]);
+    expect(first).toEqual([{ title: "Krino", body: expect.stringContaining("Boîte « Perso » en pause") }]);
     expect((await app.call("GET", "/api/desktop/notifications")).json).toEqual([]);
     app.advanceClock(30 * MIN);
     await app.background();

@@ -18,7 +18,7 @@ import type { ProfileService, SaveResult } from "../profiles/profile-service";
 import type { ProviderService } from "../providers/provider-service";
 
 export const MCP_PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"] as const;
-const SERVER_INFO = { name: "mail-sorter", title: "mail-sorter : règles de tri des emails", version: "1" };
+const SERVER_INFO = { name: "krino", title: "Krino : règles de tri des emails", version: "1" };
 
 type JsonRpcRequest = {
   jsonrpc: "2.0";
@@ -221,7 +221,7 @@ export class McpServer {
           capabilities: { tools: { listChanged: false } },
           serverInfo: SERVER_INFO,
           instructions:
-            "Outils pour concevoir les règles de tri (Profils) de mail-sorter. Une Catégorie = un dossier où ranger des emails ; sa description dit au modèle ce qui lui appartient. Étapes conseillées : list_decision_models, list_templates ou list_profiles (get_improvement pour savoir où un Profil se trompe), puis create_profile / update_profile, puis preview_profile pour essayer sur une Boîte. L'activation d'un Profil sur une Boîte et le mode de tri restent du ressort de l'utilisateur, dans l'application.",
+            "Outils pour concevoir les règles de tri (Profils) de Krino. Une Catégorie = un dossier où ranger des emails ; sa description dit au modèle ce qui lui appartient. Étapes conseillées : list_decision_models, list_templates ou list_profiles (get_improvement pour savoir où un Profil se trompe), puis create_profile / update_profile, puis preview_profile pour essayer sur une Boîte. L'activation d'un Profil sur une Boîte et le mode de tri restent du ressort de l'utilisateur, dans l'application.",
         });
       }
       case "ping":

@@ -84,7 +84,7 @@ export function readProfileExport(
   migrations: Record<number, Migration> = PROFILE_FORMAT_MIGRATIONS,
 ): { ok: true; doc: ProfileExport } | { ok: false; error: string } {
   if (typeof raw !== "object" || raw === null || (raw as { kind?: unknown }).kind !== "mail-sorter-profile") {
-    return { ok: false, error: "Ce fichier n'est pas un export de Profil mail-sorter." };
+    return { ok: false, error: "Ce fichier n'est pas un export de Profil Krino." };
   }
   let doc = raw as Record<string, unknown>;
   const declared = doc.formatVersion;
@@ -158,5 +158,5 @@ export function profileContentFromExport(
 
 /** JSON Schema publié dans le dépôt (`docs/schemas/`), pour la validation et l'autocomplétion dans les éditeurs. */
 export function profileExportJsonSchema(): Record<string, unknown> {
-  return { title: "Export de Profil de décision mail-sorter", ...z.toJSONSchema(profileExportSchema) };
+  return { title: "Export de Profil de décision Krino", ...z.toJSONSchema(profileExportSchema) };
 }

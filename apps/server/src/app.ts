@@ -280,7 +280,7 @@ export function createServer({
     onProposals: (mailboxId, n) => {
       const name = mailboxes.get(mailboxId)?.name ?? "une Boîte";
       desktopService?.push({
-        title: "mail-sorter",
+        title: "Krino",
         body: `${n} email${n > 1 ? "s" : ""} à valider dans ${name}`,
       });
     },
@@ -512,7 +512,7 @@ export function createServer({
     const bearer = c.req.header("authorization")?.replace(/^Bearer\s+/i, "");
     const token = mcp.verify(bearer);
     if (!token) {
-      c.header("WWW-Authenticate", 'Bearer realm="mail-sorter"');
+      c.header("WWW-Authenticate", 'Bearer realm="krino"');
       return c.json({ error: "Jeton MCP invalide ou révoqué." }, 401);
     }
     const body = await c.req.json().catch(() => undefined);
@@ -824,7 +824,7 @@ export function createServer({
     logger.info("Sauvegarde complète créée", { bytes: file.length });
     return c.body(file.buffer as ArrayBuffer, 200, {
       "content-type": "application/octet-stream",
-      "content-disposition": `attachment; filename="mail-sorter-${stamp}.msbackup"`,
+      "content-disposition": `attachment; filename="krino-${stamp}.msbackup"`,
       "cache-control": "no-store",
     });
   });

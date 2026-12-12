@@ -72,7 +72,7 @@ export function openDatabase(dataDir: string, { appVersion, migrations }: OpenOp
     db.close();
     throw new DatabaseError(
       "newer-schema",
-      `Cette base a été mise à jour par mail-sorter ${previousVersion ?? "(version inconnue)"}, plus récent que cette version (${appVersion}). ` +
+      `Cette base a été mise à jour par Krino ${previousVersion ?? "(version inconnue)"}, plus récent que cette version (${appVersion}). ` +
         "Installez une version à jour, ou restaurez la copie d'avant la mise à jour avec : mail-sorter restore-before-upgrade --data-dir <dossier>.",
     );
   }

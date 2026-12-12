@@ -1,5 +1,5 @@
 {
-  "title": "Export de Profil de décision mail-sorter",
+  "title": "Export de Profil de décision Krino",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "properties": {

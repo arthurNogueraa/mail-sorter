@@ -162,7 +162,7 @@ export function ActivityScreen() {
       if (r.status !== 200) return toast.show({ text: `Impossible de ranger : ${r.data.error}` });
       const name = categoryId ? (detail.categoryPaths[categoryId] ?? categoryId) : "la boîte de réception";
       toast.show({
-        text: `Rangé dans ${name}. mail-sorter s'en souviendra pour les prochains tris.`,
+        text: `Rangé dans ${name}. Krino s'en souviendra pour les prochains tris.`,
         action: {
           label: "Annuler",
           run: () =>
@@ -537,7 +537,7 @@ function DecisionPanel({
             type="button"
             className="secondary"
             disabled={busy}
-            title="L'email reste dans la boîte, et mail-sorter s'en souviendra"
+            title="L'email reste dans la boîte, et Krino s'en souviendra"
             onClick={() => onDecide("reject")}
           >
             <kbd>R</kbd>

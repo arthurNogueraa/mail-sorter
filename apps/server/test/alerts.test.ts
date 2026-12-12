@@ -98,7 +98,7 @@ describe("alertes", () => {
     const t = await app.call("POST", "/api/alerts/webhook/test");
     expect(t.json).toEqual({ ok: true, status: 200 });
     expect(hook.received[0]).toMatchObject({ type: "test", app: { name: "mail-sorter", version: "1.2.3" } });
-    expect(String(hook.received[0]?.text)).toContain("mail-sorter");
+    expect(String(hook.received[0]?.text)).toContain("Krino");
     expect((await app.call("PUT", "/api/settings/alerts", { webhookUrl: "ftp://x" })).status).toBe(400);
   });
 

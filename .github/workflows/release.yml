@@ -53,7 +53,7 @@ jobs:
           # Relancer le workflow sur le même tag réutilise le brouillon existant.
           if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release create "$GITHUB_REF_NAME" --draft --generate-notes --verify-tag \
-              --title "mail-sorter ${{ needs.checks.outputs.version }}"
+              --title "Krino ${{ needs.checks.outputs.version }}"
           fi
 
   desktop:
@@ -183,11 +183,11 @@ jobs:
         run: |
           dir="apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle"
           # Archive de mise à jour macOS : même nom pour les deux architectures, on y ajoute l'architecture.
-          if [ -f "$dir/macos/mail-sorter.app.tar.gz" ]; then
+          if [ -f "$dir/macos/Krino.app.tar.gz" ]; then
             case "${{ matrix.target }}" in aarch64-*) arch=aarch64 ;; *) arch=x64 ;; esac
-            base="mail-sorter_${{ needs.checks.outputs.version }}_${arch}.app.tar.gz"
-            mv "$dir/macos/mail-sorter.app.tar.gz" "$dir/macos/$base"
-            mv "$dir/macos/mail-sorter.app.tar.gz.sig" "$dir/macos/$base.sig"
+            base="Krino_${{ needs.checks.outputs.version }}_${arch}.app.tar.gz"
+            mv "$dir/macos/Krino.app.tar.gz" "$dir/macos/$base"
+            mv "$dir/macos/Krino.app.tar.gz.sig" "$dir/macos/$base.sig"
           fi
           find "$dir" -maxdepth 2 -type f \( -name '*.dmg' -o -name '*-setup.exe' -o -name '*.AppImage' -o -name '*.deb' \
             -o -name '*.app.tar.gz' -o -name '*.sig' \) > files.txt

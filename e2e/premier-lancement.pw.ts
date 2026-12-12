@@ -7,7 +7,7 @@ test("premier lancement : code de configuration → compte admin → déconnexio
   app,
 }) => {
   await page.goto(app.baseURL);
-  await expect(page.getByRole("heading", { name: "Bienvenue dans mail-sorter" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Bienvenue dans Krino" })).toBeVisible();
 
   await page.getByLabel("Code de configuration").fill("AAAA-BBBB-CCCC");
   await page.getByLabel("Mot de passe administrateur").fill(PASSWORD);

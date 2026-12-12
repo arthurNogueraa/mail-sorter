@@ -55,7 +55,7 @@ export function App() {
       <ConnectionBanner />
       {status.insecureTransport && (
         <div className="banner" role="alert">
-          Connexion non chiffrée : placez mail-sorter derrière un reverse proxy HTTPS avant de l'exposer.
+          Connexion non chiffrée : placez Krino derrière un reverse proxy HTTPS avant de l'exposer.
         </div>
       )}
       {status.setupRequired ? (
@@ -110,7 +110,7 @@ function Setup({ onDone }: { onDone: () => void }) {
     <main className="center">
       <form className="card" onSubmit={submit}>
         <BrandTile />
-        <h1>Bienvenue dans mail-sorter</h1>
+        <h1>Bienvenue dans Krino</h1>
         <p className="muted">
           Créez le compte qui protège l'accès à l'application. Le code de configuration s'affiche au démarrage
           du serveur, dans le terminal ou les journaux Docker (<code>docker compose logs</code>).
@@ -466,7 +466,7 @@ function ProxySetting({
       <h3>Reverse proxy</h3>
       <label className="check">
         <input type="checkbox" checked={trustProxy} onChange={(e) => void toggleProxy(e.target.checked)} />
-        Faire confiance aux en-têtes X-Forwarded-* (mail-sorter est derrière un reverse proxy HTTPS)
+        Faire confiance aux en-têtes X-Forwarded-* (Krino est derrière un reverse proxy HTTPS)
       </label>
     </>
   );

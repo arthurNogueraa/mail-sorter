@@ -126,7 +126,7 @@ function parse(
 ):
   | { ok: true; header: Header; headerBytes: Uint8Array; body: Uint8Array; tag: Uint8Array }
   | { ok: false; error: string } {
-  const notBackup = { ok: false as const, error: "Ce fichier n'est pas une sauvegarde mail-sorter." };
+  const notBackup = { ok: false as const, error: "Ce fichier n'est pas une sauvegarde Krino." };
   if (file.length < MAGIC.length + 4 + 16 || MAGIC.some((b, i) => file[i] !== b)) return notBackup;
   const len = new DataView(file.buffer, file.byteOffset).getUint32(MAGIC.length);
   const start = MAGIC.length + 4;
@@ -214,7 +214,7 @@ export function restoreBackup(opts: {
     if (e instanceof DatabaseError && e.kind === "newer-schema") {
       return {
         ok: false,
-        error: `Cette sauvegarde vient de mail-sorter ${p.header.appVersion}, plus récente que cette version (${opts.appVersion}) : mettez l'application à jour avant de la restaurer.`,
+        error: `Cette sauvegarde vient de Krino ${p.header.appVersion}, plus récente que cette version (${opts.appVersion}) : mettez l'application à jour avant de la restaurer.`,
       };
     }
     return { ok: false, error: `Sauvegarde illisible : ${(e as Error).message}` };

@@ -119,7 +119,7 @@ export function BackupSection({
         ((await res.json().catch(() => ({}))) as { error?: string }).error ?? "Sauvegarde impossible.",
       );
     const name =
-      /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? "mail-sorter.msbackup";
+      /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? "krino.msbackup";
     const url = URL.createObjectURL(await res.blob());
     const a = document.createElement("a");
     a.href = url;

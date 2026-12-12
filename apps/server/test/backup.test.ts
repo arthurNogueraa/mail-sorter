@@ -105,7 +105,7 @@ describe("sauvegarde complète", () => {
       }),
     ).toEqual({
       ok: false,
-      error: expect.stringContaining("pas une sauvegarde mail-sorter"),
+      error: expect.stringContaining("pas une sauvegarde Krino"),
     });
     expect(dst.db.query("SELECT name FROM providers").all()).toEqual([{ name: "Local" }]);
   });

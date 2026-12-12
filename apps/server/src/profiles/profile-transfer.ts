@@ -82,14 +82,14 @@ export class ProfileTransfer {
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/^-|-$/g, "") || "profil";
     const header = [
-      "# Profil de décision mail-sorter : aucun secret, le Fournisseur est désigné par son nom et son type.",
+      "# Profil de décision Krino : aucun secret, le Fournisseur est désigné par son nom et son type.",
       `# Schéma : docs/schemas/profile-export.v${doc.formatVersion}.schema.json`,
       "",
     ].join("\n");
     return {
       ok: true,
       yaml: header + Bun.YAML.stringify(doc, null, 2),
-      filename: `${slug}-v${version.number}.mail-sorter.yaml`,
+      filename: `${slug}-v${version.number}.krino.yaml`,
     };
   }
 

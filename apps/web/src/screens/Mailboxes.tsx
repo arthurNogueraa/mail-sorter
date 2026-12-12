@@ -74,7 +74,7 @@ export function Mailboxes() {
       <header className="page-head">
         <div>
           <h1>Boîtes</h1>
-          <p className="muted">Les comptes email que mail-sorter surveille et range.</p>
+          <p className="muted">Les comptes email que Krino surveille et range.</p>
         </div>
         {editing !== "new" && (
           <button type="button" onClick={() => setEditing("new")}>

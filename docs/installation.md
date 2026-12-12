@@ -1,6 +1,6 @@
-# Installer mail-sorter
+# Installer Krino
 
-mail-sorter existe sous deux formes, issues du même code : une **image Docker** (serveur ou machine locale)
+Krino existe sous deux formes, issues du même code : une **image Docker** (serveur ou machine locale)
 et une **application installable** (macOS, Windows, Linux). Tout se règle ensuite dans l'interface : aucune
 variable d'environnement à prévoir.
 
@@ -47,8 +47,8 @@ MAIL_SORTER_DOMAIN=mail.exemple.fr docker compose -f compose.caddy.yml up -d
 ```
 
 Le nom de domaine doit pointer vers la machine, et les ports 80 et 443 doivent être ouverts. Ensuite, dans
-mail-sorter : **Sécurité > Reverse proxy > « Faire confiance aux en-têtes X-Forwarded-* »**. Sans ce réglage,
-mail-sorter ignore ces en-têtes : ni l'adresse IP (limitation des tentatives) ni HTTPS (cookie `Secure`) ne
+Krino : **Sécurité > Reverse proxy > « Faire confiance aux en-têtes X-Forwarded-* »**. Sans ce réglage,
+Krino ignore ces en-têtes : ni l'adresse IP (limitation des tentatives) ni HTTPS (cookie `Secure`) ne
 seraient reconnus.
 
 ### Traefik
@@ -82,8 +82,8 @@ Puis le même réglage « Faire confiance aux en-têtes X-Forwarded-* ».
 
 | OS | Fichier |
 |---|---|
-| macOS (Apple Silicon / Intel) | `mail-sorter_<version>_aarch64.dmg` / `…_x64.dmg` |
-| Windows (x64 / arm64) | `mail-sorter_<version>_x64-setup.exe` / `…_arm64-setup.exe` |
+| macOS (Apple Silicon / Intel) | `Krino_<version>_aarch64.dmg` / `…_x64.dmg` |
+| Windows (x64 / arm64) | `Krino_<version>_x64-setup.exe` / `…_arm64-setup.exe` |
 | Linux x64 | `.AppImage` ou `.deb` (`amd64`) |
 | Linux arm64 | `.deb` (`arm64`) uniquement, sans mise à jour automatique |
 
@@ -94,14 +94,14 @@ de menus ou la zone de notification. Détails : [App installée](app-installee.m
 Les paquets ne sont pas encore signés par un certificat d'éditeur. Le système avertit donc à la première
 ouverture :
 
-- **macOS** : le message « mail-sorter ne peut pas être ouvert » apparaît. Ouvrez **Réglages Système >
-  Confidentialité et sécurité**, puis cliquez sur **« Ouvrir quand même »** en face de mail-sorter et confirmez.
+- **macOS** : le message « Krino ne peut pas être ouvert » apparaît. Ouvrez **Réglages Système >
+  Confidentialité et sécurité**, puis cliquez sur **« Ouvrir quand même »** en face de Krino et confirmez.
   Une seule fois par version. Après une mise à jour, macOS demande aussi l'accès au trousseau : choisissez
   **« Toujours autoriser »**.
 - **Windows** : SmartScreen affiche « Windows a protégé votre ordinateur ». Cliquez sur **« Informations
   complémentaires »**, puis sur **« Exécuter quand même »**.
-- **Linux** : AppImage : `chmod +x mail-sorter_*.AppImage` puis lancez-le. Debian/Ubuntu :
-  `sudo apt install ./mail-sorter_*.deb`. Sans Secret Service (trousseau), la clé maîtresse reste dans un fichier
+- **Linux** : AppImage : `chmod +x Krino_*.AppImage` puis lancez-le. Debian/Ubuntu :
+  `sudo apt install ./Krino_*.deb`. Sans Secret Service (trousseau), la clé maîtresse reste dans un fichier
   du dossier de données, avec un avertissement dans les journaux.
 
 ## Mot de passe administrateur oublié (Docker)

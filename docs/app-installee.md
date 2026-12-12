@@ -1,6 +1,6 @@
 # App installée (Tauri)
 
-L'application installable est une coquille Tauri v2 (`apps/desktop`) qui lance le binaire mail-sorter en
+L'application installable est une coquille Tauri v2 (`apps/desktop`) qui lance le binaire `mail-sorter` (serveur de Krino) en
 **sidecar** et affiche son interface. Le binaire est le même que celui de Docker.
 
 ## Fonctionnement

@@ -26,7 +26,7 @@ export type ProvidersAction =
 
 export type MailboxesAction = { name: "list" } | { name: "test" | "activate" | "passage"; mailboxId: number };
 
-export const HELP_TEXT = `mail-sorter : tri d'emails IMAP piloté par un modèle de langage
+export const HELP_TEXT = `Krino (commande mail-sorter) : tri d'emails IMAP piloté par un modèle de langage
 
 Usage :
   mail-sorter --data-dir <dossier> [--host <adresse>] [--port <port>] [--log-format text|json] [--check-only]

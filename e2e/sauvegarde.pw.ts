@@ -25,7 +25,7 @@ test("sauvegarde complète : téléchargée depuis une installation, restaurée 
   const download = page.waitForEvent("download");
   await backup.getByRole("button", { name: "Télécharger la sauvegarde" }).click();
   const file = await download;
-  expect(file.suggestedFilename()).toMatch(/^mail-sorter-\d{12}\.msbackup$/);
+  expect(file.suggestedFilename()).toMatch(/^krino-\d{12}\.msbackup$/);
   const path = join(info.outputDir, "s.msbackup");
   await file.saveAs(path);
   await expect(backup.getByRole("status")).toContainText("Sauvegarde téléchargée");

@@ -33,7 +33,7 @@ describe("sauvegarde complète par l'API", () => {
     const backup = await a.download("/api/backup", { password: a.PASSWORD, passphrase: PASSPHRASE });
     expect(backup.status).toBe(200);
     expect(backup.headers.get("content-disposition")).toMatch(
-      /attachment; filename="mail-sorter-\d{12}\.msbackup"/,
+      /attachment; filename="krino-\d{12}\.msbackup"/,
     );
 
     const fresh = startTestApp();

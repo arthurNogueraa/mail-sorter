@@ -1,6 +1,6 @@
 # Brancher Claude (ou un autre assistant) avec MCP
 
-mail-sorter peut servir de serveur MCP (Model Context Protocol). Un assistant comme Claude peut alors concevoir
+Krino peut servir de serveur MCP (Model Context Protocol). Un assistant comme Claude peut alors concevoir
 vos règles de tri à votre place : lister, créer et modifier des Profils, puis les essayer sur une Boîte avec un
 Aperçu.
 
@@ -29,8 +29,8 @@ l'application, qui retrouve le serveur toute seule. L'app doit être ouverte (el
 ```json
 {
   "mcpServers": {
-    "mail-sorter": {
-      "command": "/Applications/mail-sorter.app/Contents/MacOS/mail-sorter",
+    "krino": {
+      "command": "/Applications/Krino.app/Contents/MacOS/mail-sorter",
       "args": ["mcp", "--data-dir", "/Users/vous/Library/Application Support/app.mail-sorter.desktop"],
       "env": { "MAIL_SORTER_MCP_TOKEN": "msk_…" }
     }
@@ -38,10 +38,13 @@ l'application, qui retrouve le serveur toute seule. L'app doit être ouverte (el
 }
 ```
 
+Une installation mise à jour depuis une version antérieure peut rester dans `/Applications/mail-sorter.app` :
+l'écran Connexions IA donne toujours le chemin exact.
+
 **Claude Code** :
 
 ```sh
-claude mcp add mail-sorter --env MAIL_SORTER_MCP_TOKEN=msk_… -- "<chemin du binaire>" mcp --data-dir "<dossier de données>"
+claude mcp add krino --env MAIL_SORTER_MCP_TOKEN=msk_… -- "<chemin du binaire>" mcp --data-dir "<dossier de données>"
 ```
 
 ### Serveur Docker
@@ -49,10 +52,10 @@ claude mcp add mail-sorter --env MAIL_SORTER_MCP_TOKEN=msk_… -- "<chemin du bi
 Le serveur expose `POST /mcp` (transport HTTP « streamable », réponses JSON) :
 
 ```sh
-claude mcp add --transport http mail-sorter https://mail-sorter.example.org/mcp --header "Authorization: Bearer msk_…"
+claude mcp add --transport http krino https://krino.example.org/mcp --header "Authorization: Bearer msk_…"
 ```
 
-Hors de la machine locale, placez mail-sorter derrière un reverse proxy HTTPS : le jeton circule dans chaque requête.
+Hors de la machine locale, placez Krino derrière un reverse proxy HTTPS : le jeton circule dans chaque requête.
 
 ## Outils
 
@@ -67,5 +70,5 @@ Hors de la machine locale, placez mail-sorter derrière un reverse proxy HTTPS :
 | `preview_profile` | Essayer un Profil sur les derniers emails d'une Boîte, sans rien déplacer (10 emails au plus) |
 | `get_improvement` | Pistes d'amélioration : où chaque Profil se trompe sur 30 jours (Corrections, Annulations, « À vérifier », Corrections fréquentes) et conseils |
 
-Exemple de demande à Claude : « Regarde mes règles de tri mail-sorter, propose une version qui sépare les
+Exemple de demande à Claude : « Regarde mes règles de tri Krino, propose une version qui sépare les
 factures pro et perso, puis essaie-la sur ma Boîte. »

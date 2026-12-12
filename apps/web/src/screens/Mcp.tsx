@@ -42,7 +42,7 @@ function snippets(token: string, bridge: McpState["bridge"]): { title: string; c
         code: JSON.stringify(
           {
             mcpServers: {
-              "mail-sorter": {
+              krino: {
                 command: bridge.command,
                 args: ["mcp", "--data-dir", dataDir],
                 env: { MAIL_SORTER_MCP_TOKEN: token },
@@ -55,7 +55,7 @@ function snippets(token: string, bridge: McpState["bridge"]): { title: string; c
       },
       {
         title: "Claude Code",
-        code: `claude mcp add mail-sorter --env MAIL_SORTER_MCP_TOKEN=${token} -- "${bridge.command}" mcp --data-dir "${dataDir}"`,
+        code: `claude mcp add krino --env MAIL_SORTER_MCP_TOKEN=${token} -- "${bridge.command}" mcp --data-dir "${dataDir}"`,
       },
     ];
   }
@@ -63,12 +63,12 @@ function snippets(token: string, bridge: McpState["bridge"]): { title: string; c
   return [
     {
       title: "Claude Code",
-      code: `claude mcp add --transport http mail-sorter ${url} --header "Authorization: Bearer ${token}"`,
+      code: `claude mcp add --transport http krino ${url} --header "Authorization: Bearer ${token}"`,
     },
     {
       title: "Autre client MCP (HTTP)",
       code: JSON.stringify(
-        { "mail-sorter": { type: "http", url, headers: { Authorization: `Bearer ${token}` } } },
+        { krino: { type: "http", url, headers: { Authorization: `Bearer ${token}` } } },
         null,
         2,
       ),

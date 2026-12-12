@@ -3,7 +3,7 @@ import { api } from "../api";
 
 type Autostart = { enabled: boolean; suggest: boolean };
 
-/** App installée : proposition, une seule fois, de lancer mail-sorter à l'ouverture de session. */
+/** App installée : proposition, une seule fois, de lancer Krino à l'ouverture de session. */
 export function AutostartProposal({ refreshKey }: { refreshKey: string }) {
   const [state, setState] = useState<Autostart | null>(null);
   useEffect(() => {
@@ -18,7 +18,7 @@ export function AutostartProposal({ refreshKey }: { refreshKey: string }) {
   }
   return (
     <section className="banner" aria-label="Lancement à l'ouverture de session">
-      Lancer mail-sorter à l'ouverture de session, pour que le tri tourne même si vous oubliez de l'ouvrir ?{" "}
+      Lancer Krino à l'ouverture de session, pour que le tri tourne même si vous oubliez de l'ouvrir ?{" "}
       <button type="button" className="small" onClick={() => choose(true)}>
         Oui
       </button>{" "}
@@ -49,7 +49,7 @@ export function AutostartSetting() {
             )
           }
         />
-        Lancer mail-sorter à l'ouverture de session
+        Lancer Krino à l'ouverture de session
       </label>
       <p className="muted small">
         Fermer la fenêtre ne quitte pas l'application : elle reste dans la barre de menus (ou la zone de

@@ -144,13 +144,13 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             &pause,
             &PredefinedMenuItem::separator(app)?,
             &update_item,
-            &MenuItem::with_id(app, "open", "Ouvrir mail-sorter", true, None::<&str>)?,
+            &MenuItem::with_id(app, "open", "Ouvrir Krino", true, None::<&str>)?,
             &MenuItem::with_id(app, "quit", "Quitter", true, None::<&str>)?,
         ],
     )?;
     let tray = TrayIconBuilder::with_id("main")
         .icon_templated(Image::from_bytes(TRAY_ICON)?)
-        .tooltip("mail-sorter")
+        .tooltip("Krino")
         .menu(&menu)
         .show_menu_on_left_click(cfg!(target_os = "macos"))
         .on_menu_event(|app, event| {
@@ -249,7 +249,7 @@ fn poll(app: &AppHandle, status: &MenuItem<tauri::Wry>, tray: &tauri::tray::Tray
             for n in items {
                 notify(
                     app,
-                    n["title"].as_str().unwrap_or("mail-sorter"),
+                    n["title"].as_str().unwrap_or("Krino"),
                     n["body"].as_str().unwrap_or(""),
                 );
             }
@@ -287,8 +287,8 @@ fn check_for_update(app: AppHandle) {
         if !already_known {
             notify(
                 &app,
-                &format!("mail-sorter {version} est disponible"),
-                "Installez-la depuis le menu de l'icône de mail-sorter.",
+                &format!("Krino {version} est disponible"),
+                "Installez-la depuis le menu de l'icône de Krino.",
             );
         }
     });
@@ -318,7 +318,7 @@ fn install_update(app: AppHandle) {
                 notify(
                     &app,
                     "Mise à jour impossible",
-                    &format!("{e}. Relancez mail-sorter."),
+                    &format!("{e}. Relancez Krino."),
                 );
                 app.exit(1);
             }
@@ -417,7 +417,7 @@ fn restart_server(app: &AppHandle) {
     if attempts > MAX_RESTARTS {
         notify(
             app,
-            "mail-sorter s'est arrêté",
+            "Krino s'est arrêté",
             "Le serveur s'est arrêté plusieurs fois de suite. Quittez puis relancez l'application.",
         );
         return;
@@ -503,7 +503,7 @@ fn main() {
                 if !server.tray_hint_shown.swap(true, Ordering::SeqCst) {
                     notify(
                         app,
-                        "mail-sorter continue de trier",
+                        "Krino continue de trier",
                         "L'application reste dans la barre de menus. Pour quitter, utilisez le menu de son icône.",
                     );
                     let (port, token) = (server.port, server.token.clone());

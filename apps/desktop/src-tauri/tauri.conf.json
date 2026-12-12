@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "mail-sorter",
+  "productName": "Krino",
   "version": "0.1.0",
   "identifier": "app.mail-sorter.desktop",
   "build": {
@@ -10,7 +10,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "mail-sorter",
+        "title": "Krino",
         "width": 1200,
         "height": 820,
         "minWidth": 720,

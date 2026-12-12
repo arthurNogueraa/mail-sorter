@@ -31,7 +31,7 @@ const STATUS = { done: "fait", skipped: "passé", todo: "à faire" } as const;
 const INTRO: Partial<Record<StepId, { title: string; text: string }>> = {
   mailbox: {
     title: "Votre boîte email",
-    text: "Indiquez l'adresse et le mot de passe du compte à trier. mail-sorter s'y connecte en IMAP, comme un logiciel de messagerie.",
+    text: "Indiquez l'adresse et le mot de passe du compte à trier. Krino s'y connecte en IMAP, comme un logiciel de messagerie.",
   },
   provider: {
     title: "Le modèle de langage",

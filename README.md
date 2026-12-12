@@ -1,6 +1,6 @@
-# mail-sorter
+# Krino
 
-mail-sorter range vos emails IMAP dans des dossiers, sur les décisions d'un modèle de langage. Chaque Boîte
+Krino (du grec *krinō*, « trier, discerner ») range vos emails IMAP dans des dossiers, sur les décisions d'un modèle de langage. Chaque Boîte
 suit un **Profil de décision** interchangeable : Fournisseur et modèle, consignes, arbre de Catégories et
 Stratégie de rangement. Un **Banc d'essai** sert à étiqueter des emails et à comparer des Profils sur des
 données réelles, avec un verdict statistique honnête.
@@ -16,6 +16,9 @@ données réelles, avec un verdict statistique honnête.
 - **App** : `.dmg` (macOS), `.exe` (Windows), AppImage et `.deb` (Linux).
 
 Guide complet : [docs/installation.md](docs/installation.md).
+
+Les identifiants techniques gardent le nom d'origine `mail-sorter` : commande, dossier de données, image
+Docker et dépôt.
 
 ## Développer
 
