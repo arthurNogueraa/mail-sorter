@@ -1,5 +1,5 @@
-// Illustrations des états vides, dans la charte (modèle dessiné dans VectorCraft : design/brand, planche
-// « vide-activite ») : halo champagne, tuile nuit, motif au trait champagne, deux éclats qui scintillent.
+// Illustrations des états vides, dans la charte Krino (design/brand) : halo bleu discret, tuile, motif au
+// trait bleu, et l'éclat du logo, immobile.
 import { type ReactNode, useId } from "react";
 
 export type EmptyKind = "activity" | "mailboxes" | "rules" | "bench";
@@ -48,7 +48,7 @@ export function EmptyIllustration({ kind }: { kind: EmptyKind }) {
     <svg className="empty-illustration" width="200" height="140" viewBox="0 0 200 140" aria-hidden="true">
       <defs>
         <radialGradient id={`${id}h`}>
-          <stop offset="0" stopColor="var(--accent)" stopOpacity="0.24" />
+          <stop offset="0" stopColor="var(--accent)" stopOpacity="0.16" />
           <stop offset="1" stopColor="var(--accent)" stopOpacity="0" />
         </radialGradient>
         <linearGradient id={`${id}g`} x1="70" y1="0" x2="130" y2="0" gradientUnits="userSpaceOnUse">
@@ -57,7 +57,16 @@ export function EmptyIllustration({ kind }: { kind: EmptyKind }) {
         </linearGradient>
       </defs>
       <circle cx="100" cy="70" r="66" fill={`url(#${id}h)`} />
-      <rect x="62" y="28" width="76" height="80" rx="9" fill="#11141c" stroke="#3a4053" strokeWidth="2.5" />
+      <rect
+        x="62"
+        y="28"
+        width="76"
+        height="80"
+        rx="9"
+        fill="var(--panel)"
+        stroke="var(--line-strong)"
+        strokeWidth="2"
+      />
       <g
         fill="none"
         stroke="var(--brand-from)"
@@ -68,16 +77,10 @@ export function EmptyIllustration({ kind }: { kind: EmptyKind }) {
       >
         {GLYPHS[kind](`url(#${id}g)`)}
       </g>
-      <polygon
-        className="twinkle"
-        points="150,21 151.8,26.2 157,28 151.8,29.8 150,35 148.2,29.8 143,28 148.2,26.2"
+      <path
+        d="M150 18 C150.9 25.1 153.4 27.6 160.5 28.5 C153.4 29.4 150.9 31.9 150 39 C149.1 31.9 146.6 29.4 139.5 28.5 C146.6 27.6 149.1 25.1 150 18 Z"
         fill="var(--brand-from)"
-      />
-      <polygon
-        className="twinkle late"
-        points="52,95.5 53.1,98.9 56.5,100 53.1,101.1 52,104.5 50.9,101.1 47.5,100 50.9,98.9"
-        fill="var(--brand-to)"
-        opacity="0.7"
+        opacity="0.9"
       />
     </svg>
   );

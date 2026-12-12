@@ -1,85 +1,97 @@
-/* Identité « Premium sombre » (charte : docs/charte.md) sur la structure « Console » : dense, précis, clavier
-   d'abord. Sombre par défaut ; clair ou thème du système au choix (Réglages > Général > Apparence). */
+/* Identité Krino « bleu IA » (charte : docs/charte.md) sur la structure « Console » : dense, précis, clavier
+   d'abord. Fond nuit mat, accent bleu, boutons en verre ou bleus à léger halo. Sombre par défaut ; clair ou
+   thème du système au choix (Réglages > Général > Apparence). */
 :root,
 :root[data-theme="dark"] {
-  --bg: #0a0c12;
-  --bg-glow:
-    radial-gradient(1100px 520px at 12% -8%, rgba(227, 194, 133, 0.07), transparent 62%),
-    radial-gradient(900px 480px at 100% 0%, rgba(92, 108, 160, 0.08), transparent 60%);
-  --panel: #11141c;
-  --panel-grad: linear-gradient(180deg, rgba(255, 255, 255, 0.025), rgba(255, 255, 255, 0) 120px);
-  --raise: #181c27;
-  --line: #232837;
-  --line-strong: #2e3446;
-  --ink: #ece9e2;
-  --muted: #8c90a0;
-  --accent: #e3c285;
-  --accent-ink: #17130a;
-  --accent-soft: rgba(227, 194, 133, 0.12);
-  --accent-grad: linear-gradient(135deg, #f3dda8, #c9964b);
-  --brand-from: #f3dda8;
-  --brand-to: #c9964b;
-  --tile: linear-gradient(150deg, #262b3d, #0a0c12);
-  --ok: #4fd18b;
-  --warn: #f2b652;
-  --warn-bg: rgba(242, 182, 82, 0.09);
-  --warn-ink: #f6c978;
-  --err: #f0625f;
-  --err-soft: rgba(240, 98, 95, 0.1);
+  --bg: #07090f;
+  --bg-glow: radial-gradient(1000px 520px at 50% -12%, rgba(63, 116, 255, 0.1), transparent 65%);
+  --panel: #0d111a;
+  --panel-grad: linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0) 120px);
+  --raise: #141a26;
+  --line: #1b2232;
+  --line-strong: #283246;
+  --ink: #e9edf5;
+  --muted: #8b94a7;
+  --accent: #6b97ff;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(91, 140, 255, 0.13);
+  --accent-grad: linear-gradient(180deg, #5f8eff, #3a69f0);
+  --brand-from: #b9d3ff;
+  --brand-to: #4c7dff;
+  --tile: linear-gradient(180deg, #151c30, #05070d);
+  --glass: rgba(255, 255, 255, 0.055);
+  --glass-hover: rgba(255, 255, 255, 0.09);
+  --glass-line: rgba(255, 255, 255, 0.11);
+  --halo: 0 6px 20px -6px rgba(76, 125, 255, 0.65);
+  --ok: #3fcf8e;
+  --warn: #f5b74f;
+  --warn-bg: rgba(245, 183, 79, 0.09);
+  --warn-ink: #f7c978;
+  --err: #ff6a61;
+  --err-soft: rgba(255, 106, 97, 0.1);
   --shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 10px 30px rgba(0, 0, 0, 0.35);
-  --radius: 10px;
+  --radius: 12px;
   color-scheme: dark;
 }
 :root[data-theme="light"] {
-  --bg: #f6f4ef;
-  --bg-glow: radial-gradient(1100px 520px at 12% -8%, rgba(201, 150, 75, 0.08), transparent 62%);
+  --bg: #f4f6fa;
+  --bg-glow: radial-gradient(1000px 520px at 50% -12%, rgba(63, 116, 255, 0.07), transparent 65%);
   --panel: #ffffff;
   --panel-grad: none;
-  --raise: #efece5;
-  --line: #e3ded3;
-  --line-strong: #d4cdbf;
-  --ink: #17181f;
-  --muted: #6a6e7c;
-  --accent: #8a6421;
+  --raise: #eef1f7;
+  --line: #e2e7ef;
+  --line-strong: #cfd6e2;
+  --ink: #0e1526;
+  --muted: #5c667a;
+  --accent: #2f66f5;
   --accent-ink: #ffffff;
-  --accent-soft: rgba(138, 100, 33, 0.1);
-  --accent-grad: linear-gradient(135deg, #a77a2c, #7a5518);
-  --brand-from: #c9964b;
-  --brand-to: #8a6421;
-  --tile: linear-gradient(150deg, #262b3d, #0a0c12);
-  --ok: #1d8a4e;
+  --accent-soft: rgba(47, 102, 245, 0.09);
+  --accent-grad: linear-gradient(180deg, #4a7dff, #2a5ee8);
+  --brand-from: #6f9bff;
+  --brand-to: #2f66f5;
+  --tile: linear-gradient(180deg, #151c30, #05070d);
+  --glass: rgba(255, 255, 255, 0.65);
+  --glass-hover: rgba(255, 255, 255, 0.9);
+  --glass-line: rgba(14, 21, 38, 0.1);
+  --halo: 0 6px 18px -6px rgba(47, 102, 245, 0.45);
+  --ok: #1a8a55;
   --warn: #a8690f;
   --warn-bg: #fbf1de;
   --warn-ink: #7d4f06;
-  --err: #c9302c;
-  --err-soft: rgba(201, 48, 44, 0.08);
-  --shadow: 0 1px 2px rgba(23, 24, 31, 0.05), 0 6px 20px rgba(23, 24, 31, 0.05);
+  --err: #d93a30;
+  --err-soft: rgba(217, 58, 48, 0.08);
+  --shadow: 0 1px 2px rgba(14, 21, 38, 0.05), 0 6px 20px rgba(14, 21, 38, 0.05);
   color-scheme: light;
 }
 @media (prefers-color-scheme: light) {
   :root[data-theme="system"] {
-    --bg: #f6f4ef;
-    --bg-glow: radial-gradient(1100px 520px at 12% -8%, rgba(201, 150, 75, 0.08), transparent 62%);
+    --bg: #f4f6fa;
+    --bg-glow: radial-gradient(1000px 520px at 50% -12%, rgba(63, 116, 255, 0.07), transparent 65%);
     --panel: #ffffff;
     --panel-grad: none;
-    --raise: #efece5;
-    --line: #e3ded3;
-    --line-strong: #d4cdbf;
-    --ink: #17181f;
-    --muted: #6a6e7c;
-    --accent: #8a6421;
+    --raise: #eef1f7;
+    --line: #e2e7ef;
+    --line-strong: #cfd6e2;
+    --ink: #0e1526;
+    --muted: #5c667a;
+    --accent: #2f66f5;
     --accent-ink: #ffffff;
-    --accent-soft: rgba(138, 100, 33, 0.1);
-    --accent-grad: linear-gradient(135deg, #a77a2c, #7a5518);
-    --brand-from: #c9964b;
-    --brand-to: #8a6421;
-    --ok: #1d8a4e;
+    --accent-soft: rgba(47, 102, 245, 0.09);
+    --accent-grad: linear-gradient(180deg, #4a7dff, #2a5ee8);
+    --brand-from: #6f9bff;
+    --brand-to: #2f66f5;
+    --tile: linear-gradient(180deg, #151c30, #05070d);
+    --glass: rgba(255, 255, 255, 0.65);
+    --glass-hover: rgba(255, 255, 255, 0.9);
+    --glass-line: rgba(14, 21, 38, 0.1);
+    --halo: 0 6px 18px -6px rgba(47, 102, 245, 0.45);
+    --ok: #1a8a55;
     --warn: #a8690f;
     --warn-bg: #fbf1de;
     --warn-ink: #7d4f06;
-    --err: #c9302c;
-    --err-soft: rgba(201, 48, 44, 0.08);
-    --shadow: 0 1px 2px rgba(23, 24, 31, 0.05), 0 6px 20px rgba(23, 24, 31, 0.05);
+    --err: #d93a30;
+    --err-soft: rgba(217, 58, 48, 0.08);
+    --shadow: 0 1px 2px rgba(14, 21, 38, 0.05), 0 6px 20px rgba(14, 21, 38, 0.05);
     color-scheme: light;
   }
 }
@@ -219,41 +231,54 @@ a.button {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 7px 14px;
-  border-radius: 7px;
+  padding: 7px 15px;
+  border-radius: 9px;
+  white-space: nowrap;
   border: 1px solid transparent;
   background: var(--accent-grad);
   color: var(--accent-ink);
   cursor: pointer;
   transition:
-    background 0.12s,
-    border-color 0.12s,
-    opacity 0.12s;
+    background var(--dur-fast, 0.15s) ease,
+    border-color var(--dur-fast, 0.15s) ease,
+    box-shadow var(--dur, 0.25s) ease,
+    opacity var(--dur-fast, 0.15s) ease,
+    transform var(--dur-fast, 0.15s) ease;
 }
 button:hover {
-  filter: brightness(1.07);
+  filter: brightness(1.06);
 }
-/* Bouton principal : relief discret et halo de l'accent. */
+/* Bouton principal : bleu, reflet fin en haut et léger halo, un peu plus présent au survol. */
 button.primary,
 :where(form, .card, .empty-state, .row, header, .proposal, .editor) > button:not([class]) {
   box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.28) inset,
-    0 4px 14px color-mix(in srgb, var(--accent) 20%, transparent);
+    0 1px 0 rgba(255, 255, 255, 0.22) inset,
+    var(--halo);
+}
+button.primary:hover:not(:disabled),
+:where(form, .card, .empty-state, .row, header, .proposal, .editor)
+  > button:not([class]):hover:not(:disabled) {
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.22) inset,
+    0 8px 26px -6px color-mix(in srgb, var(--accent) 75%, transparent);
 }
 button:disabled {
   opacity: 0.5;
   cursor: default;
 }
+/* Bouton secondaire : verre (fond translucide flouté, bord fin). */
 button.secondary,
 a.button {
-  background: var(--panel);
-  border-color: var(--line);
+  background: var(--glass);
+  border-color: var(--glass-line);
   color: var(--ink);
   filter: none;
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  backdrop-filter: blur(12px) saturate(1.4);
 }
 button.secondary:hover,
 a.button:hover {
-  background: var(--raise);
+  background: var(--glass-hover);
   text-decoration: none;
 }
 button.link {
@@ -1274,9 +1299,11 @@ kbd {
 a.button.primary {
   background: var(--accent-grad);
   border-color: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.28) inset,
-    0 4px 14px color-mix(in srgb, var(--accent) 20%, transparent);
+    0 1px 0 rgba(255, 255, 255, 0.22) inset,
+    var(--halo);
   color: var(--accent-ink);
   padding: 7px 14px;
   font-size: 0.9rem;
@@ -2030,7 +2057,7 @@ button.danger-link {
   box-shadow:
     0 0 0 1px rgba(255, 255, 255, 0.07) inset,
     0 12px 30px rgba(0, 0, 0, 0.35),
-    0 0 40px rgba(227, 194, 133, 0.12);
+    0 0 40px rgba(76, 125, 255, 0.18);
 }
 .theme-choice {
   justify-self: start;

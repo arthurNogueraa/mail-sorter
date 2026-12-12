@@ -1,31 +1,50 @@
-# Charte visuelle : « Premium sombre »
+# Charte visuelle de Krino : « bleu IA »
 
-Sources : `design/brand/mail-sorter-brand.vectorcraft` (VectorCraft), exports dans `design/brand/`.
+Krino vient du grec *krinō* : trier, discerner. Le ton visuel est classe et technologique, sans effet
+tape-à-l'œil : fond nuit mat, un seul accent bleu, du verre pour les commandes secondaires, et des mouvements
+doux.
+
+Sources : `design/brand/krino-brand.vectorcraft` (VectorCraft) et `krino-app-icon.svg`, exports dans
+`design/brand/`.
 
 ## Le signe
 
 Le rabat d'une enveloppe posé sur trois lignes rangées, de la plus longue à la plus courte : un email qui arrive,
-puis l'ordre. Traits arrondis d'épaisseur constante, dégradé champagne de gauche à droite. Les deuxième et troisième
-lignes sont à 60 % et 30 % d'opacité.
+puis l'ordre. Au bout de la dernière ligne, un éclat à quatre branches marque le tri fait par l'IA. Les traits
+sont arrondis et d'épaisseur constante, avec un dégradé bleu clair → bleu (`#b9d3ff → #4c7dff`). Les deuxième et
+troisième lignes sont à 62 % et 34 % d'opacité. L'éclat est plein, presque blanc (`#e3edff`), avec un halo bleu
+seulement sur l'icône de l'app.
 
-- **Icône de l'app** : le signe sur une tuile « nuit » aux coins arrondis (`app-icon.svg`, `app-icon-1024.png`).
-  Les icônes macOS, Windows et Linux en sont générées avec `cargo tauri icon design/brand/app-icon-1024.png -o apps/desktop/src-tauri/icons`.
-- **Barre de menus** : sur macOS, un signe noir en icône « modèle », que le système adapte au thème (`tray.png`). Ailleurs, le signe en champagne (`tray-color.png`). En alerte, le signe en champagne avec une pastille rouge (`tray-alert.png`).
-- **Interface** : `BrandMark`, `Logo` (signe et nom) et `BrandTile` dans `apps/web/src/brand.tsx`. La géométrie (`MARK`) est partagée avec les loaders animés.
-- **Favicon** : la tuile et le signe, simplifiés pour les petites tailles (`favicon.svg`, intégré dans `index.html`).
+- **Icône de l'app** : le signe sur une tuile nuit (`#151c30 → #05070d`), éclairée par un halo bleu venant du
+  haut (`krino-app-icon.svg`, `app-icon-1024.png`). Les icônes macOS, Windows et Linux en sont générées avec
+  `cargo tauri icon design/brand/app-icon-1024.png -o apps/desktop/src-tauri/icons`.
+- **Barre de menus** : sur macOS, le signe noir en icône « modèle », que le système adapte au thème
+  (`tray.png`). Ailleurs, le signe en bleu (`tray-color.png`). En alerte, le signe en bleu avec une pastille rouge
+  (`tray-alert.png`).
+- **Interface** : `BrandMark`, `Logo` (signe et nom) et `BrandTile` dans `apps/web/src/brand.tsx`. La géométrie
+  (`MARK`) est partagée avec les loaders animés.
+- **Favicon** : la tuile et le signe, simplifiés pour les petites tailles (`favicon.svg`, intégré dans
+  `index.html`).
 
-Ne pas déformer le signe, ne pas changer ses couleurs en dehors des jetons, et laisser autour une marge d'au moins une épaisseur de trait.
+Ne pas déformer le signe, ne pas changer ses couleurs en dehors des jetons, et laisser autour une marge d'au
+moins une épaisseur de trait.
+
+## Le nom
+
+« Krino », avec une majuscule, en graisse demi-grasse et approche serrée (−0,02 em). Les identifiants techniques
+restent `mail-sorter` : commande, dossier de données, trousseau, identifiant macOS, dépôt et image Docker.
 
 ## Couleurs (jetons CSS, `apps/web/src/styles.css`)
 
 | Rôle | Sombre (défaut) | Clair |
 |---|---|---|
-| Fond | `#0a0c12` + halos discrets (champagne en haut à gauche, bleu nuit à droite) | `#f6f4ef` (papier chaud) |
-| Panneau | `#11141c` + léger dégradé vers le haut | `#ffffff` |
-| Relief / ligne | `#181c27` / `#232837` | `#efece5` / `#e3ded3` |
-| Texte / secondaire | `#ece9e2` / `#8c90a0` | `#17181f` / `#6a6e7c` |
-| Accent (champagne) | `#e3c285`, dégradé `#f3dda8 → #c9964b` | `#8a6421`, dégradé `#a77a2c → #7a5518` |
-| Succès / attention / erreur | `#4fd18b` / `#f2b652` / `#f0625f` | `#1d8a4e` / `#a8690f` / `#c9302c` |
+| Fond | `#07090f` + un halo bleu très léger en haut | `#f4f6fa` |
+| Panneau | `#0d111a` | `#ffffff` |
+| Relief / ligne | `#141a26` / `#1b2232` | `#eef1f7` / `#e2e7ef` |
+| Texte / secondaire | `#e9edf5` / `#8b94a7` | `#0e1526` / `#5c667a` |
+| Accent | `#6b97ff` ; bouton `#5f8eff → #3a69f0` | `#2f66f5` ; bouton `#4a7dff → #2a5ee8` |
+| Verre (bouton secondaire) | blanc à 5,5 %, bord blanc à 11 %, flou 12 px | blanc à 65 %, bord encre à 10 % |
+| Succès / attention / erreur | `#3fcf8e` / `#f5b74f` / `#ff6a61` | `#1a8a55` / `#a8690f` / `#d93a30` |
 
 Les paires texte/fond respectent le niveau WCAG AA. Le texte secondaire reste au-dessus de 4,5:1. L'accent est
 assombri en thème clair pour rester lisible sur blanc.
@@ -33,11 +52,15 @@ assombri en thème clair pour rester lisible sur blanc.
 ## Typographie
 
 Police du système (Inter si installée, sinon San Francisco, Segoe UI…) : aucune police n'est téléchargée, l'app
-fonctionne hors ligne. Les titres sont serrés (−0,015 em), les chiffres à chasse fixe (`tnum`). Le nom s'écrit
-« **mail**sorter » dans le logo, avec « sorter » en couleur secondaire.
+fonctionne hors ligne. Les titres sont serrés (−0,015 em), les chiffres à chasse fixe (`tnum`).
 
 ## Usages
 
-- Un seul bouton principal par zone : dégradé champagne avec un léger relief. Les autres boutons sont secondaires (panneau et filet).
-- Thème : sombre par défaut ; clair ou celui du système au choix (Réglages > Général > Apparence), mémorisé sur l'appareil.
-- Les animations restent discrètes et sont coupées quand le système demande de réduire les animations (ticket 03).
+- **Un seul bouton principal par zone** : bleu, reflet fin en haut et léger halo bleu, un peu plus présent au
+  survol. Les autres boutons sont en verre.
+- **Pas de bling** : pas de dégradés multicolores, de texte en dégradé, de scintillements ni de halos larges.
+  Le halo est réservé au bouton principal, au loader et à l'écran d'ouverture.
+- **Thème** : sombre par défaut ; clair ou celui du système au choix (Réglages > Général > Apparence),
+  mémorisé sur l'appareil.
+- **Mouvement** : voir le ticket 11 (courbes et durées communes) ; tout s'arrête quand le système demande de
+  réduire les animations.
