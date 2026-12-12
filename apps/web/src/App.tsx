@@ -3,6 +3,7 @@ import { type AuthStatus, api } from "./api";
 import { BrandTile, Logo } from "./brand";
 import { connection } from "./connection";
 import { Icon } from "./icons";
+import { LoadingPanel } from "./loading";
 import { ConnectionBanner, ErrorBoundary, useReconnectCount } from "./resilience";
 import { ActivityScreen } from "./screens/Activity";
 import { AutostartProposal } from "./screens/Autostart";
@@ -44,7 +45,7 @@ export function App() {
     return (
       <main className="center">
         <ConnectionBanner />
-        <p role="status">{unreachable ? "Connexion au serveur…" : "Chargement…"}</p>
+        <LoadingPanel full label={unreachable ? "Connexion au serveur…" : "Chargement…"} />
       </main>
     );
   return (

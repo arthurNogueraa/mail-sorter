@@ -10,6 +10,7 @@
       "!.scratch",
       "!**/*.md",
       "!docs",
+      "!design",
       "!**/migrations/meta",
       "!playwright-report",
       "!test-results"

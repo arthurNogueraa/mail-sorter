@@ -1,6 +1,7 @@
 import { count } from "@mail-sorter/core";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { api, listOf } from "../api";
+import { BusyButton, LoadingPanel } from "../loading";
 import { modelLabel } from "../model-label";
 import { MailboxForm } from "./Mailboxes";
 import { ProviderForm } from "./Providers";
@@ -58,7 +59,7 @@ export function OnboardingScreen({ onChange }: { onChange: () => void }) {
   useEffect(() => {
     void load();
   }, [load]);
-  if (!state) return <p className="muted">Chargement…</p>;
+  if (!state) return <LoadingPanel full />;
 
   async function post(path: string, body?: unknown) {
     const r = await api<OnboardingState>("POST", path, body);
@@ -377,9 +378,14 @@ function ActivationStep({ onDone }: { onDone: () => void }) {
       <section className="preview" aria-label="Aperçu">
         <div className="row between">
           <h3>Aperçu sur vos {PREVIEW_SIZE} derniers emails</h3>
-          <button type="button" className="secondary" onClick={runPreview} disabled={previewing}>
-            {previewing ? "Analyse en cours…" : preview ? "Relancer l'aperçu" : "Voir l'aperçu"}
-          </button>
+          <BusyButton
+            className="secondary"
+            onClick={runPreview}
+            busy={previewing}
+            busyLabel="Analyse en cours…"
+          >
+            {preview ? "Relancer l'aperçu" : "Voir l'aperçu"}
+          </BusyButton>
         </div>
         <p className="muted small">
           Rien n'est déplacé ni enregistré. Chaque email analysé est un appel au modèle, compté dans les

@@ -26,4 +26,13 @@ test("résilience : écran en erreur isolé, coupure du serveur signalée puis r
   await page.unroute("**/api/**");
   await expect(banner).toBeHidden({ timeout: 10_000 });
   await expect(page.getByRole("heading", { name: "Boîtes" })).toBeVisible();
+
+  // Liste lente : un squelette de chargement s'affiche au lieu d'un écran vide.
+  await page.route("**/api/profiles", async (route) => {
+    await new Promise((r) => setTimeout(r, 1500));
+    await route.continue();
+  });
+  await nav.getByRole("link", { name: "Règles de tri", exact: true }).click();
+  await expect(page.getByRole("status", { name: "Chargement…" })).toBeVisible();
+  await expect(page.getByRole("status", { name: "Chargement…" })).toBeHidden({ timeout: 5000 });
 });

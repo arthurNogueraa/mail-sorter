@@ -21,6 +21,20 @@ test("captures", async ({ page, app }) => {
     await page.waitForTimeout(400);
     await page.screenshot({ path: `${dir}/${name}.png` });
   }
+  // États d'attente : serveur ralenti volontairement.
+  const slow = (ms: number) => async (route: import("@playwright/test").Route) => {
+    await new Promise((r) => setTimeout(r, ms));
+    await route.continue();
+  };
+  await page.route("**/api/profiles", slow(4000));
+  await page.goto(`${app.baseURL}/#/profils`);
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: `${dir}/07-squelette.png` });
+  await page.route("**/api/settings/general", slow(4000));
+  await page.goto(`${app.baseURL}/#/reglages`);
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: `${dir}/08-chargement.png` });
+  await page.unrouteAll({ behavior: "ignoreErrors" });
   await page.evaluate(() => {
     document.documentElement.dataset.theme = "light";
   });

@@ -6,6 +6,7 @@ import { type FormEvent, useCallback, useContext, useEffect, useMemo, useRef, us
 import { api, listOf } from "../api";
 import { type ActionView, formatDate, STATUS_LABELS } from "../format";
 import { Icon } from "../icons";
+import { Skeleton } from "../loading";
 import { ScreenCommands } from "../shell";
 import { useToast } from "../toast";
 import { AddToDataset } from "./Bench";
@@ -316,6 +317,7 @@ export function ActivityScreen() {
                 />
               </form>
             </div>
+            {rows === null && <Skeleton rows={6} />}
             {rows?.length === 0 && <p className="muted empty-list">Aucun email dans cette vue.</p>}
             <ul className="rows">
               {rows?.map((d) => {

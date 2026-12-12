@@ -1,5 +1,6 @@
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { api } from "../api";
+import { LoadingPanel } from "../loading";
 import { readTheme, saveTheme, type ThemeChoice } from "../theme";
 import { AutostartSetting } from "./Autostart";
 import { BackupSection } from "./Backup";
@@ -93,7 +94,7 @@ function GeneralSection({ desktop }: { desktop: boolean }) {
   useEffect(() => {
     void api<General>("GET", "/api/settings/general").then((r) => setGeneral(r.data));
   }, []);
-  if (!general) return <p className="muted">Chargement…</p>;
+  if (!general) return <LoadingPanel />;
 
   async function saveGeneral(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -167,7 +168,7 @@ function AlertsSection() {
   useEffect(() => {
     void api<AlertSettings>("GET", "/api/settings/alerts").then((r) => setAlerts(r.data));
   }, []);
-  if (!alerts) return <p className="muted">Chargement…</p>;
+  if (!alerts) return <LoadingPanel />;
   async function saveAlerts(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
@@ -269,7 +270,7 @@ function AppearanceCard() {
   return (
     <section className="card wide" aria-label="Apparence">
       <h2>Apparence</h2>
-      <div className="segmented theme-choice" role="group" aria-label="Thème">
+      <fieldset className="segmented theme-choice" aria-label="Thème">
         {THEMES.map((t) => (
           <button
             key={t.value}
@@ -283,7 +284,7 @@ function AppearanceCard() {
             {t.label}
           </button>
         ))}
-      </div>
+      </fieldset>
       <span className="field-help">Sombre par défaut. Ce choix vaut pour cet appareil.</span>
     </section>
   );

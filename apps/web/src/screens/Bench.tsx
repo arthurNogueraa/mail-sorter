@@ -11,6 +11,7 @@ import {
 import { api, listOf } from "../api";
 import { FilePicker } from "../file-picker";
 import { type ActionView, describeAction } from "../format";
+import { BusyButton, LoadingPanel, Skeleton } from "../loading";
 import { ComparisonPanel } from "./Comparison";
 
 type Dataset = {
@@ -103,6 +104,7 @@ export function BenchScreen() {
           Créer
         </button>
       </form>
+      {datasets === null && <Skeleton rows={3} />}
       {datasets?.length === 0 && <p className="muted">Aucun Jeu de données pour l'instant.</p>}
       {datasets && datasets.length > 0 && (
         <ul className="list-rows">
@@ -228,7 +230,7 @@ function DatasetView({ id, profiles, onClose }: { id: number; profiles: Lite[]; 
     e.preventDefault();
   }
 
-  if (!dataset) return <p className="muted">Chargement…</p>;
+  if (!dataset) return <LoadingPanel />;
   const groups: { name: string; span: number }[] = [];
   for (const c of columns) {
     const last = groups[groups.length - 1];
@@ -565,9 +567,9 @@ function ImportPanel({
             )}
           </>
         )}
-        <button type="submit" disabled={busy}>
-          {busy ? "Import…" : "Importer"}
-        </button>
+        <BusyButton type="submit" busy={busy} busyLabel="Import en cours…">
+          Importer
+        </BusyButton>
       </form>
       {error && (
         <p className="error" role="alert">

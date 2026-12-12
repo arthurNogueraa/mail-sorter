@@ -5,6 +5,7 @@ import { buildFolderTree, type FlatFolder, type FolderNode } from "../folder-tre
 import { formatDate } from "../format";
 import { Icon } from "../icons";
 import { imapPresetFor } from "../imap-presets";
+import { BusyButton, Skeleton } from "../loading";
 import { BackfillPanel } from "./Backfill";
 
 type Mailbox = {
@@ -69,6 +70,7 @@ export function Mailboxes() {
           }}
         />
       )}
+      {mailboxes === null && <Skeleton rows={2} />}
       {mailboxes?.length === 0 && !editing && (
         <section className="empty-state">
           <Icon name="inbox" size={28} />
@@ -260,14 +262,14 @@ export function MailboxForm({ mailbox, onDone }: { mailbox: Mailbox | null; onDo
             )}
           </details>
           <div className="row">
-            <button
-              type="button"
-              className={folders ? "secondary" : ""}
+            <BusyButton
+              className={folders ? "secondary" : undefined}
               onClick={() => runTest(pinned)}
-              disabled={testing}
+              busy={testing}
+              busyLabel="Test en cours…"
             >
-              {testing ? "Test en cours…" : "Tester la connexion"}
-            </button>
+              Tester la connexion
+            </BusyButton>
             {result?.ok && (
               <span role="status" className="ok-text">
                 Connexion réussie. Choisissez les dossiers à surveiller.
@@ -397,6 +399,7 @@ function MailboxCard({
   const [profiles, setProfiles] = useState<{ id: number; name: string }[]>([]);
   const [profile, setProfile] = useState(mailbox.profile);
   const [running, setRunning] = useState(false);
+  const [testing, setTesting] = useState(false);
   const [backfillOpen, setBackfillOpen] = useState(false);
   useEffect(() => {
     void api<{ id: number; name: string }[]>("GET", "/api/profiles").then((r) => setProfiles(r.data));
@@ -446,13 +449,15 @@ function MailboxCard({
     );
   }
   async function test() {
-    setMessage("Test en cours…");
+    setMessage("");
+    setTesting(true);
     const r = (await api<TestResult>("POST", `/api/mailboxes/${mailbox.id}/test`)).data;
+    setTesting(false);
     setMessage(r.ok ? `Connexion réussie (${r.folders.length} dossiers).` : `Échec : ${r.error}`);
   }
   async function sortNow() {
     setRunning(true);
-    setMessage("Tri en cours…");
+    setMessage("");
     const r = await api<{ examined?: number; decided?: number; error?: string }>(
       "POST",
       `/api/mailboxes/${mailbox.id}/passages`,
@@ -586,13 +591,13 @@ function MailboxCard({
       </details>
       <footer className="row mailbox-actions">
         {mailbox.active && profile && (
-          <button type="button" className="secondary" onClick={sortNow} disabled={running}>
+          <BusyButton className="secondary" onClick={sortNow} busy={running} busyLabel="Tri en cours…">
             Trier maintenant
-          </button>
+          </BusyButton>
         )}
-        <button type="button" className="secondary" onClick={test}>
+        <BusyButton className="secondary" onClick={test} busy={testing} busyLabel="Test en cours…">
           Tester
-        </button>
+        </BusyButton>
         <button type="button" className="secondary" onClick={onEdit}>
           Modifier
         </button>

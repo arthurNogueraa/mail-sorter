@@ -274,3 +274,4 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | Identité « Premium sombre » : signe « rabat + lignes rangées », accent champagne, sombre par défaut | Choix de l'utilisateur (ambiance premium sombre). Le champagne se distingue des accents violets ou bleus habituels et reste lisible en clair (version assombrie). |
 | Polices du système, aucune police embarquée ni téléchargée | L'app doit fonctionner hors ligne et rester légère. Le logo ne dépend d'aucune police. |
 | Thème mémorisé sur l'appareil (stockage local), pas dans les Réglages du serveur | C'est une préférence d'affichage propre à chaque écran ; un serveur Docker peut être ouvert depuis plusieurs appareils. |
+| Loader = le signe de la marque qui se dessine (SVG + CSS, sans bibliothèque) | Attente reconnaissable et légère. Une seule géométrie pour le logo et le loader. Arrêt automatique si « réduire les animations ». |

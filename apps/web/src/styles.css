@@ -2050,3 +2050,135 @@ button.danger-link {
   top: 0;
   z-index: 50;
 }
+
+/* Loaders de la marque (ticket 03) : le signe se dessine, les lignes se rangent. */
+.loader {
+  flex: none;
+  stroke: var(--accent);
+  overflow: visible;
+}
+.loader-flap,
+.loader-line {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: loader-draw 1.8s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+.loader-line-1 {
+  animation-delay: 0.18s;
+}
+.loader-line-2 {
+  animation-delay: 0.3s;
+}
+.loader-line-3 {
+  animation-delay: 0.42s;
+}
+@keyframes loader-draw {
+  0% {
+    stroke-dashoffset: 100;
+  }
+  45%,
+  70% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -100;
+  }
+}
+button .loader {
+  stroke: currentColor;
+}
+.loading-panel {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 48px 16px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.loading-panel.full {
+  min-height: 70vh;
+  align-content: center;
+}
+.loading-panel .loader {
+  filter: drop-shadow(0 0 14px color-mix(in srgb, var(--accent) 35%, transparent));
+}
+.skeleton {
+  display: grid;
+  gap: 8px;
+  padding: 4px 0;
+}
+.skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  animation: skeleton-in 0.3s ease-out both;
+}
+.skeleton-dot,
+.skeleton-bar {
+  display: block;
+  height: 10px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    var(--raise) 0%,
+    color-mix(in srgb, var(--accent) 14%, var(--raise)) 50%,
+    var(--raise) 100%
+  );
+  background-size: 300% 100%;
+  animation: skeleton-shimmer 1.6s ease-in-out infinite;
+}
+.skeleton-dot {
+  width: 10px;
+  flex: none;
+}
+.skeleton-bar.short {
+  width: 14%;
+  margin-left: auto;
+}
+@keyframes skeleton-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+@keyframes skeleton-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+button[aria-busy="true"] {
+  cursor: progress;
+  opacity: 0.85;
+}
+@media (prefers-reduced-motion: reduce) {
+  .loader-flap,
+  .loader-line {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+  .loader {
+    animation: loader-breathe 2s ease-in-out infinite;
+  }
+  .skeleton-dot,
+  .skeleton-bar,
+  .skeleton-row {
+    animation: none;
+  }
+}
+@keyframes loader-breathe {
+  50% {
+    opacity: 0.55;
+  }
+}
+.status-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

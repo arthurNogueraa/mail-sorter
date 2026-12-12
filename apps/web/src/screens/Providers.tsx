@@ -1,5 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { api, listOf } from "../api";
+import { Loader, Skeleton } from "../loading";
 import { modelLabel } from "../model-label";
 import { MonthCosts } from "./Costs";
 import { PricesEditor } from "./Prices";
@@ -52,6 +53,7 @@ export function Providers() {
         />
       )}
       <MonthCosts />
+      {providers === null && <Skeleton rows={2} />}
       {providers?.length === 0 && <p className="muted">Aucun Fournisseur pour l'instant.</p>}
       {providers?.map((p) => (
         <ProviderCard key={p.id} provider={p} onEdit={() => setEditing(p)} onDeleted={load} />
@@ -207,6 +209,7 @@ function ProviderCard({
   onDeleted: () => void;
 }) {
   const [models, setModels] = useState<ModelOption[] | null>(null);
+  const [working, setWorking] = useState(false);
   const [message, setMessage] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const loadModels = useCallback(async () => {
@@ -220,13 +223,17 @@ function ProviderCard({
 
   async function test(model: string) {
     setMessage("Test en cours…");
+    setWorking(true);
     const r = (await api<CallResult>("POST", `/api/providers/${provider.id}/test`, { model })).data;
+    setWorking(false);
     setMessage(r.ok ? `OK : ${model} a répondu en ${r.latencyMs} ms.` : `Échec : ${r.error}`);
   }
   async function validate(model: string) {
     setMessage("Test de sortie structurée en cours…");
+    setWorking(true);
     const r = (await api<CallResult>("POST", `/api/providers/${provider.id}/models/validate`, { model }))
       .data;
+    setWorking(false);
     setMessage(r.ok ? `${model} est validé comme modèle de décision.` : `Échec : ${r.error}`);
     await loadModels();
   }
@@ -308,7 +315,12 @@ function ProviderCard({
         </ul>
       )}
       <PricesEditor providerId={provider.id} models={(models ?? []).map((m) => m.id)} />
-      {message && <p role="status">{message}</p>}
+      {message && (
+        <p role="status" className="status-line">
+          {working && <Loader size={15} />}
+          {message}
+        </p>
+      )}
     </section>
   );
 }

@@ -1,6 +1,7 @@
 import { count } from "@mail-sorter/core";
 import { useCallback, useEffect, useState } from "react";
 import { api, listOf } from "../api";
+import { Skeleton } from "../loading";
 
 type FailedEmail = {
   mailbox: { id: number; name: string };
@@ -112,7 +113,9 @@ export function SurveillanceScreen() {
       </section>
       <section className="card wide" aria-label="Emails en échec">
         <h2>Emails en échec</h2>
-        {failed && failed.length === 0 ? (
+        {failed === null ? (
+          <Skeleton rows={3} />
+        ) : failed.length === 0 ? (
           <p className="muted">Aucun email en échec.</p>
         ) : (
           <ul className="models">
