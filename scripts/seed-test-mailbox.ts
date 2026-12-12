@@ -371,9 +371,8 @@ if (import.meta.main) {
       n++;
     }
     const st = await client.status(folder, { messages: true, unseen: true });
-    console.log(
-      `${n} emails déposés dans « ${folder} » (${cfg.user}@${cfg.host}). Le dossier compte maintenant ${st.messages} emails, dont ${st.unseen} non lus.`,
-    );
+    const total = st ? ` Le dossier compte maintenant ${st.messages} emails, dont ${st.unseen} non lus.` : "";
+    console.log(`${n} emails déposés dans « ${folder} » (${cfg.user}@${cfg.host}).${total}`);
   } finally {
     await client.logout();
   }

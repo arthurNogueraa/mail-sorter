@@ -1,5 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
-import { api } from "../api";
+import { api, listOf } from "../api";
 
 type Price = { model: string; inputPerMillion: number; outputPerMillion: number };
 
@@ -8,7 +8,7 @@ export function PricesEditor({ providerId, models }: { providerId: number; model
   const [prices, setPrices] = useState<Price[]>([]);
   const [error, setError] = useState("");
   const load = useCallback(async () => {
-    setPrices((await api<Price[]>("GET", `/api/providers/${providerId}/prices`)).data);
+    setPrices(listOf<Price>((await api<Price[]>("GET", `/api/providers/${providerId}/prices`)).data));
   }, [providerId]);
   useEffect(() => {
     void load();
@@ -29,7 +29,9 @@ export function PricesEditor({ providerId, models }: { providerId: number; model
   }
   async function remove(model: string) {
     setPrices(
-      (await api<Price[]>("POST", `/api/providers/${providerId}/prices`, { model, price: null })).data,
+      listOf<Price>(
+        (await api<Price[]>("POST", `/api/providers/${providerId}/prices`, { model, price: null })).data,
+      ),
     );
   }
 

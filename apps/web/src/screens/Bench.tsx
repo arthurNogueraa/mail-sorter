@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { api } from "../api";
+import { api, listOf } from "../api";
 import { FilePicker } from "../file-picker";
 import { type ActionView, describeAction } from "../format";
 import { ComparisonPanel } from "./Comparison";
@@ -40,10 +40,13 @@ export function BenchScreen() {
   const [datasets, setDatasets] = useState<Dataset[] | null>(null);
   const [profiles, setProfiles] = useState<Lite[]>([]);
   const [open, setOpen] = useState<number | null>(null);
-  const load = useCallback(async () => setDatasets((await api<Dataset[]>("GET", "/api/datasets")).data), []);
+  const load = useCallback(
+    async () => setDatasets(listOf<Dataset>((await api<Dataset[]>("GET", "/api/datasets")).data)),
+    [],
+  );
   useEffect(() => {
     void load();
-    void api<Lite[]>("GET", "/api/profiles").then((r) => setProfiles(r.data));
+    void api<Lite[]>("GET", "/api/profiles").then((r) => setProfiles(listOf<Lite>(r.data)));
   }, [load]);
 
   async function create(e: FormEvent<HTMLFormElement>) {
@@ -449,7 +452,7 @@ function ImportPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
-    void api<Lite[]>("GET", "/api/mailboxes").then((r) => setMailboxes(r.data));
+    void api<Lite[]>("GET", "/api/mailboxes").then((r) => setMailboxes(listOf<Lite>(r.data)));
   }, []);
   const report = (r: { added: number; duplicates: number; missing?: number; failed?: number }) =>
     `${count(r.added, "email ajouté", "emails ajoutés")}${r.duplicates ? `, ${count(r.duplicates, "déjà présent", "déjà présents")}` : ""}${r.failed ? `, ${count(r.failed, "illisible", "illisibles")}` : ""}${r.missing ? `, ${count(r.missing, "introuvable", "introuvables")}` : ""}.`;
@@ -584,13 +587,16 @@ export function AddToDataset({ decisionId, correction }: { decisionId: number; c
   const [message, setMessage] = useState("");
   useEffect(() => {
     void api<Dataset[]>("GET", "/api/datasets").then((r) => {
-      setDatasets(r.data);
-      setDatasetId(r.data[0]?.id ?? null);
+      const data = listOf<Dataset>(r.data);
+      setDatasets(data);
+      setDatasetId(data[0]?.id ?? null);
     });
   }, []);
   useEffect(() => {
     if (datasetId === null || !correction) return;
-    void api<Column[]>("GET", `/api/datasets/${datasetId}/columns`).then((r) => setColumns(r.data));
+    void api<Column[]>("GET", `/api/datasets/${datasetId}/columns`).then((r) =>
+      setColumns(listOf<Column>(r.data)),
+    );
   }, [datasetId, correction]);
   if (datasets.length === 0)
     return (

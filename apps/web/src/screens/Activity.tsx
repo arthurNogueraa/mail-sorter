@@ -3,7 +3,7 @@
 // Remplace l'ancien Tableau de bord et l'ancien Journal.
 import { count } from "@mail-sorter/core";
 import { type FormEvent, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { api } from "../api";
+import { api, listOf } from "../api";
 import { type ActionView, formatDate, STATUS_LABELS } from "../format";
 import { Icon } from "../icons";
 import { ScreenCommands } from "../shell";
@@ -100,9 +100,9 @@ export function ActivityScreen() {
     const params = new URLSearchParams(viewQuery(view));
     if (q.trim()) params.set("q", q.trim());
     if (mailboxId) params.set("mailboxId", mailboxId);
-    const r = await api<Decision[]>("GET", `/api/decisions?${params}`);
-    setRows(r.data);
-    setSelected((s) => (s && r.data.some((d) => d.id === s) ? s : (r.data[0]?.id ?? null)));
+    const data = listOf<Decision>((await api<Decision[]>("GET", `/api/decisions?${params}`)).data);
+    setRows(data);
+    setSelected((s) => (s && data.some((d) => d.id === s) ? s : (data[0]?.id ?? null)));
   }, [view, q, mailboxId]);
   useEffect(() => {
     void load();

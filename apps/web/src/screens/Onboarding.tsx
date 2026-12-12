@@ -1,6 +1,6 @@
 import { count } from "@mail-sorter/core";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
-import { api } from "../api";
+import { api, listOf } from "../api";
 import { modelLabel } from "../model-label";
 import { MailboxForm } from "./Mailboxes";
 import { ProviderForm } from "./Providers";
@@ -68,7 +68,7 @@ export function OnboardingScreen({ onChange }: { onChange: () => void }) {
   }
   async function afterProvider() {
     // Test de la clé et de l'adresse : la liste des modèles de décision doit se charger.
-    const providers = (await api<ProviderLite[]>("GET", "/api/providers")).data;
+    const providers = listOf<ProviderLite>((await api<ProviderLite[]>("GET", "/api/providers")).data);
     const last = providers.at(-1);
     if (last) {
       const models = await api<ModelOption[] | { error: string }>("GET", `/api/providers/${last.id}/models`);
@@ -192,10 +192,11 @@ function ProfileStep({ onDone }: { onDone: () => void }) {
   const [models, setModels] = useState<ModelOption[]>([]);
   const [error, setError] = useState("");
   useEffect(() => {
-    void api<Template[]>("GET", "/api/profile-templates").then((r) => setTemplates(r.data));
+    void api<Template[]>("GET", "/api/profile-templates").then((r) => setTemplates(listOf<Template>(r.data)));
     void api<ProviderLite[]>("GET", "/api/providers").then((r) => {
-      setProviders(r.data);
-      setProviderId(r.data[0]?.id ?? null);
+      const data = listOf<ProviderLite>(r.data);
+      setProviders(data);
+      setProviderId(data[0]?.id ?? null);
     });
   }, []);
   useEffect(() => {
@@ -296,12 +297,14 @@ function ActivationStep({ onDone }: { onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     void api<MailboxLite[]>("GET", "/api/mailboxes").then((r) => {
-      setMailboxes(r.data);
-      setMailboxId(r.data[0]?.id ?? null);
+      const data = listOf<MailboxLite>(r.data);
+      setMailboxes(data);
+      setMailboxId(data[0]?.id ?? null);
     });
     void api<{ id: number; name: string }[]>("GET", "/api/profiles").then((r) => {
-      setProfiles(r.data);
-      setProfileId(r.data.at(-1)?.id ?? null);
+      const data = listOf<{ id: number; name: string }>(r.data);
+      setProfiles(data);
+      setProfileId(data.at(-1)?.id ?? null);
     });
   }, []);
   if (mailboxes.length === 0 || profiles.length === 0) {

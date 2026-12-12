@@ -29,11 +29,20 @@ const UPDATE_EVERY: Duration = Duration::from_secs(6 * 3600);
 const TRAY_ICON: &[u8] = include_bytes!("../icons/tray.png");
 const TRAY_ALERT_ICON: &[u8] = include_bytes!("../icons/tray-alert.png");
 
+/// Relances automatiques du serveur s'il s'arrête de lui-même : au plus tant dans la fenêtre de temps.
+const MAX_RESTARTS: usize = 5;
+const RESTART_WINDOW: Duration = Duration::from_secs(300);
+
 struct Server {
     child: Mutex<Option<CommandChild>>,
     port: u16,
     token: String,
+    data_dir: String,
     exited: Arc<AtomicBool>,
+    /// Arrêt demandé (sortie de l'app, mise à jour) : un arrêt du serveur n'est alors pas une panne.
+    stopping: AtomicBool,
+    /// Heures des dernières relances, pour ne pas boucler sur un serveur qui ne démarre plus.
+    restarts: Mutex<Vec<Instant>>,
     tray_hint_shown: AtomicBool,
     updates_enabled: AtomicBool,
     /// Mise à jour trouvée et vérifiée, en attente du clic « Installer ».
@@ -308,6 +317,7 @@ fn install_update(app: AppHandle) {
 
 /// Arrêt propre du serveur, puis forcé après délai.
 fn stop_server(server: &Server) {
+    server.stopping.store(true, Ordering::SeqCst);
     let Some(child) = server.child.lock().expect("verrou du sidecar").take() else {
         return;
     };
@@ -331,6 +341,107 @@ fn stop_server(server: &Server) {
     }
 }
 
+/// Lance le serveur en sidecar. Le jeton passe par l'entrée standard : il n'apparaît jamais dans la liste des
+/// processus. Si le serveur s'arrête sans qu'on l'ait demandé, il est relancé (voir `restart_server`).
+fn spawn_server(
+    app: &AppHandle,
+    port: u16,
+    token: &str,
+    data_dir: &str,
+    exited: Arc<AtomicBool>,
+) -> tauri::Result<CommandChild> {
+    let (mut events, mut child) = app
+        .shell()
+        .sidecar("mail-sorter")
+        .map_err(|e| tauri::Error::Anyhow(e.into()))?
+        .args([
+            "--data-dir",
+            data_dir,
+            "--host",
+            "127.0.0.1",
+            "--port",
+            &port.to_string(),
+            "--session-token-stdin",
+        ])
+        .spawn()
+        .map_err(|e| tauri::Error::Anyhow(e.into()))?;
+    child
+        .write(format!("{token}\n").as_bytes())
+        .map_err(|e| tauri::Error::Anyhow(e.into()))?;
+    exited.store(false, Ordering::SeqCst);
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        while let Some(event) = events.recv().await {
+            match event {
+                CommandEvent::Stdout(line) | CommandEvent::Stderr(line) => {
+                    print!("{}", String::from_utf8_lossy(&line));
+                }
+                CommandEvent::Terminated(_) => {
+                    exited.store(true, Ordering::SeqCst);
+                    let h = handle.clone();
+                    std::thread::spawn(move || restart_server(&h));
+                }
+                _ => {}
+            }
+        }
+    });
+    Ok(child)
+}
+
+/// Le serveur s'est arrêté de lui-même : on le relance et on rouvre la session de la fenêtre. Au-delà de
+/// `MAX_RESTARTS` arrêts en `RESTART_WINDOW`, on abandonne et on prévient l'utilisateur.
+fn restart_server(app: &AppHandle) {
+    let Some(server) = app.try_state::<Server>() else {
+        return;
+    };
+    if server.stopping.load(Ordering::SeqCst) {
+        return;
+    }
+    let attempts = {
+        let mut r = server.restarts.lock().expect("verrou des relances");
+        r.retain(|t| t.elapsed() < RESTART_WINDOW);
+        r.push(Instant::now());
+        r.len()
+    };
+    if attempts > MAX_RESTARTS {
+        notify(
+            app,
+            "mail-sorter s'est arrêté",
+            "Le serveur s'est arrêté plusieurs fois de suite. Quittez puis relancez l'application.",
+        );
+        return;
+    }
+    // Attente croissante : 1 s, 2 s, 4 s…
+    std::thread::sleep(Duration::from_secs(1 << (attempts - 1).min(4)));
+    match spawn_server(app, server.port, &server.token, &server.data_dir, server.exited.clone()) {
+        Ok(child) => {
+            *server.child.lock().expect("verrou du sidecar") = Some(child);
+            open_session_when_ready(app, server.port, &server.token);
+        }
+        Err(e) => eprintln!("Relance du serveur impossible : {e}"),
+    }
+}
+
+/// Attend que le serveur écoute (au plus 30 s), puis ouvre la session de la webview.
+fn open_session_when_ready(app: &AppHandle, port: u16, token: &str) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let session_url = format!("http://127.0.0.1:{port}/__desktop/session?token={token}");
+    std::thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while Instant::now() < deadline {
+            if TcpStream::connect(("127.0.0.1", port)).is_ok() {
+                if let Ok(url) = session_url.parse() {
+                    let _ = window.navigate(url);
+                }
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    });
+}
+
 fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
@@ -342,57 +453,19 @@ fn main() {
             std::fs::create_dir_all(&data_dir)?;
             let port = free_port();
             let token = new_token();
-            let (mut events, mut child) = app
-                .shell()
-                .sidecar("mail-sorter")?
-                .args([
-                    "--data-dir",
-                    data_dir.to_str().expect("chemin de données non UTF-8"),
-                    "--host",
-                    "127.0.0.1",
-                    "--port",
-                    &port.to_string(),
-                    "--session-token-stdin",
-                ])
-                .spawn()?;
-            // Le jeton passe par l'entrée standard : il n'apparaît jamais dans la liste des processus.
-            child.write(format!("{token}\n").as_bytes())?;
-
+            let data_dir = data_dir.to_str().expect("chemin de données non UTF-8").to_string();
             let exited = Arc::new(AtomicBool::new(false));
-            let exited_flag = exited.clone();
-            tauri::async_runtime::spawn(async move {
-                while let Some(event) = events.recv().await {
-                    match event {
-                        CommandEvent::Stdout(line) | CommandEvent::Stderr(line) => {
-                            print!("{}", String::from_utf8_lossy(&line));
-                        }
-                        CommandEvent::Terminated(_) => exited_flag.store(true, Ordering::SeqCst),
-                        _ => {}
-                    }
-                }
-            });
-
-            let window = app.get_webview_window("main").expect("fenêtre principale absente");
-            let session_url = format!("http://127.0.0.1:{port}/__desktop/session?token={token}");
-            std::thread::spawn(move || {
-                // Attend que le serveur écoute (au plus 30 s), puis ouvre la session de la webview.
-                let deadline = Instant::now() + Duration::from_secs(30);
-                while Instant::now() < deadline {
-                    if TcpStream::connect(("127.0.0.1", port)).is_ok() {
-                        if let Ok(url) = session_url.parse() {
-                            let _ = window.navigate(url);
-                        }
-                        return;
-                    }
-                    std::thread::sleep(Duration::from_millis(100));
-                }
-            });
+            let child = spawn_server(app.handle(), port, &token, &data_dir, exited.clone())?;
+            open_session_when_ready(app.handle(), port, &token);
 
             app.manage(Server {
                 child: Mutex::new(Some(child)),
                 port,
                 token,
+                data_dir,
                 exited,
+                stopping: AtomicBool::new(false),
+                restarts: Mutex::new(Vec::new()),
                 tray_hint_shown: AtomicBool::new(true),
                 updates_enabled: AtomicBool::new(true),
                 pending_update: Mutex::new(None),

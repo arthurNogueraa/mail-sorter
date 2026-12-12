@@ -1,6 +1,6 @@
 import { count } from "@mail-sorter/core";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
-import { api } from "../api";
+import { api, listOf } from "../api";
 
 type Score = { value: number; low: number; high: number };
 type ProfileResult = {
@@ -57,9 +57,11 @@ export function ComparisonPanel({ datasetId, profiles }: { datasetId: number; pr
   const [current, setCurrent] = useState<Comparison | null>(null);
   const [error, setError] = useState("");
   const load = useCallback(async () => {
-    const r = await api<Comparison[]>("GET", `/api/datasets/${datasetId}/comparisons`);
-    setList(r.data);
-    setCurrent((c) => (c ? (r.data.find((x) => x.id === c.id) ?? c) : (r.data[0] ?? null)));
+    const data = listOf<Comparison>(
+      (await api<Comparison[]>("GET", `/api/datasets/${datasetId}/comparisons`)).data,
+    );
+    setList(data);
+    setCurrent((c) => (c ? (data.find((x) => x.id === c.id) ?? c) : (data[0] ?? null)));
   }, [datasetId]);
   useEffect(() => {
     void load();

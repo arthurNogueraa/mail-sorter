@@ -1952,3 +1952,21 @@ button.danger-link {
   background: var(--accent);
   box-shadow: 0 6px 20px color-mix(in srgb, var(--accent) 40%, transparent);
 }
+
+/* Filets de sécurité : écran en erreur et coupure du serveur. */
+.screen-error {
+  max-width: 560px;
+  margin: 48px auto;
+  display: grid;
+  gap: 12px;
+}
+.screen-error pre {
+  white-space: pre-wrap;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.connection-lost {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+}

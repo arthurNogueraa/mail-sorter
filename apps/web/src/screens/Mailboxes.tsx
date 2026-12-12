@@ -1,6 +1,6 @@
 import { count } from "@mail-sorter/core";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
-import { api } from "../api";
+import { api, listOf } from "../api";
 import { buildFolderTree, type FlatFolder, type FolderNode } from "../folder-tree";
 import { formatDate } from "../format";
 import { Icon } from "../icons";
@@ -40,7 +40,7 @@ export function Mailboxes() {
   const [mailboxes, setMailboxes] = useState<Mailbox[] | null>(null);
   const [editing, setEditing] = useState<Mailbox | "new" | null>(null);
   const load = useCallback(
-    async () => setMailboxes((await api<Mailbox[]>("GET", "/api/mailboxes")).data),
+    async () => setMailboxes(listOf<Mailbox>((await api<Mailbox[]>("GET", "/api/mailboxes")).data)),
     [],
   );
   useEffect(() => {

@@ -1,5 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
-import { api } from "../api";
+import { api, listOf } from "../api";
 import { modelLabel } from "../model-label";
 import { MonthCosts } from "./Costs";
 import { PricesEditor } from "./Prices";
@@ -27,7 +27,7 @@ export function Providers() {
   const [providers, setProviders] = useState<Provider[] | null>(null);
   const [editing, setEditing] = useState<Provider | "new" | null>(null);
   const load = useCallback(
-    async () => setProviders((await api<Provider[]>("GET", "/api/providers")).data),
+    async () => setProviders(listOf<Provider>((await api<Provider[]>("GET", "/api/providers")).data)),
     [],
   );
   useEffect(() => {

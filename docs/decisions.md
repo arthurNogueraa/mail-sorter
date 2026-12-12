@@ -268,3 +268,6 @@ Depuis le 2026-12-11, à la demande de l'utilisateur, les choix d'implémentatio
 | Question refusée par le modèle = score 0 (« pas répondu »), jamais « non » | Recommandation de la documentation OpenRouter. |
 | Tests de bout en bout : un binaire compilé par worker Playwright | Deux workers compilaient au même chemin ; l'un lançait le fichier pendant que l'autre l'écrivait (ETXTBSY en CI). |
 | Script de dev `scripts/seed-test-mailbox.ts` : 46 emails fictifs (domaines `.example`) déposés par APPEND dans une Boîte de test | Essayer le tri en conditions réelles sans exposer de vrais emails. Les identifiants viennent d'un fichier `*.local.json` ignoré par git, et le mot de passe n'est jamais affiché. |
+| Le client d'API ne lève jamais d'exception (statut 0 hors ligne, `data.error` lisible) | Une exception non rattrapée laissait un bouton « en cours » bloqué ou effaçait l'écran. Un seul point de gestion pour toute l'interface. |
+| Filet d'erreur par écran + à la racine | Une erreur d'affichage n'efface que l'écran concerné ; la navigation reste disponible pour repartir. |
+| Coquille de bureau : relance automatique du serveur (5 fois en 5 min au plus) | Un serveur arrêté rendait la fenêtre blanche jusqu'au redémarrage de l'app. La limite évite une boucle sur un serveur qui ne démarre plus. |

@@ -1,6 +1,8 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { type AuthStatus, api } from "./api";
+import { connection } from "./connection";
 import { Icon } from "./icons";
+import { ConnectionBanner, ErrorBoundary, useReconnectCount } from "./resilience";
 import { ActivityScreen } from "./screens/Activity";
 import { AutostartProposal } from "./screens/Autostart";
 import { RestoreForm, RotateKey } from "./screens/Backup";
@@ -24,17 +26,29 @@ type ErrorBody = { error?: string; totpRequired?: boolean };
 
 export function App() {
   const [status, setStatus] = useState<AuthStatus | null>(null);
-  const refresh = useCallback(
-    async () => setStatus((await api<AuthStatus>("GET", "/api/auth/status")).data),
-    [],
-  );
+  const [unreachable, setUnreachable] = useState(false);
+  const refresh = useCallback(async () => {
+    const r = await api<AuthStatus>("GET", "/api/auth/status");
+    // Serveur injoignable ou réponse d'erreur : on garde l'état précédent et on réessaie au retour du serveur.
+    if (r.status !== 200) return setUnreachable(true);
+    setUnreachable(false);
+    setStatus(r.data);
+  }, []);
   useEffect(() => {
     void refresh();
+    return connection.onReconnect(() => void refresh());
   }, [refresh]);
 
-  if (!status) return <main className="center">Chargement…</main>;
+  if (!status)
+    return (
+      <main className="center">
+        <ConnectionBanner />
+        <p role="status">{unreachable ? "Connexion au serveur…" : "Chargement…"}</p>
+      </main>
+    );
   return (
     <>
+      <ConnectionBanner />
       {status.insecureTransport && (
         <div className="banner" role="alert">
           Connexion non chiffrée : placez mail-sorter derrière un reverse proxy HTTPS avant de l'exposer.
@@ -191,6 +205,7 @@ function useAlerts(hash: string): Alert[] {
 function Home({ status, onChange }: { status: AuthStatus; onChange: () => void }) {
   const hash = useHash();
   const alerts = useAlerts(hash);
+  const reconnects = useReconnectCount();
   const [onboarding, setOnboarding] = useState<OnboardingState | null>(null);
   const loadOnboarding = useCallback(async () => {
     setOnboarding((await api<OnboardingState>("GET", "/api/onboarding")).data);
@@ -278,27 +293,31 @@ function Home({ status, onChange }: { status: AuthStatus; onChange: () => void }
                 <a href="#/surveillance">Voir</a>
               </div>
             )}
-            {hash === "#/demarrage" ? (
-              <OnboardingScreen onChange={loadOnboarding} />
-            ) : hash === "#/surveillance" ? (
-              <SurveillanceScreen />
-            ) : hash === "#/profils" ? (
-              <Profiles />
-            ) : hash === "#/boites" ? (
-              <Mailboxes />
-            ) : hash === "#/banc" ? (
-              <BenchScreen />
-            ) : isSettingsHash(hash) ? (
-              <SettingsScreen
-                hash={hash}
-                totp={status.totpEnabled}
-                desktop={status.desktop}
-                onRestored={onChange}
-                security={<Security status={status} onChange={onChange} />}
-              />
-            ) : (
-              <ActivityScreen />
-            )}
+            <ErrorBoundary resetKey={`${hash}:${reconnects}`}>
+              <div className="screen" key={reconnects}>
+                {hash === "#/demarrage" ? (
+                  <OnboardingScreen onChange={loadOnboarding} />
+                ) : hash === "#/surveillance" ? (
+                  <SurveillanceScreen />
+                ) : hash === "#/profils" ? (
+                  <Profiles />
+                ) : hash === "#/boites" ? (
+                  <Mailboxes />
+                ) : hash === "#/banc" ? (
+                  <BenchScreen />
+                ) : isSettingsHash(hash) ? (
+                  <SettingsScreen
+                    hash={hash}
+                    totp={status.totpEnabled}
+                    desktop={status.desktop}
+                    onRestored={onChange}
+                    security={<Security status={status} onChange={onChange} />}
+                  />
+                ) : (
+                  <ActivityScreen />
+                )}
+              </div>
+            </ErrorBoundary>
           </main>
         </ScreenCommands.Provider>
       </div>

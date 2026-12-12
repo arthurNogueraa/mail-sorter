@@ -6,7 +6,7 @@ import {
   type ProfileContent,
 } from "@mail-sorter/core";
 import { useCallback, useEffect, useState } from "react";
-import { api } from "../api";
+import { api, listOf } from "../api";
 import { modelLabel } from "../model-label";
 import { diffProfiles } from "../profile-diff";
 import { CategoryTreeEditor } from "./CategoryTreeEditor";
@@ -59,7 +59,10 @@ export function Profiles() {
   const [profiles, setProfiles] = useState<Profile[] | null>(null);
   const [editing, setEditing] = useState<Profile | "new" | null>(null);
   const [importing, setImporting] = useState(false);
-  const load = useCallback(async () => setProfiles((await api<Profile[]>("GET", "/api/profiles")).data), []);
+  const load = useCallback(
+    async () => setProfiles(listOf<Profile>((await api<Profile[]>("GET", "/api/profiles")).data)),
+    [],
+  );
   useEffect(() => {
     void load();
   }, [load]);
@@ -158,7 +161,7 @@ function ProfileEditor({ initial, onClose }: { initial: Profile | null; onClose:
   const savedIds = new Set((profile?.version.content.categories ?? []).map((c) => c.id));
 
   useEffect(() => {
-    void api<ProviderLite[]>("GET", "/api/providers").then((r) => setProviders(r.data));
+    void api<ProviderLite[]>("GET", "/api/providers").then((r) => setProviders(listOf<ProviderLite>(r.data)));
   }, []);
   const loadModels = useCallback(
     async (providerId: number) => {
@@ -216,7 +219,7 @@ function ProfileEditor({ initial, onClose }: { initial: Profile | null; onClose:
   }
   async function openHistory(id = profile?.id) {
     if (!id) return;
-    setHistory((await api<Version[]>("GET", `/api/profiles/${id}/versions`)).data);
+    setHistory(listOf<Version>((await api<Version[]>("GET", `/api/profiles/${id}/versions`)).data));
   }
   async function restore(number: number) {
     if (!profile) return;

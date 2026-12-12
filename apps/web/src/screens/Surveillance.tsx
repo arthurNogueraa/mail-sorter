@@ -1,6 +1,6 @@
 import { count } from "@mail-sorter/core";
 import { useCallback, useEffect, useState } from "react";
-import { api } from "../api";
+import { api, listOf } from "../api";
 
 type FailedEmail = {
   mailbox: { id: number; name: string };
@@ -29,9 +29,11 @@ export function SurveillanceScreen() {
       api<FailedEmail[]>("GET", "/api/failed-emails"),
       api<MailboxLite[]>("GET", "/api/mailboxes"),
     ]);
-    setFailed(f.data);
-    setBoxes(b.data);
-    setAlerts((await api<{ key: string; severity: string; message: string }[]>("GET", "/api/alerts")).data);
+    setFailed(listOf<FailedEmail>(f.data));
+    setBoxes(listOf<MailboxLite>(b.data));
+    setAlerts(
+      listOf((await api<{ key: string; severity: string; message: string }[]>("GET", "/api/alerts")).data),
+    );
   }, []);
   useEffect(() => {
     void load();
