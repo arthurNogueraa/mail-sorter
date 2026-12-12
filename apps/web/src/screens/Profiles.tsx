@@ -7,6 +7,7 @@ import {
 } from "@mail-sorter/core";
 import { useCallback, useEffect, useState } from "react";
 import { api, listOf } from "../api";
+import { EmptyIllustration } from "../illustrations";
 import { Skeleton } from "../loading";
 import { modelLabel } from "../model-label";
 import { diffProfiles } from "../profile-diff";
@@ -108,6 +109,7 @@ export function Profiles() {
       {profiles === null && <Skeleton rows={3} />}
       {profiles?.length === 0 && (
         <section className="empty-state">
+          <EmptyIllustration kind="rules" />
           <h2>Aucun Profil pour l'instant</h2>
           <p className="muted">
             Créez un Profil : ses Catégories décrivent comment vos emails doivent être rangés.

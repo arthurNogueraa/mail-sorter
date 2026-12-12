@@ -1272,8 +1272,11 @@ kbd {
   justify-self: center;
 }
 a.button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-grad);
+  border-color: transparent;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.28) inset,
+    0 4px 14px color-mix(in srgb, var(--accent) 20%, transparent);
   color: var(--accent-ink);
   padding: 7px 14px;
   font-size: 0.9rem;
@@ -2354,4 +2357,77 @@ button[aria-busy="true"] {
 }
 fieldset.bulk-bar {
   min-width: 0;
+}
+
+/* Finitions (ticket 07) : illustrations, transitions, micro-interactions. */
+.empty-state {
+  border-style: solid;
+  border-color: var(--line);
+  background: radial-gradient(420px 220px at 50% 0%, var(--accent-soft), transparent 70%), var(--panel);
+}
+.empty-illustration {
+  display: block;
+  margin-bottom: -6px;
+}
+.twinkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: twinkle 3.2s ease-in-out infinite;
+}
+.twinkle.late {
+  animation-delay: 1.4s;
+}
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.05);
+  }
+}
+/* L'écran courant garde la mise en page de la zone de contenu (grille espacée), avec une entrée douce. */
+.screen {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+  animation: screen-in 0.22s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@keyframes screen-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.card {
+  transition:
+    border-color 0.18s,
+    box-shadow 0.18s;
+}
+.mailbox-card:hover,
+.card.wide:focus-within {
+  border-color: var(--line-strong);
+}
+button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.decision-row {
+  transition: background 0.12s;
+}
+.nav-link {
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .twinkle,
+  .screen {
+    animation: none;
+  }
+  button:active:not(:disabled) {
+    transform: none;
+  }
 }

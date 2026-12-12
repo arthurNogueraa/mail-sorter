@@ -11,6 +11,7 @@ import {
 import { api, apiForm, listOf } from "../api";
 import { FilePicker } from "../file-picker";
 import { type ActionView, describeAction } from "../format";
+import { EmptyIllustration } from "../illustrations";
 import { BusyButton, LoadingPanel, Skeleton, TaskProgress } from "../loading";
 import { cancelTask, followTask, type TaskView } from "../tasks";
 import { ComparisonPanel } from "./Comparison";
@@ -106,7 +107,16 @@ export function BenchScreen() {
         </button>
       </form>
       {datasets === null && <Skeleton rows={3} />}
-      {datasets?.length === 0 && <p className="muted">Aucun Jeu de données pour l'instant.</p>}
+      {datasets?.length === 0 && (
+        <section className="empty-state">
+          <EmptyIllustration kind="bench" />
+          <h2>Aucun Jeu de données pour l'instant</h2>
+          <p className="muted">
+            Un Jeu de données, ce sont des emails que vous étiquetez vous-même : il sert à mesurer quel Profil
+            les range le mieux, avant de l'activer. Créez-en un ci-dessus.
+          </p>
+        </section>
+      )}
       {datasets && datasets.length > 0 && (
         <ul className="list-rows">
           {datasets.map((d) => (
@@ -287,6 +297,7 @@ function DatasetView({ id, profiles, onClose }: { id: number; profiles: Lite[]; 
       {tab === "compare" && <ComparisonPanel datasetId={id} profiles={profiles} />}
       {tab === "label" && rows.length === 0 && (
         <section className="empty-state">
+          <EmptyIllustration kind="bench" />
           <h2>Aucun email dans ce Jeu</h2>
           <p className="muted">
             Importez des emails (fichiers, Boîte ou recherche), puis étiquetez-les au clavier.

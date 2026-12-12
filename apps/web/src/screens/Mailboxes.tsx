@@ -4,6 +4,7 @@ import { api, listOf } from "../api";
 import { buildFolderTree, type FlatFolder, type FolderNode } from "../folder-tree";
 import { formatDate } from "../format";
 import { Icon } from "../icons";
+import { EmptyIllustration } from "../illustrations";
 import { imapPresetFor } from "../imap-presets";
 import { BusyButton, Skeleton, TaskProgress } from "../loading";
 import { ScreenCommands } from "../shell";
@@ -93,7 +94,7 @@ export function Mailboxes() {
       {mailboxes === null && <Skeleton rows={2} />}
       {mailboxes?.length === 0 && !editing && (
         <section className="empty-state">
-          <Icon name="inbox" size={28} />
+          <EmptyIllustration kind="mailboxes" />
           <h2>Aucune Boîte pour l'instant</h2>
           <p className="muted">
             Ajoutez un compte email : votre adresse et votre mot de passe suffisent le plus souvent.

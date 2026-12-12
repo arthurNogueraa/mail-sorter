@@ -6,6 +6,7 @@ import { type FormEvent, useCallback, useContext, useEffect, useMemo, useRef, us
 import { api, listOf } from "../api";
 import { type ActionView, formatDate, STATUS_LABELS } from "../format";
 import { Icon } from "../icons";
+import { EmptyIllustration } from "../illustrations";
 import { Skeleton } from "../loading";
 import { notifyDataChanged, ScreenCommands } from "../shell";
 import { SORT_MODE_LABELS, type SortMode } from "../sort-modes";
@@ -317,7 +318,7 @@ export function ActivityScreen() {
 
       {dash && mailboxes.length === 0 ? (
         <section className="empty-state">
-          <Icon name="inbox" size={28} />
+          <EmptyIllustration kind="activity" />
           <h2>Aucune Boîte pour l'instant</h2>
           <p className="muted">
             Reliez une boîte email : les emails triés apparaîtront ici, avec la raison de chaque rangement.
