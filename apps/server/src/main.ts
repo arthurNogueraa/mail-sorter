@@ -1,5 +1,6 @@
 // Point d'entrée du binaire : seul endroit qui touche au processus (argv, sortie, signaux).
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import ui from "../../web/index.html";
 import pkg from "../package.json";
 import { createServer } from "./app";
@@ -11,6 +12,7 @@ import { parseLaunchArgs } from "./launch-args";
 import { Logger, type LogLevel } from "./logger";
 import { MailboxService } from "./mailboxes/mailbox-service";
 import { runMailboxesCli } from "./mailboxes/mailboxes-cli";
+import { runStdioBridge, SERVER_FILE, type ServerInfo } from "./mcp/stdio-bridge";
 import { PassageService } from "./passages/passage-service";
 import { ProfileService } from "./profiles/profile-service";
 import { ProviderService } from "./providers/provider-service";
@@ -41,6 +43,11 @@ if (args.kind === "healthcheck") {
     () => false,
   );
   process.exit(ok ? 0 : 1);
+}
+
+if (args.kind === "mcp") {
+  // Passerelle seule : ne touche ni à la base ni aux secrets, relaie vers le serveur déjà lancé.
+  process.exit(await runStdioBridge(args.dataDir));
 }
 
 if (args.kind === "restore-before-upgrade") {
@@ -195,6 +202,16 @@ const server = Bun.serve({
   routes: { "/": ui },
   fetch: app.fetch,
 });
+// Adresse du serveur pour la passerelle MCP (`mail-sorter mcp`) : le port de l'app installée change à chaque
+// lancement.
+writeFileSync(
+  join(args.dataDir, SERVER_FILE),
+  JSON.stringify({
+    port: server.port ?? args.port,
+    host: server.hostname ?? args.host,
+    pid: process.pid,
+  } satisfies ServerInfo),
+);
 logger.info(`mail-sorter ${pkg.version} à l'écoute sur http://${server.hostname}:${server.port}`, {
   dataDir: args.dataDir,
 });

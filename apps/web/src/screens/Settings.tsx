@@ -4,6 +4,7 @@ import { LoadingPanel } from "../loading";
 import { readTheme, saveTheme, type ThemeChoice } from "../theme";
 import { AutostartSetting } from "./Autostart";
 import { BackupSection } from "./Backup";
+import { McpSection } from "./Mcp";
 import { Providers } from "./Providers";
 import { UpdatesSetting } from "./Updates";
 
@@ -13,6 +14,7 @@ export const SETTINGS_SECTIONS = [
   { hash: "#/reglages/alertes", label: "Alertes" },
   { hash: "#/fournisseurs", label: "Fournisseurs et coûts" },
   { hash: "#/securite", label: "Sécurité" },
+  { hash: "#/reglages/ia", label: "Connexions IA" },
   { hash: "#/reglages/sauvegarde", label: "Sauvegarde" },
   { hash: "#/reglages/mises-a-jour", label: "Mises à jour" },
 ] as const;
@@ -75,6 +77,8 @@ export function SettingsScreen({
           <Providers />
         ) : hash === "#/securite" ? (
           security
+        ) : hash === "#/reglages/ia" ? (
+          <McpSection />
         ) : hash === "#/reglages/sauvegarde" ? (
           <BackupSection totp={totp} desktop={desktop} onRestored={onRestored} />
         ) : hash === "#/reglages/mises-a-jour" ? (

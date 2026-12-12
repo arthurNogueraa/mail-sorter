@@ -370,3 +370,23 @@ export const comparisonAnswers = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.profileId, t.version, t.datasetEmailId, t.pass] })],
 );
+
+/** Jetons d'accès au serveur MCP (Claude ou un autre client) : seule l'empreinte SHA-256 est gardée. */
+export const mcpTokens = sqliteTable("mcp_tokens", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  tokenHash: text("token_hash").notNull().unique(),
+  createdAt: text("created_at").notNull(),
+  lastUsedAt: text("last_used_at"),
+  revokedAt: text("revoked_at"),
+});
+
+/** Journal des actions faites par le serveur MCP (outil appelé, succès, résumé). */
+export const mcpEvents = sqliteTable("mcp_events", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  tokenId: integer("token_id").references(() => mcpTokens.id, { onDelete: "set null" }),
+  tool: text("tool").notNull(),
+  ok: integer("ok", { mode: "boolean" }).notNull(),
+  detail: text("detail"),
+  createdAt: text("created_at").notNull(),
+});

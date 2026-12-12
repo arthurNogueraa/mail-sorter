@@ -15,6 +15,7 @@ export type LaunchArgs =
   | { kind: "mailboxes"; dataDir: string; action: MailboxesAction }
   | { kind: "classify"; dataDir: string; profileId: number; emlPath: string }
   | { kind: "healthcheck"; port: number }
+  | { kind: "mcp"; dataDir: string }
   | { kind: "help"; text: string }
   | { kind: "error"; message: string };
 
@@ -35,6 +36,7 @@ Usage :
   mail-sorter mailboxes list|test <id>|activate <id>|passage <id> --data-dir <dossier>
   mail-sorter classify --profile <id> --eml <fichier.eml> --data-dir <dossier>
   mail-sorter healthcheck [--port <port>]
+  mail-sorter mcp --data-dir <dossier>
 
   --data-dir <dossier>    Répertoire des données (base SQLite, clé, copies). Obligatoire.
   --host <adresse>        Adresse d'écoute. Défaut : 127.0.0.1 (0.0.0.0 dans l'image Docker).
@@ -50,6 +52,8 @@ Usage :
   mailboxes               Outil de dev : lister, tester, activer une Boîte, lancer un Passage.
   classify                Outil de dev : classe un fichier .eml avec la Version courante d'un Profil.
   healthcheck             Vérifie que le serveur local répond (code 0, sinon 1) : sonde Docker.
+  mcp                     Passerelle MCP en stdio vers le serveur lancé sur ce dossier (pour Claude Desktop) ;
+                          jeton dans la variable MAIL_SORTER_MCP_TOKEN (Réglages > Connexions IA).
   --help                  Affiche cette aide.
 
 Tout le reste se règle dans l'application.`;
@@ -69,6 +73,7 @@ export function parseLaunchArgs(argv: string[]): LaunchArgs {
   }
   const dataDir = flagValue(argv, "--data-dir");
   if (!dataDir) return { kind: "error", message: "--data-dir est obligatoire" };
+  if (argv[0] === "mcp") return { kind: "mcp", dataDir };
   if (argv[0] === "restore-before-upgrade") return { kind: "restore-before-upgrade", dataDir };
   if (argv[0] === "reset-admin") return { kind: "reset-admin", dataDir };
   if (argv[0] === "providers") {

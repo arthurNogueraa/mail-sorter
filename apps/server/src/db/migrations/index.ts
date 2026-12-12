@@ -19,6 +19,7 @@ import m15 from "./0015_datasets.sql" with { type: "text" };
 import m16 from "./0016_comparisons.sql" with { type: "text" };
 import m17 from "./0017_corrections.sql" with { type: "text" };
 import m18 from "./0018_sort_modes.sql" with { type: "text" };
+import m19 from "./0019_mcp.sql" with { type: "text" };
 
 export const migrations: Migration[] = [
   { id: "0000_init_settings", sql: m0 },
@@ -40,4 +41,5 @@ export const migrations: Migration[] = [
   { id: "0016_comparisons", sql: m16 },
   { id: "0017_corrections", sql: m17 },
   { id: "0018_sort_modes", sql: m18 },
+  { id: "0019_mcp", sql: m19 },
 ];

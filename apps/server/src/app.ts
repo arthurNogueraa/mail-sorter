@@ -37,6 +37,8 @@ import { DEFAULT_RETENTION_DAYS, runMaintenance } from "./journal/maintenance";
 import { Logger, type LogLevel } from "./logger";
 import { testImapConnection } from "./mailboxes/imap-connection";
 import { MailboxService } from "./mailboxes/mailbox-service";
+import { McpServer } from "./mcp/mcp-server";
+import { McpService } from "./mcp/mcp-service";
 import { isStep, Onboarding } from "./onboarding";
 import { BackfillService } from "./passages/backfill-service";
 import { CorrectionService } from "./passages/correction-service";
@@ -167,7 +169,8 @@ export function createServer({
       if (!["127.0.0.1", "localhost", "[::1]"].includes(new URL(c.req.url).hostname)) {
         return c.json({ error: "Hôte refusé." }, 403);
       }
-      if (c.req.path === "/__desktop/session") return next();
+      // Le serveur MCP a son propre jeton (Authorization: Bearer), vérifié par sa route.
+      if (c.req.path === "/__desktop/session" || c.req.path === "/mcp") return next();
       if (
         same(getCookie(c, DESKTOP_COOKIE), sessionValue) ||
         same(c.req.header("x-desktop-token"), desktop.token)
@@ -492,6 +495,58 @@ export function createServer({
     });
     return c.json(task, 202);
   });
+  // Serveur MCP : Claude (ou un autre client) conçoit les règles de tri. Désactivé par défaut ; chaque client
+  // a son jeton, créé et révoqué dans Réglages > Connexions IA.
+  const mcp = new McpService(db, settings, now);
+  app.post("/mcp", async (c) => {
+    if (!mcp.enabled())
+      return c.json({ error: "Le serveur MCP est désactivé (Réglages > Connexions IA)." }, 403);
+    const bearer = c.req.header("authorization")?.replace(/^Bearer\s+/i, "");
+    const token = mcp.verify(bearer);
+    if (!token) {
+      c.header("WWW-Authenticate", 'Bearer realm="mail-sorter"');
+      return c.json({ error: "Jeton MCP invalide ou révoqué." }, 401);
+    }
+    const body = await c.req.json().catch(() => undefined);
+    if (body === undefined)
+      return c.json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "JSON illisible." } }, 400);
+    const server = new McpServer({
+      profiles,
+      providers,
+      mailboxes,
+      previews,
+      log: (tool, ok, detail) => mcp.log(token.id, tool, ok, detail),
+    });
+    const reply = await server.handle(body);
+    return reply === null ? c.body(null, 202) : c.json(reply);
+  });
+  app.get("/mcp", (c) => c.json({ error: "Flux SSE non proposé : utilisez POST." }, 405));
+  app.get("/api/mcp", (c) =>
+    c.json({
+      enabled: mcp.enabled(),
+      tokens: mcp.tokens(),
+      events: mcp.events(30),
+      // Pour la configuration du client : binaire (passerelle stdio de l'app installée) et données.
+      bridge: desktop ? { command: process.execPath, dataDir: dataDir ?? null } : null,
+    }),
+  );
+  app.put("/api/mcp", async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { enabled?: unknown };
+    if (typeof body.enabled !== "boolean") return c.json({ error: "« enabled » attendu." }, 400);
+    mcp.setEnabled(body.enabled);
+    return c.json({ enabled: mcp.enabled() });
+  });
+  app.post("/api/mcp/tokens", async (c) => {
+    const name = String(((await c.req.json().catch(() => ({}))) as { name?: unknown }).name ?? "").trim();
+    if (!name || name.length > 60)
+      return c.json({ error: "Nom du jeton requis (60 caractères au plus)." }, 400);
+    return c.json(mcp.createToken(name), 201);
+  });
+  app.delete("/api/mcp/tokens/:id", (c) =>
+    mcp.revoke(Number(c.req.param("id")))
+      ? c.json({ ok: true })
+      : c.json({ error: "Jeton introuvable." }, 404),
+  );
   app.get("/api/tasks", (c) => c.json(tasks.list()));
   app.get("/api/tasks/:id", (c) => {
     const t = tasks.get(c.req.param("id"));
